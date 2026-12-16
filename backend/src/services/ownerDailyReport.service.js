@@ -25,6 +25,7 @@ const Target = require('../domains/targets/target.model');
 const User = require('../domains/users/user.model');
 const self = require('./selfAttendance.service');
 const { CANCELLED, LATE_MATCH, DAY_MS } = require('./orderAttention');
+const { isLate, lateMinutes } = require('./lateness');
 // Same rule as the performance score: a call counts as connected from this many seconds.
 const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
 
@@ -201,7 +202,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     const r = attBy.get(String(p._id));
     if (r && ['LEAVE', 'HOLIDAY'].includes(r.status)) return 'LEAVE';
     if (r && r.status === 'ABSENT') return 'ABSENT';
-    if (r) return r.onTime === false || (r.lateMinutes || 0) > 0 ? 'LATE' : 'ON_TIME';
+    if (r) return isLate(r) ? 'LATE' : 'ON_TIME';
     return isToday ? 'NOT_IN' : 'ABSENT';
   };
   const attendance = { total: people.length, present: 0, late: 0, leave: 0, absent: 0, field: 0, lateList: [], absentList: [] };
@@ -209,7 +210,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     const s = stateOf(p);
     const r = attBy.get(String(p._id));
     if (s === 'ON_TIME' || s === 'LATE') attendance.present += 1;
-    if (s === 'LATE') { attendance.late += 1; attendance.lateList.push({ id: String(p._id), name: p.name, role: p.role, minutes: r?.lateMinutes || 0 }); }
+    if (s === 'LATE') { attendance.late += 1; attendance.lateList.push({ id: String(p._id), name: p.name, role: p.role, minutes: lateMinutes(r) || 0 }); }
     if (s === 'LEAVE') attendance.leave += 1;
     if (s === 'NOT_IN' || s === 'ABSENT') { attendance.absent += 1; attendance.absentList.push({ id: String(p._id), name: p.name, role: p.role }); }
     if (r?.mode === 'FIELD' && r?.checkIn?.at) attendance.field += 1;

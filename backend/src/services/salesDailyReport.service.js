@@ -20,6 +20,7 @@ const Attendance = require('../domains/hr/attendance.model');
 const self = require('./selfAttendance.service');
 const { performanceUserIds } = require('../utils/performanceScope');
 const { CANCELLED, DAY_MS } = require('./orderAttention');
+const { isLate, lateMinutes } = require('./lateness');
 // Same rule as the performance score: a call counts as connected from this many seconds.
 const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
 
@@ -151,11 +152,11 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
     if (a) {
       if (['LEAVE', 'HOLIDAY'].includes(a.status)) attendance = 'LEAVE';
       else if (a.status === 'ABSENT') attendance = 'ABSENT';
-      else attendance = a.onTime === false || (a.lateMinutes || 0) > 0 ? 'LATE' : 'PRESENT';
+      else attendance = isLate(a) ? 'LATE' : 'PRESENT';
     }
     const row = {
       id: k, name: p.name, role: p.role, photo: p.profileImage || null,
-      attendance, mode: a?.mode || null, lateMinutes: a?.lateMinutes || 0,
+      attendance, mode: a?.mode || null, lateMinutes: lateMinutes(a) || 0,
       checkIn: a?.checkIn?.at || clockAt(key, a?.loginTime), checkOut: a?.checkOut?.at || clockAt(key, a?.logoutTime),
       calls: c.calls || 0, connected: c.connected || 0, talkMinutes: Math.round((c.talk || 0) / 60), interested: c.interested || 0,
       firstCall: c.first || null, lastCall: c.last || null,

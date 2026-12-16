@@ -149,6 +149,7 @@ const adminMenuConfig = [
       { title: 'Daily Sales Report', path: '/reports/sales-daily', icon: ClipboardList },
       { title: 'Field Tracking', path: '/reports/field-tracking', icon: Navigation },
       { title: 'Conversion Analytics', path: '/analytics/conversion', icon: BarChart2 },
+      { title: 'HR Reports', path: '/hr/reports', icon: Users },
     ]
   },
   {
@@ -255,8 +256,7 @@ const adminMenuConfig = [
       { title: 'Training', path: '/hr/training', icon: CheckSquare },
       { title: 'Documents', path: '/hr/documents', icon: FileText },
       { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
-      { title: 'Exit Mgmt', path: '/hr/exit', icon: Users },
-      { title: 'HR Reports', path: '/hr/reports', icon: PieChart }
+      { title: 'Exit Mgmt', path: '/hr/exit', icon: Users }
     ]
   },
   {

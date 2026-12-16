@@ -13,5 +13,6 @@ router.get('/owner-daily', protect, authorize('ADMIN', 'COO'), ctrl.getOwnerDail
 // Each salesperson's day. Who sees whom is decided inside (performanceScope).
 router.get('/sales-daily', protect, ctrl.getSalesDailyReport);
 router.get('/conversion', protect, ctrl.getConversionReport);
+router.get('/hr', protect, authorize('ADMIN', 'MD_CEO', 'CEO', 'COO', 'HR'), ctrl.getHrReport);
 
 module.exports = router;

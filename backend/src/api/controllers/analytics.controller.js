@@ -294,3 +294,14 @@ exports.getConversionReport = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// HR Report: one month of attendance, lateness, leave, headcount and hiring. Pay totals only for HR/admin.
+const hrReport = require('../../services/hrReport.service');
+exports.getHrReport = async (req, res) => {
+  try {
+    const data = await hrReport.getHrReport(req.user, req.query.month);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
