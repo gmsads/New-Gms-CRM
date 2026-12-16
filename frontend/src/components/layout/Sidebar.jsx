@@ -146,6 +146,7 @@ const adminMenuConfig = [
     path: '/reports',
     subItems: [
       { title: "Owner's Daily Report", path: '/reports/owner-daily', icon: Sunrise },
+      { title: 'Team Performance', path: '/hr/performance', icon: Target },
       { title: 'Daily Sales Report', path: '/reports/sales-daily', icon: ClipboardList },
       { title: 'Field Tracking', path: '/reports/field-tracking', icon: Navigation },
       { title: 'Conversion Analytics', path: '/analytics/conversion', icon: BarChart2 },
@@ -252,7 +253,6 @@ const adminMenuConfig = [
       { title: 'Attendance', path: '/attendance', icon: Clock },
       { title: 'Branches', path: '/attendance/branches', icon: MapPin },
       { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
-      { title: 'Team Performance', path: '/hr/performance', icon: Target },
       { title: 'Training', path: '/hr/training', icon: CheckSquare },
       { title: 'Documents', path: '/hr/documents', icon: FileText },
       { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
