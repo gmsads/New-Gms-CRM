@@ -271,3 +271,15 @@ exports.getOwnerDailyReport = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// ── Daily Sales Executive Report (scope: management all, managers their team, execs themselves)
+const salesDaily = require('../../services/salesDailyReport.service');
+
+exports.getSalesDailyReport = async (req, res) => {
+  try {
+    const data = await salesDaily.getSalesDailyReport(req.user, req.query.date, req.query.employee);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

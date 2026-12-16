@@ -25,6 +25,8 @@ const Target = require('../domains/targets/target.model');
 const User = require('../domains/users/user.model');
 const self = require('./selfAttendance.service');
 const { CANCELLED, LATE_MATCH, DAY_MS } = require('./orderAttention');
+// Same rule as the performance score: a call counts as connected from this many seconds.
+const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
 
 const TZ = 'Asia/Kolkata';
 const LIVE = { isDeleted: { $ne: true } };
@@ -138,8 +140,8 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
         $group: {
           _id: null,
           total: { $sum: 1 },
-          connected: { $sum: { $cond: [{ $gt: [{ $ifNull: ['$talkDuration', 0] }, 0] }, 1, 0] } },
-          talkSeconds: { $sum: { $ifNull: ['$talkDuration', 0] } },
+          connected: { $sum: { $cond: [{ $gte: [{ $ifNull: ['$durationSeconds', 0] }, CONNECTED_SECS] }, 1, 0] } },
+          talkSeconds: { $sum: { $ifNull: ['$durationSeconds', 0] } },
           interested: { $sum: { $cond: ['$interested', 1, 0] } },
         },
       },
@@ -192,14 +194,14 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
   // ── People: attendance for the day (same states as the attendance board) ─────────────
   const people = await User.find({ status: { $nin: INACTIVE }, role: { $nin: self.EXEMPT_ROLES } })
     .select('name role department profileImage').sort({ name: 1 }).lean();
-  const att = await Attendance.find({ employee: { $in: people.map((p) => p._id) }, date: self.dayDate(key) }).lean();
+  // Any time inside the IST day: self check-in stores 00:00 UTC, HR marking and the login flow other times.
+  const att = await Attendance.find({ employee: { $in: people.map((p) => p._id) }, date: win(start, end) }).sort({ date: 1 }).lean();
   const attBy = new Map(att.map((r) => [String(r.employee), r]));
   const stateOf = (p) => {
     const r = attBy.get(String(p._id));
     if (r && ['LEAVE', 'HOLIDAY'].includes(r.status)) return 'LEAVE';
     if (r && r.status === 'ABSENT') return 'ABSENT';
-    if (r?.checkIn?.at) return r.onTime === false ? 'LATE' : 'ON_TIME';
-    if (r) return 'ON_TIME'; // marked present by HR
+    if (r) return r.onTime === false || (r.lateMinutes || 0) > 0 ? 'LATE' : 'ON_TIME';
     return isToday ? 'NOT_IN' : 'ABSENT';
   };
   const attendance = { total: people.length, present: 0, late: 0, leave: 0, absent: 0, field: 0, lateList: [], absentList: [] };
@@ -232,7 +234,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     ]),
     LeadCall.aggregate([
       { $match: { ...LIVE, startTime: win(start, end), callerId: { $in: teamIds } } },
-      { $group: { _id: '$callerId', calls: { $sum: 1 }, connected: { $sum: { $cond: [{ $gt: [{ $ifNull: ['$talkDuration', 0] }, 0] }, 1, 0] } } } },
+      { $group: { _id: '$callerId', calls: { $sum: 1 }, connected: { $sum: { $cond: [{ $gte: [{ $ifNull: ['$durationSeconds', 0] }, CONNECTED_SECS] }, 1, 0] } } } },
     ]),
     Appointment.aggregate([
       { $match: LIVE },

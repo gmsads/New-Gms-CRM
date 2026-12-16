@@ -10,4 +10,7 @@ router.get('/team-performance', protect, ctrl.getTeamPerformance);
 // Company-wide money and people: owners only (MD, CEO and MD_CEO count as ADMIN after protect).
 router.get('/owner-daily', protect, authorize('ADMIN', 'COO'), ctrl.getOwnerDailyReport);
 
+// Each salesperson's day. Who sees whom is decided inside (performanceScope).
+router.get('/sales-daily', protect, ctrl.getSalesDailyReport);
+
 module.exports = router;

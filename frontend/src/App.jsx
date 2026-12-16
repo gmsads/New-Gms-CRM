@@ -54,6 +54,7 @@ const TargetAssignment = React.lazy(() => import('./modules/admin/pages/TargetAs
 const WorkforceTimelineDashboard = React.lazy(() => import('./modules/admin/pages/WorkforceTimelineDashboard'));
 const EnterpriseDailyWork = React.lazy(() => import('./modules/admin/pages/EnterpriseDailyWork'));
 const OwnerDailyReport = React.lazy(() => import('./modules/reports/pages/OwnerDailyReport'));
+const SalesDailyReport = React.lazy(() => import('./modules/reports/pages/SalesDailyReport'));
 import { ErrorBoundary } from './components/ErrorBoundary';
 const TeamDataView = React.lazy(() => import('./modules/sales/pages/TeamDataView').then(m => ({ default: m.TeamDataView })));
 import ComingSoon from './components/ui/ComingSoon';
@@ -271,6 +272,9 @@ const AppRoutes = () => {
 
           {/* Reports: company-wide money and people, owners only (the API checks the same) */}
           <Route path="reports/owner-daily" element={guard(<ErrorBoundary><OwnerDailyReport /></ErrorBoundary>, ['CEO', 'MD', 'COO'])} />
+
+          {/* Each salesperson's day: the API decides who sees whom (own, team, or everyone) */}
+          <Route path="reports/sales-daily" element={<ErrorBoundary><SalesDailyReport /></ErrorBoundary>} />
 
           {/* Admin Placeholder Routes */}
           <Route path="enterprise-daily-work" element={guard(<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>, ['COO'])} />
