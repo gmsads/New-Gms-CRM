@@ -411,7 +411,12 @@ async function scoreFor(userId, period, tz) {
   tz = safeTz(tz);
   const win = periodWindow(period, tz);
   const r = build(await collect(userId, win), win, tz);
-  return { score: r.score, level: r.level, sales: r.sales.value, target: r.target, collected: r.collection.verified, calls: r.calling.total, attendance: r.attendance };
+  return {
+    score: r.score, level: r.level, sales: r.sales.value, target: r.target, collected: r.collection.verified, calls: r.calling.total, attendance: r.attendance,
+    // Extra detail for the team view (no further queries: all of it is already built above).
+    orders: r.sales.orders, pending: r.collection.pending, connected: r.calling.connected, talkMinutes: r.calling.talkMinutes,
+    pipeline: r.pipeline, leads: r.leads, factors: r.factors.map((x) => ({ key: x.key, label: x.label, applies: x.applies, score: x.score })),
+  };
 }
 
 module.exports = { reportFor, scoreFor, monthWindow, periodWindow, RULES, LEVELS };

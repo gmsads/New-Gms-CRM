@@ -12,6 +12,7 @@ import {
 } from './perfFormat';
 import PeriodPicker from './PeriodPicker';
 import { DeskTimeCard, DeskTimeTeam } from './DeskTime';
+import TeamOverview from './TeamOverview';
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -480,19 +481,22 @@ export default function PerformanceDashboard() {
   const q = periodQuery(period);
   const [person, setPerson] = useState('');
 
+  // Leaders (management, HR, managers) open on the whole team; picking a person opens their report.
+  const deskLeader = DESK_LEADER_ROLES.includes(user?.role);
   const people = useRemote('/performance/people', token);
-  const subject = person || user?._id;
+  const teamView = deskLeader && !person;
+  const subject = teamView ? null : (person || user?._id);
   const report = useRemote(subject ? `/performance/report?${q}&employee=${subject}&tz=${encodeURIComponent(TZ)}` : null, token);
-  const team = useRemote((people.data?.length || 0) > 1 ? `/performance/team?${q}&tz=${encodeURIComponent(TZ)}` : null, token);
+  const team = useRemote(teamView || (people.data?.length || 0) > 1 ? `/performance/team?${q}&tz=${encodeURIComponent(TZ)}` : null, token);
 
   // Desk time (calls, meetings, breaks, lunch) is only for HR, management and managers.
-  const deskLeader = DESK_LEADER_ROLES.includes(user?.role);
   const desk = useRemote(deskLeader && subject ? `/performance/desk-time?${q}&employee=${subject}&tz=${encodeURIComponent(TZ)}` : null, token);
   const deskTeam = useRemote(deskLeader ? `/performance/desk-time/team?${q}&tz=${encodeURIComponent(TZ)}` : null, token);
 
   const r = report.data;
   const isMe = String(subject) === String(user?._id);
   const pick = (id) => { setPerson(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const unitText = period.kind === 'year' ? 'this year' : period.kind === 'custom' ? 'in these dates' : 'this month';
 
 
   return (
@@ -505,22 +509,38 @@ export default function PerformanceDashboard() {
 
       {/* Header */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <UserAvatar name={r?.person.name || user?.name} photo={r?.person.profileImage ?? (isMe ? user?.profileImage : null)} size={52} />
-          <div className="min-w-0">
-            <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-ink-950 truncate">{isMe ? 'My performance' : `${r?.person.name || '…'}`}</h1>
-            <p className="text-sm text-paper-500 truncate">{r ? `${ROLE_LABEL(r.person.role)}${r.person.department ? ` · ${r.person.department}` : ''}` : 'Loading…'}</p>
+        {teamView ? (
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="h-[52px] w-[52px] shrink-0 rounded-2xl text-white flex items-center justify-center shadow-sm" style={{ background: 'linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)' }}><Trophy className="h-6 w-6" /></span>
+            <div className="min-w-0">
+              <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-ink-950 truncate">Team performance</h1>
+              <p className="text-sm text-paper-500 truncate">Everyone ranked by score. Click a person for their full report.</p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-3 min-w-0">
+            {deskLeader && (
+              <button type="button" onClick={() => setPerson('')} className="h-11 shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-800 ring-1 ring-paper-200 bg-white hover:bg-paper-50" aria-label="Back to the whole team">
+                <ArrowRight className="h-4 w-4 rotate-180" />Team
+              </button>
+            )}
+            <UserAvatar name={r?.person.name || user?.name} photo={r?.person.profileImage ?? (isMe ? user?.profileImage : null)} size={52} />
+            <div className="min-w-0">
+              <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-ink-950 truncate">{isMe ? 'My performance' : `${r?.person.name || '…'}`}</h1>
+              <p className="text-sm text-paper-500 truncate">{r ? `${ROLE_LABEL(r.person.role)}${r.person.department ? ` · ${r.person.department}` : ''}` : 'Loading…'}</p>
+            </div>
+          </div>
+        )}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
           {(people.data?.length || 0) > 1 && (
             <label className="relative min-w-0 sm:flex-none">
               <span className="sr-only">Show performance for</span>
               <select
-                value={subject || ''}
+                value={teamView ? '' : (subject || '')}
                 onChange={(e) => setPerson(e.target.value)}
                 className="h-11 w-full sm:w-auto sm:max-w-[240px] rounded-xl border border-paper-200 bg-white pl-3 pr-8 text-sm font-medium text-ink-950 focus:outline-none focus:ring-2 focus:ring-ink-300"
               >
+                {deskLeader && <option value="">Whole team</option>}
                 {people.data.map((p) => <option key={p._id} value={p._id}>{String(p._id) === String(user?._id) ? `Me (${p.name})` : p.name}</option>)}
               </select>
             </label>
@@ -528,6 +548,13 @@ export default function PerformanceDashboard() {
           <PeriodPicker value={period} onChange={setPeriod} />
         </div>
       </header>
+
+      {teamView && (
+        <>
+          <TeamOverview rows={team.data} loading={team.loading} error={team.error} truncated={team.extra?.truncated} onPick={pick} unitText={unitText} />
+          {deskTeam.data && <DeskTimeTeam d={deskTeam.data} loading={deskTeam.loading} selected={null} onPick={pick} unitText={unitText} />}
+        </>
+      )}
 
       {report.error && !report.loading && (
         <div className="rounded-2xl bg-stop-50 text-stop-700 p-4 text-sm flex items-center gap-2" role="alert"><AlertCircle className="h-4 w-4" /> {report.error}</div>

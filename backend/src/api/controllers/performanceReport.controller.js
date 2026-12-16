@@ -49,7 +49,19 @@ exports.getTeam = async (req, res, next) => {
     const rows = [];
     for (const p of people.slice(0, TEAM_LIMIT)) {
       const s = await scoreFor(p._id, periodOf(req.query), req.query.tz);
-      rows.push({ _id: p._id, name: p.name, role: p.role, profileImage: p.profileImage, score: s.score, level: s.level, sales: s.sales, target: s.target.target, targetPercent: s.target.percent, collected: s.collected, calls: s.calls });
+      const a = s.attendance || {};
+      rows.push({
+        _id: p._id, name: p.name, role: p.role, department: p.department, profileImage: p.profileImage,
+        score: s.score, level: s.level, sales: s.sales, target: s.target.target, targetPercent: s.target.percent, collected: s.collected, calls: s.calls,
+        // Team view extras
+        orders: s.orders, pending: s.pending, connected: s.connected, talkMinutes: s.talkMinutes,
+        pace: { value: s.target.paceValue, aheadBy: s.target.aheadBy, neededPerDay: s.target.neededPerDay, daysLeft: s.target.workingDaysLeft },
+        meetings: s.pipeline.meetings, meetingsHeld: s.pipeline.meetingsHeld, followupsDone: s.pipeline.followupsDone, followupsMissed: s.pipeline.followupsMissed,
+        prospectsAdded: s.pipeline.prospectsAdded, won: s.pipeline.prospectsWon, quotations: s.pipeline.quotations,
+        leadsAssigned: s.leads.assigned, leadsUncontacted: s.leads.uncontacted,
+        attendance: { tracked: a.tracked, worked: a.workedDays, expected: a.expectedDays, late: a.lateDays, leave: a.leaveDays, absent: a.absentDays },
+        factors: s.factors,
+      });
     }
     rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.sales - a.sales);
     res.json({ success: true, data: rows, truncated: people.length > TEAM_LIMIT });
