@@ -1,4 +1,4 @@
-﻿# Render blueprint for the GMS CRM: API (free web service) + website (free static site).
+# Render blueprint for the GMS CRM: API (free web service) + website (free static site).
 # In Render: New > Blueprint > pick this repository. Render asks for the values marked sync: false.
 #
 # Notes for the free plan:
