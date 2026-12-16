@@ -23,3 +23,5 @@ Thumbs.db
 
 # Files uploaded while running the app (designs, brochures, proofs)
 backend/public/uploads/
+
+wacrm-audit-temp/
