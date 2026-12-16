@@ -67,6 +67,9 @@ const startServer = async () => {
   console.log(`Redis       : ${cacheFactory._getProviderInfo() === 'redis' ? 'enabled' : 'disabled'}`);
   console.log('====================================\n');
 
+  // File storage check (R2 only): logs whether uploads will work.
+  require('./utils/objectStorage').checkBucket();
+
   // Handle port already in use
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {

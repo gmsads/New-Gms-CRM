@@ -153,12 +153,32 @@ async function serveFromBucket(req, res, next) {
     const code = err?.$metadata?.httpStatusCode;
     if (code === 404 || err?.name === 'NoSuchKey' || err?.name === 'NotFound') return next();
     if (code === 416) return res.status(416).end();
-    console.error('[objectStorage] read failed:', err.message);
+    console.error('[objectStorage] read failed:', err?.name, code || '', err.message);
     res.status(502).json({ message: 'File storage is not reachable right now.' });
   }
 }
 
+/** Startup check: one clear log line saying whether the bucket can be used (no keys printed). */
+async function checkBucket() {
+  if (!useR2()) return;
+  try {
+    // Look up a file that never exists: "not found" proves the key, secret, account and bucket all work
+    // (object-only keys may not be allowed to inspect the bucket itself).
+    const { HeadObjectCommand } = require('@aws-sdk/client-s3');
+    await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: 'startup-check/none' }));
+    console.log(`[R2] ✅ bucket "${bucket()}" is reachable`);
+  } catch (err) {
+    const code = err?.$metadata?.httpStatusCode;
+    if (code === 404 && err?.name !== 'NoSuchBucket') return console.log(`[R2] ✅ bucket "${bucket()}" is reachable`);
+    const hint = code === 403 ? 'the access key is wrong or has no access to this bucket'
+      : code === 404 ? 'no bucket with that name in this account (check R2_BUCKET and R2_ACCOUNT_ID)'
+      : code === 401 ? 'the access key or secret is wrong'
+      : 'check R2_ACCOUNT_ID and the network';
+    console.error(`[R2] ❌ bucket "${bucket()}" not usable: ${err?.name || 'Error'} ${code || ''} (${hint})`);
+  }
+}
+
 module.exports = {
-  useR2, UPLOAD_ROOT, PUBLIC_UPLOADS,
+  useR2, UPLOAD_ROOT, PUBLIC_UPLOADS, checkBucket,
   saveBuffer, persistFile, persistRequestFiles, removeByUrl, serveFromBucket, setSafeHeaders,
 };
