@@ -259,3 +259,15 @@ exports.getTeamPerformance = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// ── Owner's Daily Report (owner roles only; see the route) ────────────────────────────
+const ownerDaily = require('../../services/ownerDailyReport.service');
+
+exports.getOwnerDailyReport = async (req, res) => {
+  try {
+    const data = await ownerDaily.getOwnerDailyReport(req.query.date);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

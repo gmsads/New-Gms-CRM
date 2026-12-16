@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Megaphone, CheckSquare, Settings,
-  PieChart, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
+  PieChart, Sunrise, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench
@@ -139,6 +139,15 @@ const menuConfig = [
 const adminMenuConfig = [
   { section: 'Overview', title: 'Dashboard', icon: LayoutDashboard, path: '/' },
   { section: 'Overview', title: 'Approvals', icon: ShieldCheck, path: '/approvals' },
+  {
+    section: 'Overview',
+    title: 'Reports',
+    icon: PieChart,
+    path: '/reports',
+    subItems: [
+      { title: "Owner's Daily Report", path: '/reports/owner-daily', icon: Sunrise },
+    ]
+  },
   {
     section: 'Departments',
     title: 'Sales',

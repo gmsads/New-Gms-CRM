@@ -53,6 +53,7 @@ const AuthorityAccess = React.lazy(() => import('./modules/admin/pages/Authority
 const TargetAssignment = React.lazy(() => import('./modules/admin/pages/TargetAssignment'));
 const WorkforceTimelineDashboard = React.lazy(() => import('./modules/admin/pages/WorkforceTimelineDashboard'));
 const EnterpriseDailyWork = React.lazy(() => import('./modules/admin/pages/EnterpriseDailyWork'));
+const OwnerDailyReport = React.lazy(() => import('./modules/reports/pages/OwnerDailyReport'));
 import { ErrorBoundary } from './components/ErrorBoundary';
 const TeamDataView = React.lazy(() => import('./modules/sales/pages/TeamDataView').then(m => ({ default: m.TeamDataView })));
 import ComingSoon from './components/ui/ComingSoon';
@@ -267,6 +268,9 @@ const AppRoutes = () => {
           {/* Attendance: day board (HR, management, managers) and branch geofences (HR, management) */}
           <Route path="attendance" element={guard(<AttendanceBoard />, ['HR', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
           <Route path="attendance/branches" element={guard(<BranchesPage />, ['HR', 'CEO', 'COO'])} />
+
+          {/* Reports: company-wide money and people, owners only (the API checks the same) */}
+          <Route path="reports/owner-daily" element={guard(<ErrorBoundary><OwnerDailyReport /></ErrorBoundary>, ['CEO', 'MD', 'COO'])} />
 
           {/* Admin Placeholder Routes */}
           <Route path="enterprise-daily-work" element={guard(<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>, ['COO'])} />
