@@ -11,6 +11,7 @@ Free-plan limits to know:
 - **Render** puts the server to sleep after a quiet spell. The first visit after that takes about a minute; live updates pause while it sleeps.
 - **Atlas M0**: 512 MB of data.
 - **R2**: 10 GB of files free per month.
+- **Email**: Render's free plan may block outgoing mail ports (25/465/587). After going live, send a test email from the app's email settings. If it fails, the CRM's emails need a paid Render plan or a mail service that works over HTTPS.
 
 Run only **one** backend instance: the cache, job queue and live updates are kept in memory.
 
@@ -20,7 +21,7 @@ Never point the seed scripts, `harness/*` or `tests/security` at production. The
 
 ## 1. Database: MongoDB Atlas
 
-1. Create a **new free (M0) cluster** in a new project (region: Mumbai).
+1. Create a **new free (M0) cluster** in a new project. Region: **AWS Singapore** (`ap-southeast-1`), next to the Render server, so each database call is quick. If Singapore isn't offered for free, pick Mumbai.
 2. **Database Access** → add a user with a **new, long password** (Autogenerate). Role: *Read and write to any database*.
    - Do **not** reuse the old Atlas users or passwords. They are in this repository's public history.
 3. **Network Access** → *Allow access from anywhere* (`0.0.0.0/0`). Render's outgoing addresses change, so a fixed list won't work. The strong password is what protects the database.
@@ -62,25 +63,32 @@ Never point the seed scripts, `harness/*` or `tests/security` at production. The
    - `NODE_VERSION` = `22`
 
    `VITE_API_URL` is built into the site, so if you change it, deploy the site again.
-4. After the first build: **Custom domains** → add `crm.globalmarketingsolutions.in`.
+4. After the first build: **Custom domains** → add `crm.globalmarketingsolutions.in`. Cloudflare shows the CNAME to add at Hostinger (step 5).
+5. Test only at `crm.globalmarketingsolutions.in`. The backend accepts sign-ins from that address only, so the `*.pages.dev` address will show a sign-in error.
 
-## 5. DNS for globalmarketingsolutions.in
+## 5. DNS for globalmarketingsolutions.in (hosted at Hostinger)
 
-| Name | Type | Target | Proxy (if DNS is on Cloudflare) |
-|---|---|---|---|
-| `crm` | CNAME | `<project>.pages.dev` | Proxied is fine (Pages adds this itself if the domain is on Cloudflare) |
-| `api` | CNAME | `<service>.onrender.com` | **DNS only (grey cloud)** |
+The domain's DNS is at **Hostinger** (name servers `ns1/ns2.dns-parking.com`). Keep it there; moving the whole domain to Cloudflare isn't needed. In Hostinger → **Domains → DNS / Nameservers → DNS records**:
 
-`api` must be DNS only. The backend trusts exactly one proxy hop (Render's), so it can see that requests came over HTTPS and build the correct `https://` file links.
+| Name | Type | Target |
+|---|---|---|
+| `crm` | CNAME | `<project>.pages.dev` (shown by Cloudflare Pages) |
+| `api` | CNAME | `<service>.onrender.com` (shown by Render) |
+
+- `crm` and `api` already have **A records** (32.236.169.57 and 3.110.43.37). Neither server answered when checked on 16 Dec 2026. Delete those two A records first, because a name can't have both an A and a CNAME. Only do that if nothing else uses them.
+- If Hostinger, Pages or Render asks for an extra verification record (TXT), add it as shown.
+- `api` must reach Render directly, not through a proxy. The backend trusts exactly one proxy hop (Render's), so it can see that requests came over HTTPS and build the correct `https://` file links.
 
 ## 6. First admin account
 
-Once the backend has started against the new database at least once, run this on a trusted computer:
+Once the backend has started against the new database at least once, run this on a trusted computer with Node 22.
+
+1. Create `backend/.env.production` containing one line, `MONGO_URI=<the same MONGO_URI>`. Git ignores this file.
+2. Run:
 
 ```powershell
 cd backend
-$env:MONGO_URI = '<the same MONGO_URI>'
-node src/scripts/createFirstAdmin.js --name "Your Name" --email you@globalmarketingsolutions.in --phone 9XXXXXXXXX --out admin-login.txt
+node --env-file=.env.production src/scripts/createFirstAdmin.js --name "Your Name" --email you@globalmarketingsolutions.in --phone 9XXXXXXXXX --out admin-login.txt
 ```
 
 - The temporary password goes into `admin-login.txt`, not onto the screen.

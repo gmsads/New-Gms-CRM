@@ -22,6 +22,9 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
+      # Day boundaries (attendance, daily/EOD reports, targets) use the server clock: keep it on IST.
+      - key: TZ
+        value: Asia/Kolkata
       - key: BACKEND_URL
         value: https://api.globalmarketingsolutions.in
       - key: ALLOWED_ORIGINS

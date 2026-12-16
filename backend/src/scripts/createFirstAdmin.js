@@ -12,6 +12,8 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
+// Same global plugin the server registers before loading models (server.js), so the record matches.
+mongoose.plugin(require('../core/plugins/softDelete.plugin'));
 const User = require('../domains/users/user.model');
 
 const arg = (name) => {
