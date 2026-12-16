@@ -40,9 +40,15 @@ export default function LeadReports() {
           <p className="text-xs text-muted-foreground">Deep dive audit charts and executive acquisition BI.</p>
         </div>
         <button
-          onClick={() => {
+          onClick={async () => {
+            // The report needs the login token, so fetch it and save the file (a plain link would be refused).
             const dateStr = new Date().toISOString().split('T')[0];
-            window.open(`http://localhost:5000/api/telecrm/eod-report?format=csv&date=${dateStr}`, '_blank');
+            const base = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+            const res = await fetch(`${base}/telecrm/eod-report?format=csv&date=${dateStr}`, { headers: { Authorization: `Bearer ${user?.token}` } });
+            if (!res.ok) { alert('Could not download the report. Please try again.'); return; }
+            const href = URL.createObjectURL(await res.blob());
+            const a = Object.assign(document.createElement('a'), { href, download: `EOD_Report_${dateStr}.csv` });
+            document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(href);
           }}
           className="btn-icon-sm px-3.5 py-2 border rounded-xl text-xs font-semibold hover:bg-muted flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600"
         >

@@ -182,7 +182,8 @@ function MyLeadsWorkspace() {
     let socket = null;
     const initRealtime = () => {
       if (typeof window !== 'undefined' && window.io) {
-        const socketUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace('/api', '') : 'http://localhost:5000';
+        // Strip only a trailing /api: the host itself may start with "api." (api.example.com).
+        const socketUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '') || window.location.origin;
         socket = window.io(socketUrl, {
           auth: { token: user.token },
           transports: ['polling', 'websocket']

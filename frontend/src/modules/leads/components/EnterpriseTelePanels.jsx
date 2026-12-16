@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PhoneCall, Play, Pause, Star, CheckCircle, Clock, AlertTriangle, ShieldCheck, Download, Settings, RefreshCw, BarChart2, Users } from 'lucide-react';
 import leadApi from '../../../services/lead.api';
+import { assetUrl } from '../../../utils/assetUrl';
 
 export const LiveSessionBar = ({ token, onStatusChange }) => {
   // null until the saved status arrives; a person who hasn't started today is shown as Offline.
@@ -120,7 +121,7 @@ export const QaReviewModal = ({ isOpen, onClose, call, token }) => {
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Play className="w-4 h-4 text-emerald-500 fill-current" /> Call Audio ({call.talkDuration || call.durationSeconds}s)
             </span>
-            <a href={call.recordingUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
+            <a href={assetUrl(call.recordingUrl)} target="_blank" rel="noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
               <Download className="w-3.5 h-3.5" /> Download Audio
             </a>
           </div>

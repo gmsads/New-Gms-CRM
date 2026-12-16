@@ -45,16 +45,9 @@ const saveBase64ToFileIfDataUrl = async (val, subFolder = 'others', req = null) 
     else if (mimeType.includes('excel') || mimeType.includes('xlsx')) ext = '.xlsx';
     else if (mimeType.includes('svg')) ext = '.svg';
 
-    // Path resolution relative to __dirname (backend/src/utils -> backend/public/uploads)
-    const uploadDir = path.join(__dirname, '../../public/uploads', subFolder);
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-
     const filename = `upload-${Date.now()}-${require('crypto').randomBytes(12).toString('hex')}${ext}`; // unguessable: served without login
-    const filePath = path.join(uploadDir, filename);
-
-    await fs.promises.writeFile(filePath, buffer);
+    // Local disk or the R2 bucket, depending on STORAGE_PROVIDER.
+    await require('./objectStorage').saveBuffer(`${subFolder}/${filename}`, buffer);
 
     let hostUrl = '';
     // Prefer the configured URL: Host / X-Forwarded-Proto headers are client-controlled.

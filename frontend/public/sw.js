@@ -49,6 +49,8 @@ self.addEventListener('fetch', (event) => {
   // Strictly bypass cache for API calls, uploads, or non-GET requests to preserve live CRM functionality
   if (
     event.request.method !== 'GET' ||
+    url.origin !== self.location.origin || // the API and its files live on another domain in production
+
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/uploads') ||
     url.port === '5000'

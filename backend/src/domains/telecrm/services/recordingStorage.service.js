@@ -36,6 +36,8 @@ class RecordingStorageService {
     const filename = `call_${callId || Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
 
     switch (this.provider) {
+      case 'R2':
+        return await this.saveToLocal(fileBuffer, filename, checksum);
       case 'AWS_S3':
       case 'MINIO':
       case 'AZURE_BLOB':
@@ -59,13 +61,14 @@ class RecordingStorageService {
     }
   }
 
+  // Local disk, or the R2 bucket when STORAGE_PROVIDER=R2. Playback of an R2 file is a redirect
+  // to /uploads/recordings/<file>, which the /uploads route serves from the bucket.
   async saveToLocal(fileBuffer, filename, checksum) {
-    const filepath = path.join(this.localUploadDir, filename);
-    await fs.promises.writeFile(filepath, fileBuffer);
+    const store = require('../../../utils/objectStorage');
+    const recordingUrl = await store.saveBuffer(`recordings/${filename}`, fileBuffer);
     return {
-      storageProvider: 'LOCAL',
-      recordingUrl: `/uploads/recordings/${filename}`,
-      recordingPath: filepath,
+      storageProvider: store.useR2() ? 'R2' : 'LOCAL',
+      recordingUrl,
       recordingSize: fileBuffer.length,
       checksum
     };

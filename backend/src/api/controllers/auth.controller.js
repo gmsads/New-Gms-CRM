@@ -223,15 +223,14 @@ exports.registerUser = async (req, res) => {
 };
 
 // ── PUT/DELETE /api/auth/profile-photo ─ users change their own photo ─────────
-const PHOTO_DIR = require('path').join(__dirname, '../../../public/uploads/users/profiles');
 const PHOTO_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+const fileStore = require('../../utils/objectStorage');
 
 const removeOwnPhotoFile = async (url) => {
   // Only delete files this feature created, never HR uploads or outside links.
   if (typeof url !== 'string' || !url.startsWith('/uploads/users/profiles/')) return;
-  const file = require('path').join(PHOTO_DIR, require('path').basename(url));
-  await require('fs').promises.unlink(file).catch(() => {});
+  await fileStore.removeByUrl(`/uploads/users/profiles/${require('path').basename(url)}`);
 };
 
 exports.updateProfilePhoto = async (req, res) => {
@@ -242,10 +241,8 @@ exports.updateProfilePhoto = async (req, res) => {
     if (!buffer.length) return res.status(400).json({ message: 'The image is empty.' });
     if (buffer.length > PHOTO_MAX_BYTES) return res.status(413).json({ message: 'Photo is larger than 2 MB.' });
 
-    const fs = require('fs');
-    await fs.promises.mkdir(PHOTO_DIR, { recursive: true });
     const name = `${req.user._id}-${Date.now()}${PHOTO_TYPES[match[1]]}`;
-    await fs.promises.writeFile(require('path').join(PHOTO_DIR, name), buffer);
+    await fileStore.saveBuffer(`users/profiles/${name}`, buffer);
 
     const user = await User.findById(req.user._id).select('profileImage');
     if (!user) return res.status(404).json({ message: 'User not found.' });

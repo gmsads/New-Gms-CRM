@@ -74,18 +74,15 @@ app.use((req, res, next) => {
 // Serve static files (like uploaded brochures)
 // Uploaded files are user content: never let one run script on this origin.
 // SVG/HTML/XML get a sandboxing CSP; everything else keeps helmet's CSP and nosniff.
-const ACTIVE_TYPES = /\.(svg|svgz|html?|xhtml|xml|xsl)$/i;
-const uploadsStatic = express.static(path.join(__dirname, '../public/uploads'), {
+// Files shipped with the app come from public/uploads; with STORAGE_PROVIDER=R2, everything
+// else is read from the R2 bucket (see utils/objectStorage.js).
+const fileStore = require('./utils/objectStorage');
+const uploadsStatic = express.static(fileStore.PUBLIC_UPLOADS, {
   dotfiles: 'deny',
-  setHeaders: (res, filePath) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (ACTIVE_TYPES.test(filePath)) {
-      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
-    }
-  },
+  setHeaders: (res, filePath) => fileStore.setSafeHeaders(res, filePath),
 });
-app.use('/uploads', uploadsStatic);
-app.use('/api/uploads', uploadsStatic);
+app.use('/uploads', uploadsStatic, fileStore.serveFromBucket);
+app.use('/api/uploads', uploadsStatic, fileStore.serveFromBucket);
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get('/', (req, res) => res.json({ status: 'GMS CRM API running', time: new Date() }));

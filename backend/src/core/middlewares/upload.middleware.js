@@ -1,6 +1,7 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const storage_ = require('../../utils/objectStorage');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -12,7 +13,7 @@ const storage = multer.diskStorage({
     if (file.fieldname === 'profileImage') folder = 'employees/profiles';
     if (['proof', 'proofFile', 'file', 'receipt'].includes(file.fieldname)) folder = 'payments/proofs';
     
-    const uploadDir = path.join(__dirname, '../../../public/uploads', folder);
+    const uploadDir = path.join(storage_.UPLOAD_ROOT, folder);
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -46,7 +47,12 @@ const upload = multer({
 // multer parses multipart bodies inside the route, after the app-level sanitizer has run,
 // and turns field names like "email[$ne]" into nested objects. Sanitize again once parsed.
 const { sanitizeBody } = require('../../api/middlewares/sanitize');
-const sanitizeAfter = (mw) => (req, res, next) => mw(req, res, (err) => (err ? next(err) : sanitizeBody(req, res, next)));
+// With R2 storage, each file is also copied to the bucket before the route handler runs.
+const keepFiles = (req, res, next) => storage_.persistRequestFiles(req, res).then(next, (err) => {
+  console.error('[upload] could not store file:', err.message);
+  res.status(503).json({ success: false, message: 'The file could not be saved. Please try again.' });
+});
+const sanitizeAfter = (mw) => (req, res, next) => mw(req, res, (err) => (err ? next(err) : keepFiles(req, res, () => sanitizeBody(req, res, next))));
 const withSanitizer = (instance) => {
   for (const method of ['single', 'array', 'fields', 'any', 'none']) {
     const original = instance[method].bind(instance);
@@ -70,7 +76,7 @@ const DESIGN_EXTENSIONS = [
 
 const designStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const dir = path.join(__dirname, '../../../public/uploads/design');
+    const dir = path.join(storage_.UPLOAD_ROOT, 'design');
     fs.mkdirSync(dir, { recursive: true });
     cb(null, dir);
   },
@@ -95,7 +101,7 @@ const designMulter = multer({
 // Wraps the upload so a too-big or wrong-type file gets a plain message, not a server error.
 const designUpload = (fieldName) => (req, res, next) => {
   designMulter.fields([{ name: fieldName, maxCount: 1 }])(req, res, (err) => {
-    if (!err) return sanitizeBody(req, res, next);
+    if (!err) return keepFiles(req, res, () => sanitizeBody(req, res, next));
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ success: false, message: `This file is too big. The limit is ${DESIGN_MAX_MB} MB.` });
     }
