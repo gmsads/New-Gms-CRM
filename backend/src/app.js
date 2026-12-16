@@ -31,8 +31,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
 }));
 
-// Handle preflight for all routes
-app.options(/.*/, cors());
+// Preflight (OPTIONS) requests are answered by the cors() middleware above, using the same allow-list.
 
 app.use(express.json({
   limit: '50mb',
