@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Users, UserCheck, UserPlus, TrendingDown, Briefcase, RefreshCw, Zap, Award, DollarSign, Activity, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { API_BASE } from '../../../utils/apiBase';
 
 const HRDashboard = ({ employees = [] }) => {
   const { user } = useAuth();
@@ -13,7 +14,7 @@ const HRDashboard = ({ employees = [] }) => {
       try {
         // Previously sent without the auth header, so it always 401'd and the page
         // silently showed the hard-coded demo numbers as if they were real.
-        const response = await fetch('/api/hr-dashboard/stats', {
+        const response = await fetch(`${API_BASE}/hr-dashboard/stats`, {
           headers: { Authorization: `Bearer ${user?.token}` },
         });
         if (!response.ok) throw new Error(`HR stats request failed (${response.status})`);

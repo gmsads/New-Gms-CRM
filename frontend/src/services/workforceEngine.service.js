@@ -1,4 +1,5 @@
-/**
+
+import { API_BASE } from '../utils/apiBase';/**
  * Workforce Tracking Engine Client Service (`workforceEngine.service.js`)
  * Silently runs in the background for logged-in Field/Sales employees.
  * Emits adaptive GPS pings (every 60s when moving, every 300s when stationary)
@@ -78,7 +79,7 @@ class WorkforceEngineService {
 
         if (navigator.onLine) {
           try {
-            const res = await fetch('/api/timeline/workday/ping', {
+            const res = await fetch(`${API_BASE}/timeline/workday/ping`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -125,7 +126,7 @@ class WorkforceEngineService {
 
       const toSync = [...queue];
       for (const item of toSync) {
-        const res = await fetch('/api/timeline/workday/ping', {
+        const res = await fetch(`${API_BASE}/timeline/workday/ping`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

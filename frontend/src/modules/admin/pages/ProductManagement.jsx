@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
 import { useAuth } from '../../../context/AuthContext';
+import { API_BASE } from '../../../utils/apiBase';
 
 import ProductModal from '../components/products/ProductModal';
 import CategoryModal from '../components/products/CategoryModal';
@@ -31,9 +32,7 @@ const ProductManagement = () => {
       const timestamp = new Date().getTime();
       const headers = { 
         'Authorization': `Bearer ${user.token}`,
-        'Content-Type': 'application/json',
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache'
+        'Content-Type': 'application/json'
       };
       
       const parseJsonSafe = async (r) => {
@@ -41,8 +40,8 @@ const ProductManagement = () => {
         return text ? JSON.parse(text) : {};
       };
 
-      const p1 = fetch(`/api/products?t=${timestamp}`, { headers, cache: 'no-store' }).then(parseJsonSafe);
-      const p2 = fetch(`/api/products/categories?t=${timestamp}`, { headers, cache: 'no-store' }).then(parseJsonSafe);
+      const p1 = fetch(`${API_BASE}/products?t=${timestamp}`, { headers, cache: 'no-store' }).then(parseJsonSafe);
+      const p2 = fetch(`${API_BASE}/products/categories?t=${timestamp}`, { headers, cache: 'no-store' }).then(parseJsonSafe);
       
       const [pRes, cRes] = await Promise.all([p1, p2]);
       

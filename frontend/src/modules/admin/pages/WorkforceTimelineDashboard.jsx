@@ -1,6 +1,7 @@
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
+import { API_BASE } from '../../../utils/apiBase';
 import RoutePlaybackModal from '../components/workforce/RoutePlaybackModal';
 import { 
   Users, MapPin, Navigation, Clock, ShieldCheck, Zap, RefreshCw, 
@@ -38,7 +39,7 @@ const WorkforceTimelineDashboard = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch(`/api/timeline/live-status?branch=${selectedBranch}&role=${selectedRole}`, {
+      const res = await fetch(`${API_BASE}/timeline/live-status?branch=${selectedBranch}&role=${selectedRole}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const json = await res.json();
@@ -70,7 +71,7 @@ const WorkforceTimelineDashboard = () => {
     const fetchDetail = async () => {
       try {
         setLoadingDetail(true);
-        const res = await fetch(`/api/timeline/employee/${selectedEmployee._id}/daily?dateString=${selectedDate}`, {
+        const res = await fetch(`${API_BASE}/timeline/employee/${selectedEmployee._id}/daily?dateString=${selectedDate}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const json = await res.json();
@@ -92,7 +93,7 @@ const WorkforceTimelineDashboard = () => {
     const fetchReport = async () => {
       try {
         setLoadingReport(true);
-        const res = await fetch(`/api/timeline/reports/${encodeURIComponent(selectedReportType)}?startDate=${selectedDate}&endDate=${selectedDate}`, {
+        const res = await fetch(`${API_BASE}/timeline/reports/${encodeURIComponent(selectedReportType)}?startDate=${selectedDate}&endDate=${selectedDate}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const json = await res.json();

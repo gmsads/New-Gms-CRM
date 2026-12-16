@@ -20,6 +20,7 @@ import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common
 import CustomerInformationForm from '../../../components/common/CustomerInformationForm';
 import OrderCard from './OrderCard';
 
+import { API_BASE } from '../../../utils/apiBase';
 const getAbsoluteUrl = (path) => {
   if (!path) return path;
   if (path.startsWith('http')) return path;
@@ -2227,7 +2228,7 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
   const fetchVariants = async (productId) => {
     if (variants[productId]) return;
     try {
-      const res = await fetch(`/api/products/${productId}`, {
+      const res = await fetch(`${API_BASE}/products/${productId}`, {
         headers: { 'Authorization': `Bearer ${user.token}` }
       }).then(async r => {
         const text = await r.text();
@@ -2269,7 +2270,7 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
 
         // Dynamic Price Fetch
         const clientType = prospect?.clientType || 'Retail';
-        const priceRes = await fetch(`/api/products/price-engine?variantId=${value}&clientType=${clientType}`, {
+        const priceRes = await fetch(`${API_BASE}/products/price-engine?variantId=${value}&clientType=${clientType}`, {
           headers: { 'Authorization': `Bearer ${user.token}` }
         }).then(async r => {
           const text = await r.text();
