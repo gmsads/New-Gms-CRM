@@ -93,6 +93,21 @@ const processNotificationDispatch = async (job) => {
       });
 
       console.log(`[CommunicationWorker] ✅ Notification ${notificationId} sent successfully (MsgID: ${result.messageId})`);
+    } else if (result.notConfigured) {
+      // Not a temporary error: record it once and don't retry.
+      console.warn(`[CommunicationWorker] Notification ${notificationId} not sent: ${result.error}`);
+      await CommunicationAuditLog.create({
+        notificationId,
+        correlationId,
+        attemptNumber,
+        action: 'API_ERROR',
+        errorMessage: result.error
+      });
+      await NotificationMetadata.findOneAndUpdate(
+        { notificationId },
+        { status: 'NOT_CONFIGURED', failedAt: new Date(), errorMessage: result.error, retryCount: attemptNumber }
+      );
+      return;
     } else {
       throw new Error(result.error || 'Provider dispatch unsuccessful');
     }

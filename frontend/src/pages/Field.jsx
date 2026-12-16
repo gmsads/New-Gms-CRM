@@ -1,3 +1,4 @@
+import DateInput from '../components/ui/DateInput';
 import React, { useState } from 'react';
 import { MapPin, CheckCircle2, Clock, Plus, Truck, AlertCircle, X, Search, Camera, User, Phone as PhoneIcon, Building, Calendar as CalendarIcon, FileText } from 'lucide-react';
 import useApi from '../hooks/useApi';
@@ -106,7 +107,7 @@ const Field = () => {
           <h1 className="text-3xl font-bold tracking-tight">Field Operations</h1>
           <p className="text-muted-foreground">Track on-ground campaign activities and site visits.</p>
         </div>
-        <button onClick={() => { setSearchPhone(''); setSearchCompany(''); setSearchModalOpen(true); }} className="inline-flex items-center justify-center rounded-md bg-[#003366] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#003366]/90 transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+        <button onClick={() => { setSearchPhone(''); setSearchCompany(''); setSearchModalOpen(true); }} className="btn-icon-sm inline-flex items-center justify-center rounded-md bg-[#003366] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#003366]/90 transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
           <Plus className="mr-2 h-4 w-4" /> Add Visit
         </button>
       </div>
@@ -177,7 +178,7 @@ const Field = () => {
 
       {/* --- Search Visit Modal --- */}
       {searchModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(8px)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
           <div className="w-full max-w-md rounded-2xl border border-white/20 bg-white shadow-2xl overflow-hidden p-8 relative animate-in zoom-in-95 duration-200">
             <button onClick={() => setSearchModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 transition-colors bg-slate-100 hover:bg-slate-200 rounded-full p-1.5">
               <X className="h-5 w-5" />
@@ -215,7 +216,7 @@ const Field = () => {
                   className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 text-sm outline-none focus:border-[#003366] focus:ring-2 focus:ring-[#003366]/20 transition-all"
                 />
               </div>
-              <button onClick={handleSearch} className="w-full h-12 rounded-xl text-white font-semibold text-sm transition-all hover:shadow-lg hover:opacity-90 active:scale-[0.98] mt-2" style={{ background: "linear-gradient(135deg, #003366 0%, #004080 100%)" }}>
+              <button onClick={handleSearch} className="w-full h-12 rounded-xl text-white font-semibold text-sm transition-all hover:shadow-lg hover:opacity-90 active:scale-[0.98] mt-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
                 Search Record
               </button>
             </div>
@@ -225,7 +226,7 @@ const Field = () => {
 
       {/* --- Visit Details Modal (Found Visit) --- */}
       {detailsModalOpen && foundVisit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(8px)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
           <div className="w-full max-w-lg rounded-2xl border border-white/20 bg-white shadow-2xl overflow-hidden p-8 relative animate-in zoom-in-95 duration-200">
             <button onClick={() => setDetailsModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 transition-colors bg-slate-100 hover:bg-slate-200 rounded-full p-1.5">
               <X className="h-5 w-5" />
@@ -272,7 +273,7 @@ const Field = () => {
       )}
 
       {newVisitModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(8px)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
           <div className="w-full max-w-2xl rounded-2xl border border-white/20 bg-white shadow-2xl overflow-hidden flex flex-col max-h-[95vh] animate-in slide-in-from-bottom-4 duration-300">
             <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 bg-slate-50/50 shrink-0">
               <div>
@@ -317,7 +318,7 @@ const Field = () => {
                   </label>
                   <div className="relative">
                     <CalendarIcon className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                    <input type="date" required value={newVisitForm.date} onChange={e => setNewVisitForm({...newVisitForm, date: e.target.value})} className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-[#003366] focus:ring-2 focus:ring-[#003366]/20 transition-all shadow-sm" />
+                    <DateInput required value={newVisitForm.date} onChange={e => setNewVisitForm({...newVisitForm, date: e.target.value})} className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-[#003366] focus:ring-2 focus:ring-[#003366]/20 transition-all shadow-sm" />
                   </div>
                 </div>
                 <div>
@@ -367,7 +368,7 @@ const Field = () => {
               <button type="button" onClick={() => setNewVisitModalOpen(false)} className="h-12 flex-1 w-full rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm hover:bg-slate-50 transition-colors shadow-sm">
                 Cancel
               </button>
-              <button type="submit" onClick={handleScheduleVisit} className="h-12 flex-1 w-full rounded-xl text-white font-semibold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #003366 0%, #004080 100%)" }}>
+              <button type="submit" onClick={handleScheduleVisit} className="h-12 flex-1 w-full rounded-xl text-white font-semibold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
                 <CheckCircle2 className="h-5 w-5" /> Schedule Visit
               </button>
             </div>

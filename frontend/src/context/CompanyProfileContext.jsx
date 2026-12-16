@@ -149,6 +149,21 @@ export const CompanyProfileProvider = ({ children }) => {
   );
 };
 
+/** Fixed company profile for pages without a login (the client's document link). */
+export const CompanyProfileOverride = ({ profile, children }) => {
+  const merged = {
+    ...defaultCompanyProfile,
+    ...(profile || {}),
+    bankDetails: { ...defaultCompanyProfile.bankDetails, ...(profile?.bankDetails || {}) },
+    qrCode: { ...defaultCompanyProfile.qrCode, ...(profile?.qrCode || {}) },
+  };
+  return (
+    <CompanyProfileContext.Provider value={{ profile: merged, loading: false, fetchProfile: async () => {}, updateProfile: async () => merged }}>
+      {children}
+    </CompanyProfileContext.Provider>
+  );
+};
+
 export const useCompanyProfile = () => {
   const context = useContext(CompanyProfileContext);
   if (!context) {

@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const Invoice = require('../../domains/sales/invoices/invoice.model');
 const invoiceService = require('../../domains/sales/invoices/invoice.service');
 const Order = require('../../domains/orders/order.model');
@@ -38,16 +39,16 @@ exports.listInvoices = async (req, res) => {
 
     if (search) {
       filter.$or = [
-        { invoiceNumber: { $regex: search, $options: 'i' } },
-        { 'customerSnapshot.name': { $regex: search, $options: 'i' } },
-        { 'customerSnapshot.company': { $regex: search, $options: 'i' } },
-        { 'customerSnapshot.gstin': { $regex: search, $options: 'i' } }
+        { invoiceNumber: { $regex: escapeRegex(search), $options: 'i' } },
+        { 'customerSnapshot.name': { $regex: escapeRegex(search), $options: 'i' } },
+        { 'customerSnapshot.company': { $regex: escapeRegex(search), $options: 'i' } },
+        { 'customerSnapshot.gstin': { $regex: escapeRegex(search), $options: 'i' } }
       ];
     }
 
     if (orderNumber) {
       // Find orders matching this orderNumber to filter invoices
-      const orders = await Order.find({ orderNumber: { $regex: orderNumber, $options: 'i' } }).select('_id');
+      const orders = await Order.find({ orderNumber: { $regex: escapeRegex(orderNumber), $options: 'i' } }).select('_id');
       filter.order = { $in: orders.map(o => o._id) };
     }
 

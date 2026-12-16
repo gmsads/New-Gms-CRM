@@ -94,7 +94,7 @@ const VendorList = () => {
           </div>
         </div>
         
-        <button onClick={() => navigate('/vendors/add')} className="w-full md:w-auto bg-blue-600 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-blue-600/20 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
+        <button onClick={() => navigate('/vendors/add')} className="btn-icon-sm w-full md:w-auto bg-blue-600 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-blue-600/20 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
           <Plus className="h-4 w-4" /> Register Vendor
         </button>
       </div>
@@ -166,7 +166,7 @@ const VendorList = () => {
                       <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button 
                           onClick={() => navigate(`/vendors/${vendor._id}`)}
-                          className="px-3 py-1.5 bg-white border border-slate-200 hover:border-blue-500 hover:text-blue-600 rounded-lg text-xs font-bold text-slate-600 transition-all flex items-center gap-1.5 shadow-sm"
+                          className="btn-icon-sm px-3 py-1.5 bg-white border border-slate-200 hover:border-blue-500 hover:text-blue-600 rounded-lg text-xs font-bold text-slate-600 transition-all flex items-center gap-1.5 shadow-sm"
                         >
                           <Eye className="h-3.5 w-3.5" /> Profile
                         </button>

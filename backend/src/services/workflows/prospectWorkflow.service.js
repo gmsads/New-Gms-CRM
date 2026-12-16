@@ -1,10 +1,11 @@
 const Prospect = require('../../domains/sales/prospects/prospect.model');
 const auditWorkflow = require('./auditWorkflow.service');
+const { applyWhatsAppOptIn } = require('../../utils/whatsappOptIn.helper');
 
 class ProspectWorkflowService {
   async createProspect(data, creatorId, reqContext = {}) {
     const prospect = new Prospect({
-      ...data,
+      ...applyWhatsAppOptIn(data),
       createdBy: creatorId,
       updatedBy: creatorId
     });
@@ -31,7 +32,7 @@ class ProspectWorkflowService {
 
     const prospect = await Prospect.findByIdAndUpdate(
       id,
-      { ...data, updatedBy: actorId },
+      { ...applyWhatsAppOptIn(data, oldProspect), updatedBy: actorId },
       { new: true, runValidators: true }
     ).lean();
 

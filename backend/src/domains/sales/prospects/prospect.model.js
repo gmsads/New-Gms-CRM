@@ -75,6 +75,11 @@ const prospectSchema = new mongoose.Schema(
       sentAt: { type: Date, default: Date.now },
     }],
 
+    // WhatsApp opt-in (required before automatic WhatsApp messages are sent)
+    whatsappOptIn: { type: Boolean, default: false },
+    whatsappOptInAt: { type: Date },
+    whatsappOptInSource: { type: String, trim: true }, // e.g. 'Order form', 'Verbal on call', 'WhatsApp reply'
+
     // Linked objects
     relatedClient: { type: mongoose.Schema.Types.ObjectId, ref: 'Client' },
     linkedOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
@@ -127,6 +132,12 @@ const prospectSchema = new mongoose.Schema(
   },
   { timestamps: true, optimisticConcurrency: true }
 );
+
+prospectSchema.pre('save', function () {
+  if (this.isModified('whatsappOptIn')) {
+    this.whatsappOptInAt = this.whatsappOptIn ? (this.whatsappOptInAt || new Date()) : undefined;
+  }
+});
 
 const softDeletePlugin = require('../../../utils/softDelete.plugin');
 prospectSchema.plugin(softDeletePlugin);

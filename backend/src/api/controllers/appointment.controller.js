@@ -1,10 +1,29 @@
 const appointmentWorkflow = require('../../services/workflows/appointmentWorkflow.service');
+const logger = require('../../utils/logger');
 
 const getReqContext = (req) => ({
   ipAddress: req.ip,
   userAgent: req.headers['user-agent'],
   device: req.headers['user-agent']
 });
+
+// The workflow throws plain Errors; map their messages to HTTP status codes so that
+// user mistakes (past date, missing remark) come back as 4xx instead of 500.
+const statusFor = (err) => {
+  if (err.statusCode) return err.statusCode;
+  const msg = err.message || '';
+  if (/not found/i.test(msg)) return 404;
+  if (/access denied/i.test(msg)) return 403;
+  if (err.name === 'ValidationError' || err.name === 'CastError') return 400;
+  if (/cannot be in the past|is required|mandatory|invalid transition/i.test(msg)) return 400;
+  return 500;
+};
+
+const fail = (res, err, where) => {
+  const status = statusFor(err);
+  if (status >= 500) logger.error(`[appointments:${where}] ${err.stack || err.message}`);
+  res.status(status).json({ success: false, message: err.message });
+};
 
 // ── POST /api/appointments ───────────────────────────────────────────────────
 exports.create = async (req, res) => {
@@ -15,10 +34,7 @@ exports.create = async (req, res) => {
     if (err.code === 'DUPLICATE_APPOINTMENT') {
       return res.status(409).json({ success: false, message: err.message, existingAppointment: err.existingAppointment });
     }
-    res.status(err.message === 'Prospect not found' ? 404 : 500).json({ 
-      success: false, 
-      message: err.message 
-    });
+    fail(res, err, 'create');
   }
 };
 
@@ -28,8 +44,7 @@ exports.list = async (req, res) => {
     const appointments = await appointmentWorkflow.listAppointments(req.user, req.query);
     res.json({ success: true, data: appointments });
   } catch (err) {
-    require('fs').appendFileSync('error.log', new Date().toISOString() + ' - ' + err.stack + '\n');
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err, 'list');
   }
 };
 
@@ -40,11 +55,7 @@ exports.assign = async (req, res) => {
     const appointment = await appointmentWorkflow.assignAppointment(req.params.id, assignedTo, req.user._id, getReqContext(req));
     res.json({ success: true, data: appointment });
   } catch (err) {
-    require('fs').appendFileSync('error.log', new Date().toISOString() + ' - ASSIGN - ' + err.stack + '\n');
-    res.status(err.message === 'Appointment not found' ? 404 : (err.message.includes('Access denied') ? 403 : 500)).json({ 
-      success: false, 
-      message: err.message 
-    });
+    fail(res, err, 'assign');
   }
 };
 
@@ -54,10 +65,7 @@ exports.reschedule = async (req, res) => {
     const appointment = await appointmentWorkflow.rescheduleAppointment(req.params.id, req.body, req.user._id, getReqContext(req));
     res.json({ success: true, data: appointment });
   } catch (err) {
-    res.status(err.message === 'Appointment not found' ? 404 : 500).json({ 
-      success: false, 
-      message: err.message 
-    });
+    fail(res, err, 'reschedule');
   }
 };
 
@@ -68,10 +76,7 @@ exports.updateStatus = async (req, res) => {
     const appointment = await appointmentWorkflow.updateStatus(req.params.id, status, req.user, req.body, getReqContext(req));
     res.json({ success: true, data: appointment });
   } catch (err) {
-    res.status(err.message === 'Appointment not found' ? 404 : (err.message.includes('Access denied') || err.message.includes('Invalid transition') ? 403 : 500)).json({ 
-      success: false, 
-      message: err.message 
-    });
+    fail(res, err, 'status');
   }
 };
 
@@ -81,24 +86,7 @@ exports.addRemark = async (req, res) => {
     const remark = await appointmentWorkflow.addRemark(req.params.id, req.body, req.user, getReqContext(req));
     res.json({ success: true, data: remark });
   } catch (err) {
-    res.status(err.message === 'Appointment not found' ? 404 : (err.message.includes('Access denied') || err.message.includes('Invalid transition') ? 403 : 500)).json({ 
-      success: false, 
-      message: err.message 
-    });
-  }
-};
-
-// ── POST /api/appointments/:id/link-order ────────────────────────────────────────
-exports.linkOrder = async (req, res) => {
-  try {
-    const { orderId } = req.body;
-    const appointment = await appointmentWorkflow.linkOrder(req.params.id, orderId, req.user, getReqContext(req));
-    res.json({ success: true, data: appointment });
-  } catch (err) {
-    res.status(err.message === 'Appointment not found' ? 404 : 500).json({ 
-      success: false, 
-      message: err.message 
-    });
+    fail(res, err, 'remark');
   }
 };
 
@@ -108,7 +96,7 @@ exports.getTimeline = async (req, res) => {
     const timeline = await appointmentWorkflow.getTimeline(req.params.id);
     res.json({ success: true, data: timeline });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err, 'timeline');
   }
 };
 
@@ -118,8 +106,7 @@ exports.getStats = async (req, res) => {
     const stats = await appointmentWorkflow.getStats(req.user);
     res.json({ success: true, ...stats });
   } catch (err) {
-    require('fs').appendFileSync('error.log', new Date().toISOString() + ' - STATS - ' + err.stack + '\n');
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err, 'stats');
   }
 };
 
@@ -129,11 +116,12 @@ exports.getWorkload = async (req, res) => {
     const workload = await appointmentWorkflow.getWorkload(req.user);
     res.json({ success: true, data: workload });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err, 'workload');
   }
 };
 
 // ── POST /api/appointments/:id/link-order ───────────────────────────────────────
+// (This was exported twice; the second definition, kept here, is the one Express used.)
 exports.linkOrder = async (req, res) => {
   try {
     const { orderId } = req.body;
@@ -143,6 +131,6 @@ exports.linkOrder = async (req, res) => {
     const appointment = await appointmentWorkflow.linkOrder(req.params.id, orderId, req.user);
     res.json({ success: true, message: 'Order linked successfully', appointment });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err, 'link-order');
   }
 };

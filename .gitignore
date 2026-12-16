@@ -20,3 +20,6 @@ frontend/.env
 # OS Files
 .DS_Store
 Thumbs.db
+
+# Files uploaded while running the app (designs, brochures, proofs)
+backend/public/uploads/

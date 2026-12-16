@@ -2,8 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, ComposedChart, Line } from 'recharts';
 import { Calendar as CalendarIcon, Users } from 'lucide-react';
 
-const COLORS = ['#22c55e', '#ef4444']; // Paid (Green), Unpaid (Red)
-const PIE_COLORS = ['#3b82f6', '#f59e0b', '#8b5cf6', '#10b981', '#f43f5e'];
+const COLORS = ['#23935F', '#DC4545']; // Paid (Green), Unpaid (Red)
+const PIE_COLORS = ['#2559A7', '#D99A1E', '#7A6FD0', '#23935F', '#DC4545'];
 
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -229,8 +229,8 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
                     ]}
                     cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={2} dataKey="value" stroke="none"
                   >
-                    <Cell fill="#3b82f6" />
-                    <Cell fill="#cbd5e1" />
+                    <Cell fill="#2559A7" />
+                    <Cell fill="#CBD0DD" />
                   </Pie>
                   <RechartsTooltip content={<CustomTooltip />} />
                   <Legend verticalAlign="bottom" height={20} iconType="circle" wrapperStyle={{fontSize: '12px', fontWeight: 'bold'}} />
@@ -262,8 +262,8 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
                     ]}
                     cx="50%" cy="50%" innerRadius={0} outerRadius={70} paddingAngle={0} dataKey="value" stroke="white" strokeWidth={2}
                   >
-                    <Cell fill="#8b5cf6" />
-                    <Cell fill="#f1f5f9" />
+                    <Cell fill="#7A6FD0" />
+                    <Cell fill="#EFF1F6" />
                   </Pie>
                   <RechartsTooltip content={<CustomTooltip />} />
                   <Legend verticalAlign="bottom" height={20} iconType="square" wrapperStyle={{fontSize: '12px', fontWeight: 'bold'}} />
@@ -291,12 +291,12 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
           <div className="w-full h-80 relative">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={filteredData.categoryChartData} margin={{ top: 20, right: 20, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
                 <XAxis 
                   dataKey="category" 
                   axisLine={false} 
                   tickLine={false} 
-                  tick={{fill: '#64748b', fontSize: 10, fontWeight: 700}} 
+                  tick={{fill: '#616880', fontSize: 10, fontWeight: 700}} 
                   dy={10} 
                   interval="preserveStartEnd" 
                   height={40} 
@@ -313,17 +313,17 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
                     return map[val] || val;
                   }}
                 />
-                <YAxis yAxisId="right" orientation="left" axisLine={false} tickLine={false} tick={{fill: '#10b981', fontSize: 11, fontWeight: 700}} />
+                <YAxis yAxisId="right" orientation="left" axisLine={false} tickLine={false} tick={{fill: '#23935F', fontSize: 11, fontWeight: 700}} />
                 <RechartsTooltip 
-                  cursor={{fill: '#f8fafc'}} 
-                  contentStyle={{ borderRadius: '1rem', border: '1px solid #e2e8f0', backgroundColor: '#ffffff', boxShadow: '0 10px 25px rgba(0,0,0,0.05)', color: '#0f172a' }}
+                  cursor={{fill: '#F7F8FB'}} 
+                  contentStyle={{ borderRadius: '1rem', border: '1px solid #E2E5EE', backgroundColor: '#ffffff', boxShadow: '0 10px 25px rgba(0,0,0,0.05)', color: '#171B2B' }}
                   itemStyle={{ fontWeight: 'bold' }}
                   formatter={(value) => [value, 'Orders']}
-                  labelStyle={{ color: '#64748b', fontWeight: 'bold', marginBottom: '8px' }}
+                  labelStyle={{ color: '#616880', fontWeight: 'bold', marginBottom: '8px' }}
                 />
-                <Legend verticalAlign="top" height={36} wrapperStyle={{fontSize: '12px', fontWeight: 'bold', color: '#475569'}} />
+                <Legend verticalAlign="top" height={36} wrapperStyle={{fontSize: '12px', fontWeight: 'bold', color: '#4B5168'}} />
                 
-                <Bar yAxisId="right" dataKey="Orders" name="Orders" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={30} />
+                <Bar yAxisId="right" dataKey="Orders" name="Orders" fill="#23935F" radius={[4, 4, 0, 0]} maxBarSize={30} />
               </BarChart>
             </ResponsiveContainer>
           </div>

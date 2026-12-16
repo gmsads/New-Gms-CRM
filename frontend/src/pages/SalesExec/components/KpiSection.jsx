@@ -11,7 +11,7 @@ import {
 const KpiCard = ({ title, value, sub, icon: Icon, color, urgent }) => (
   <div
     className="rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all relative overflow-hidden"
-    style={{ background: urgent ? 'linear-gradient(135deg, #fef2f2, #fff)' : 'white' }}
+    style={{ background: urgent ? 'linear-gradient(135deg, #FDF2F2, #fff)' : 'white' }}
   >
     <div className="absolute top-0 right-0 w-20 h-20 rounded-full opacity-5"
       style={{ background: color, transform: 'translate(30%,-30%)' }} />
@@ -51,10 +51,10 @@ const TargetBar = ({ kpi }) => {
       </div>
       <div className="w-full h-2.5 rounded-full bg-gray-100">
         <div className="h-2.5 rounded-full transition-all"
-          style={{ width: `${pct}%`, background: pct >= 80 ? '#10b981' : pct >= 50 ? '#f59e0b' : '#ef4444' }} />
+          style={{ width: `${pct}%`, background: pct >= 80 ? '#23935F' : pct >= 50 ? '#D99A1E' : '#DC4545' }} />
       </div>
       <div className="flex justify-between mt-1.5">
-        <span className="text-xs font-semibold" style={{ color: pct >= 80 ? '#10b981' : pct >= 50 ? '#f59e0b' : '#ef4444' }}>
+        <span className="text-xs font-semibold" style={{ color: pct >= 80 ? '#23935F' : pct >= 50 ? '#D99A1E' : '#DC4545' }}>
           {pct}% achieved
         </span>
         <span className="text-xs text-muted-foreground">{100 - pct}% remaining</span>
@@ -82,8 +82,8 @@ export const ActionCenter = ({ followups = [], onWhatsApp, onCall, onAddFollowup
           </p>
         </div>
         <button onClick={onAddFollowup}
-          className="h-8 px-3 rounded-lg text-white text-xs font-semibold flex items-center gap-1.5"
-          style={{ background: '#1e3a8a' }}>
+          className="btn-icon-sm h-8 px-3 rounded-lg text-white text-xs font-semibold flex items-center gap-1.5"
+          style={{ background: '#304294' }}>
           <Plus className="h-3.5 w-3.5" /> Add
         </button>
       </div>
@@ -168,7 +168,7 @@ const PipelineFunnel = ({ stages = [] }) => (
               <span className="text-xs font-medium w-20 text-right text-muted-foreground">{s.stage}</span>
               <div className="flex-1 h-6 rounded-full bg-gray-100 overflow-hidden">
                 <div className="h-6 rounded-full flex items-center px-2 transition-all"
-                  style={{ width: `${Math.max(pct, 12)}%`, background: s.color || '#60a5fa' }}>
+                  style={{ width: `${Math.max(pct, 12)}%`, background: s.color || '#7C81D1' }}>
                   <span className="text-white text-xs font-bold">{s.count}</span>
                 </div>
               </div>
@@ -192,13 +192,13 @@ const PerformanceChart = ({ data = [] }) => (
       <div className="h-[180px]">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} barGap={4}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} tickFormatter={v => `₹${v/1000}k`} />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
+            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#858CA3', fontSize: 11 }} />
+            <YAxis axisLine={false} tickLine={false} tick={{ fill: '#858CA3', fontSize: 11 }} tickFormatter={v => `₹${v/1000}k`} />
             <Tooltip formatter={(v, n) => [`₹${(v/1000).toFixed(0)}k`, n === 'achieved' ? 'Achieved' : 'Target']}
-              contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 12 }} />
-            <Bar dataKey="target"   fill="#e2e8f0" radius={[4,4,0,0]} name="Target" />
-            <Bar dataKey="achieved" fill="#1e3a8a" radius={[4,4,0,0]} name="Achieved" />
+              contentStyle={{ borderRadius: 12, border: '1px solid #E2E5EE', fontSize: 12 }} />
+            <Bar dataKey="target"   fill="#E2E5EE" radius={[4,4,0,0]} name="Target" />
+            <Bar dataKey="achieved" fill="#304294" radius={[4,4,0,0]} name="Achieved" />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -210,11 +210,11 @@ const PerformanceChart = ({ data = [] }) => (
 export const KpiSection = ({ kpi = {}, pipelineStages = [], monthlyData = [] }) => (
   <div className="space-y-4">
     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-      <KpiCard title="Leads Today"      value={kpi.leadsToday}        icon={Users}        color="#3b82f6" sub="From all sources" />
-      <KpiCard title="Follow-ups"       value={kpi.followupsPending}  icon={Clock}        color="#f59e0b" sub="Pending action" urgent />
-      <KpiCard title="Orders Closed"    value={kpi.ordersClosed}      icon={CheckCircle}  color="#10b981" sub="This month" />
-      <KpiCard title="Pending Payments" value={kpi.pendingPayments}   icon={IndianRupee}   color="#ef4444" sub="Needs collection" urgent />
-      <KpiCard title="Conversion Rate"  value={kpi.conversionRate}    icon={TrendingUp}   color="#8b5cf6" sub="Lead to order" />
+      <KpiCard title="Leads Today"      value={kpi.leadsToday}        icon={Users}        color="#2559A7" sub="From all sources" />
+      <KpiCard title="Follow-ups"       value={kpi.followupsPending}  icon={Clock}        color="#D99A1E" sub="Pending action" urgent />
+      <KpiCard title="Orders Closed"    value={kpi.ordersClosed}      icon={CheckCircle}  color="#23935F" sub="This month" />
+      <KpiCard title="Pending Payments" value={kpi.pendingPayments}   icon={IndianRupee}   color="#DC4545" sub="Needs collection" urgent />
+      <KpiCard title="Conversion Rate"  value={kpi.conversionRate}    icon={TrendingUp}   color="#7A6FD0" sub="Lead to order" />
       <TargetBar kpi={kpi} />
     </div>
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

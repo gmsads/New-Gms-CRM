@@ -143,40 +143,40 @@ const SettingsLayout = () => {
   }
 
   return (
-    <div className="p-8 max-w-[1600px] mx-auto animate-in fade-in duration-700 h-[calc(100vh-4rem)] flex flex-col">
+    <div className="max-w-[1600px] mx-auto flex flex-col lg:h-[calc(100vh-8rem)]">
       {toast && (
-        <div className="fixed top-24 right-8 z-[100] bg-emerald-600 text-white px-8 py-4 rounded-2xl font-black shadow-2xl flex items-center gap-3 animate-in slide-in-from-right-8">
+        <div className="fixed top-20 right-4 left-4 sm:left-auto z-[100] bg-emerald-600 text-white px-5 py-3 rounded-xl font-semibold shadow-xl flex items-center gap-3" role="status">
           <CheckCircle className="h-5 w-5" /> {toast}
         </div>
       )}
       
       {/* Header */}
-      <div className="flex justify-between items-center border-b pb-6 shrink-0">
+      <div className="flex justify-between items-start gap-3 border-b pb-5 shrink-0">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Organization Settings</h1>
-          <p className="text-slate-500 mt-1 font-medium">Configure corporate identity, banking, taxation, and centralized document rules</p>
+          <h1 className="text-[26px] sm:text-[32px] leading-tight text-slate-900">Organization settings</h1>
+          <p className="text-sm text-slate-500 mt-1 max-w-prose">Company details, bank accounts, tax and the numbering used on quotations and invoices.</p>
         </div>
         <button 
           onClick={handleSave} 
           disabled={saving}
-          className="h-12 px-8 bg-indigo-600 text-white rounded-[1.5rem] font-black text-sm flex items-center gap-2 hover:bg-indigo-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-indigo-200 disabled:opacity-70 disabled:hover:scale-100"
+          className="btn-icon-sm h-11 px-5 bg-indigo-600 text-white rounded-xl font-semibold text-sm flex items-center gap-2 hover:bg-indigo-700 transition-colors shrink-0 disabled:opacity-70"
         >
           {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          {saving ? 'SAVING...' : 'SAVE ALL SETTINGS'}
+          {saving ? 'Saving...' : 'Save settings'}
         </button>
       </div>
 
       {/* Main Content Area */}
-      <div className="flex gap-8 flex-1 mt-8 min-h-0">
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 flex-1 mt-5 lg:mt-8 min-h-0">
         {/* Vertical Sidebar */}
-        <div className="w-64 flex flex-col gap-2 shrink-0">
+        <nav aria-label="Settings sections" className="lg:w-64 flex lg:flex-col gap-1.5 lg:gap-2 shrink-0 overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0 pb-1 lg:pb-0">
           {TABS.map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-3 px-4 py-3.5 rounded-xl font-bold text-sm transition-all text-left ${
+              className={`flex items-center gap-2.5 lg:gap-3 px-3.5 lg:px-4 py-2.5 lg:py-3.5 rounded-xl font-semibold text-sm transition-colors text-left whitespace-nowrap shrink-0 ${
                 activeTab === tab.id 
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200' 
+                  ? 'bg-indigo-600 text-white' 
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
@@ -184,13 +184,10 @@ const SettingsLayout = () => {
               {tab.label}
             </button>
           ))}
-          <div className="mt-auto pt-6 border-t text-xs font-bold text-slate-400 flex items-center gap-2">
-            <SettingsIcon className="h-4 w-4" /> Enterprise Config V2
-          </div>
-        </div>
+          </nav>
 
         {/* Tab Content */}
-        <div className="flex-1 bg-white rounded-2xl border shadow-sm p-6 overflow-y-auto">
+        <div className="flex-1 bg-white rounded-2xl border p-4 sm:p-6 lg:overflow-y-auto min-w-0">
           {activeTab === 'company' && <CompanyProfileTab formData={formData} setFormData={setFormData} />}
           {activeTab === 'banks' && <BankAccountsTab formData={formData} setFormData={setFormData} />}
           {activeTab === 'documents' && <DocumentSettingsTab formData={formData} setFormData={setFormData} />}

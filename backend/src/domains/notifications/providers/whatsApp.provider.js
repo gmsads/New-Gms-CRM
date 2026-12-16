@@ -5,6 +5,7 @@
  */
 
 const NotificationProvider = require('./notificationProvider.interface');
+const { resolveWhatsAppCredentials } = require('../services/whatsappCredentials.service');
 
 class WhatsAppProvider extends NotificationProvider {
   constructor() {
@@ -13,16 +14,11 @@ class WhatsAppProvider extends NotificationProvider {
     this.baseUrl = 'https://graph.facebook.com';
   }
 
+  // config must already hold resolved credentials ({ accessToken, phoneNumberId }).
   validate(payload, config = {}) {
-    const token = config.accessToken || process.env.META_ACCESS_TOKEN;
-    const phoneId = config.phoneNumberId || process.env.META_PHONE_NUMBER_ID;
-
-    if (!token || !phoneId) {
-      // In development sandbox/test mode without credentials, allow simulated success
-      if (process.env.NODE_ENV !== 'production' && !token) {
-        return { valid: true, simulated: true };
-      }
-      return { valid: false, error: 'Missing Meta Access Token or Phone Number ID.' };
+    if (!config.accessToken || !config.phoneNumberId) {
+      // No simulated success in any environment: report "not configured".
+      return { valid: false, notConfigured: true, error: 'WhatsApp is not configured (missing Access Token or Phone Number ID).' };
     }
 
     if (!payload || !payload.to) {
@@ -65,39 +61,35 @@ class WhatsAppProvider extends NotificationProvider {
   }
 
   async send(payload, config = {}) {
-    const validation = this.validate(payload, config);
+    const creds = await resolveWhatsAppCredentials(config);
+    const validation = this.validate(payload, creds);
     if (!validation.valid) {
-      return { success: false, error: validation.error, statusCode: 400 };
+      return { success: false, error: validation.error, notConfigured: Boolean(validation.notConfigured), statusCode: 400 };
     }
 
-    const token = config.accessToken || process.env.META_ACCESS_TOKEN;
-    const phoneId = config.phoneNumberId || process.env.META_PHONE_NUMBER_ID;
-
-    // Simulated sandbox response when real credentials aren't set in development
-    if (validation.simulated || !token) {
-      const simulatedMsgId = `wamid.SIMULATED_${Date.now()}_${Math.random().toString(36).substring(7)}`;
-      console.log(`[WhatsAppProvider Sandbox] Simulated sending template "${payload?.template?.name}" to ${payload?.to}`);
-      return {
-        success: true,
-        messageId: simulatedMsgId,
-        statusCode: 200,
-        rawResponse: { simulated: true, messages: [{ id: simulatedMsgId }] }
-      };
-    }
-
-    const url = `${this.baseUrl}/${this.apiVersion}/${phoneId}/messages`;
+    const token = creds.accessToken;
+    const phoneId = creds.phoneNumberId;
+    const url = `${this.baseUrl}/${this.apiVersion}/${encodeURIComponent(phoneId)}/messages`;
 
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      let response;
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timer);
+      }
 
-      const responseData = await response.json();
+      const responseData = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         return {
@@ -108,7 +100,10 @@ class WhatsAppProvider extends NotificationProvider {
         };
       }
 
-      const messageId = responseData?.messages?.[0]?.id || `wamid.${Date.now()}`;
+      const messageId = responseData?.messages?.[0]?.id;
+      if (!messageId) {
+        return { success: false, statusCode: response.status, error: 'Meta accepted the request but returned no message id', rawResponse: responseData };
+      }
       return {
         success: true,
         statusCode: 200,
@@ -128,7 +123,7 @@ class WhatsAppProvider extends NotificationProvider {
     if (!rawResponse) return { success: false };
     const messageId = rawResponse?.messages?.[0]?.id;
     return {
-      success: !!messageId || !!rawResponse.simulated,
+      success: !!messageId,
       messageId
     };
   }

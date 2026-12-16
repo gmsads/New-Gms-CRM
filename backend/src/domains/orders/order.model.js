@@ -46,7 +46,20 @@ const lineItemSchema = new mongoose.Schema({
     waitingClientSince: Date,
     priority: { type: String, enum: ['Low', 'Normal', 'High', 'Urgent'], default: 'Normal' },
     deadline: Date,
-    requirements: String
+    requirements: String,
+    // How big the design is, and the time it should take (minutes). Set by a manager.
+    size: { type: String, enum: ['Simple', 'Medium', 'Complex'] },
+    estimateMinutes: Number,
+    // How the current designer got the job: Auto, Manager, Transfer, Self (started an unassigned job).
+    assignedHow: String,
+    // Short notes on the job: delays, client issues, anything the team should know. Newest last.
+    remarks: [{
+      tag: { type: String, enum: ['Delay', 'Client issue', 'Waiting for info', 'Note'], default: 'Note' },
+      text: { type: String, maxlength: 300 },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      byName: String,
+      at: { type: Date, default: Date.now }
+    }]
   },
 
   serviceFiles: [{
@@ -55,6 +68,8 @@ const lineItemSchema = new mongoose.Schema({
       enum: ['DEMO', 'FINAL', 'SOURCE', 'APPROVAL_PROOF', 'CLIENT_REFERENCE', 'CLIENT_UPLOAD'] 
     },
     fileUrl: String,
+    fileName: String, // the name the file had on the designer's computer
+    fileSize: Number, // bytes
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     uploadedAt: { type: Date, default: Date.now },
     version: { type: Number, default: 1 },
@@ -108,8 +123,10 @@ const lineItemSchema = new mongoose.Schema({
     delayedAt: { type: Date },
     delayReason: {
       type: String,
-      enum: ['Busy Schedule', 'Machine Failure', 'Labour Issue', 'Material Shortage', 'Vendor Delay']
+      enum: ['Busy Schedule', 'Machine Failure', 'Labour Issue', 'Material Shortage', 'Vendor Delay', 'Client Delay', 'Design Change', 'Other']
     },
+    delayNote: { type: String, maxlength: 300 },
+    delayedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
     handoverStatus: {
       type: String,
@@ -168,7 +185,30 @@ const lineItemSchema = new mongoose.Schema({
     scheduleDate: { type: Date },
     startedAt: { type: Date },
     completedAt: { type: Date },
-    
+    siteAddress: { type: String, maxlength: 300 },
+    scheduleNote: { type: String, maxlength: 300 },
+
+    // Running late: a flag on any stage, with every delay kept for the reports.
+    isDelayed: { type: Boolean, default: false },
+    delayReason: { type: String },
+    delayNote: { type: String, maxlength: 300 },
+    delayedAt: { type: Date },
+    delays: [{
+      reason: String,
+      note: String,
+      at: { type: Date, default: Date.now },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      clearedAt: Date
+    }],
+
+    // Who at the client accepted the finished work.
+    clientConfirmation: {
+      name: String,
+      note: String,
+      at: Date,
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+    },
+
     proofs: [{
       type: { type: String, enum: ['BEFORE', 'DURING', 'AFTER', 'SIGNATURE'] },
       url: String,
@@ -347,6 +387,11 @@ const orderSchema = new mongoose.Schema({
   // ── Staff assignment
   salesExec:     { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   salesManager:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  // Field executive who closed the meeting that led to this order. They share the
+  // sales credit: fieldShare of the value counts to them, the rest to salesExec.
+  fieldExec:        { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  fieldShare:       { type: Number, default: 0, min: 0, max: 1 },
+  fieldAppointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
   operationsManager: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   serviceManager: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   operationsExec:{ type: mongoose.Schema.Types.ObjectId, ref: 'User' },

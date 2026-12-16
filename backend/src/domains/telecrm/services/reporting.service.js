@@ -1,10 +1,11 @@
 const LeadCall = require('../models/leadCall.model');
 const Lead = require('../models/lead.model');
 const WorkingSession = require('../models/workingSession.model');
+const { today: localDay } = require('./liveStatus.service');
 
 class ReportingService {
   async generateEodReport(dateStr) {
-    const targetDate = dateStr || new Date().toISOString().split('T')[0];
+    const targetDate = dateStr || localDay();
     const startOfDay = new Date(targetDate + 'T00:00:00.000Z');
     const endOfDay = new Date(targetDate + 'T23:59:59.999Z');
 

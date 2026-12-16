@@ -9,6 +9,7 @@
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { flagPasswordChange } from '../utils/passwordGate';
 
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -56,6 +57,7 @@ export const useApi = (path = null, options = {}) => {
           window.location.href = '/login';
           return;
         }
+        if (res.status === 403) flagPasswordChange(json);
         let errorMsg = json.message || `HTTP ${res.status}`;
         if (json.errors && typeof json.errors === 'object') {
           const fieldErrors = Object.values(json.errors).filter(Boolean).join(', ');
@@ -109,6 +111,7 @@ export const useApi = (path = null, options = {}) => {
         window.location.href = '/login';
         return;
       }
+      if (res.status === 403) flagPasswordChange(json);
       let errorMsg = json.message || `HTTP ${res.status}`;
       if (json.errors && typeof json.errors === 'object') {
         const fieldErrors = Object.values(json.errors).filter(Boolean).join(', ');

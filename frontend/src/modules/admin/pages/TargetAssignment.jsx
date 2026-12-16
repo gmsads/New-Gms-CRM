@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { targetApi, employeeApi } from '../../../services/api';
@@ -19,6 +20,11 @@ const TargetAssignment = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
+  // Targets other heads already set for the person picked in the form, and a clash
+  // returned by the server when the same target already exists.
+  const [existingForEmp, setExistingForEmp] = useState([]);
+  const [clash, setClash] = useState(null);
+  const [formError, setFormError] = useState('');
   
   // Filters
   const [filters, setFilters] = useState({
@@ -78,10 +84,51 @@ const TargetAssignment = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  // Picking a person: show what is already set for them, and for field staff start
+  // from a visits target for this month.
+  const pickEmployee = (id) => {
+    const emp = employees.find(x => x._id === id);
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const monthName = now.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    const isField = emp?.role === 'FIELD_EXEC';
+    setClash(null); setFormError('');
+    setFormData(f => ({
+      ...f,
+      employee: id,
+      branch: emp?.branch || 'HQ', department: emp?.department || (isField ? 'Field' : 'Sales'), role: emp?.role || 'SALES_EXEC',
+      ...(isField && f.targetType === 'Revenue Target' ? { targetType: 'Client Visits Target', category: 'Activity' } : {}),
+      title: f.title || (isField ? `Visits, ${monthName}` : `Sales, ${monthName}`),
+      startDate: f.startDate || ymd(new Date(now.getFullYear(), now.getMonth(), 1)),
+      endDate: f.endDate || ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    }));
+    setExistingForEmp([]);
+    if (id) targetApi.list({ employee: id, limit: 20 }, user.token)
+      .then(res => setExistingForEmp((res.data || []).filter(t => !['Expired', 'Missed'].includes(t.status))))
+      .catch(() => setExistingForEmp([]));
+  };
+
+  const changeExisting = async () => {
+    if (!clash) return;
+    setSubmitting(true);
+    try {
+      await targetApi.update(clash._id, { targetValue: Number(formData.targetValue), notes: formData.notes || clash.notes }, user.token);
+      setClash(null);
+      setActiveTab('LIST');
+      fetchData();
+    } catch (err) {
+      setFormError(err.message || 'Could not change that target.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleAssignTarget = async (e) => {
     e.preventDefault();
     if (!user?.token) return;
     setSubmitting(true);
+    setClash(null); setFormError('');
     try {
       const res = await targetApi.assign(formData, user.token);
       if (res.success) {
@@ -94,7 +141,8 @@ const TargetAssignment = () => {
         fetchData();
       }
     } catch (err) {
-      alert(err.message || 'Failed to assign target');
+      if (err.code === 'TARGET_EXISTS' || err.status === 409) setClash(err.data?.data || err.data || null);
+      setFormError(err.message || 'Could not assign the target.');
     } finally {
       setSubmitting(false);
     }
@@ -129,7 +177,7 @@ const TargetAssignment = () => {
     return <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${colors[status] || 'bg-slate-100'}`}>{status}</span>;
   };
 
-  const isManagerOrAdmin = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'BRANCH_HEAD'].includes(user?.role);
+  const isManagerOrAdmin = ['ADMIN', 'MD_CEO', 'COO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'BRANCH_HEAD'].includes(user?.role);
 
   const getPremiumProgressStyle = (pct) => {
     if (pct >= 100) return "bg-gradient-to-r from-emerald-400 to-green-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]";
@@ -149,15 +197,15 @@ const TargetAssignment = () => {
           </h1>
           <p className="text-slate-500 font-medium mt-1">Assign, track, and analyze role-based targets.</p>
         </div>
-        <div className="flex items-center gap-2 bg-white p-1 rounded-xl border shadow-sm w-max">
-          <button onClick={() => setActiveTab('DASHBOARD')} className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${activeTab === 'DASHBOARD' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50'}`}>
+        <div className="flex items-center gap-2 bg-white p-1 rounded-xl border shadow-sm max-w-full overflow-x-auto">
+          <button onClick={() => setActiveTab('DASHBOARD')} className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors shrink-0 whitespace-nowrap ${activeTab === 'DASHBOARD' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50'}`}>
             <LayoutDashboard className="h-4 w-4" /> Analytics
           </button>
-          <button onClick={() => setActiveTab('LIST')} className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${activeTab === 'LIST' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50'}`}>
+          <button onClick={() => setActiveTab('LIST')} className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors shrink-0 whitespace-nowrap ${activeTab === 'LIST' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-50'}`}>
             <List className="h-4 w-4" /> Target List
           </button>
           {isManagerOrAdmin && (
-            <button onClick={() => setActiveTab('ASSIGN')} className={`flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors ${activeTab === 'ASSIGN' ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+            <button onClick={() => setActiveTab('ASSIGN')} className={`btn-icon-sm flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors shrink-0 whitespace-nowrap ${activeTab === 'ASSIGN' ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
               <Plus className="h-4 w-4" /> Assign Target
             </button>
           )}
@@ -206,13 +254,13 @@ const TargetAssignment = () => {
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={analytics.branchPerformance || []}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                    <XAxis dataKey="branch" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                    <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                    <RechartsTooltip cursor={{fill: '#f8fafc'}} contentStyle={{borderRadius: '1rem', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E5EE" />
+                    <XAxis dataKey="branch" axisLine={false} tickLine={false} tick={{fill: '#616880', fontSize: 12}} />
+                    <YAxis axisLine={false} tickLine={false} tick={{fill: '#616880', fontSize: 12}} />
+                    <RechartsTooltip cursor={{fill: '#F7F8FB'}} contentStyle={{borderRadius: '1rem', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
                     <Legend />
-                    <Bar dataKey="totalTargets" name="Total Targets" fill="#94a3b8" radius={[4,4,0,0]} />
-                    <Bar dataKey="achievedTargets" name="Achieved" fill="#4f46e5" radius={[4,4,0,0]} />
+                    <Bar dataKey="totalTargets" name="Total Targets" fill="#858CA3" radius={[4,4,0,0]} />
+                    <Bar dataKey="achievedTargets" name="Achieved" fill="#2559A7" radius={[4,4,0,0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -260,14 +308,29 @@ const TargetAssignment = () => {
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold tracking-wider text-slate-500 uppercase">Employee</label>
-              <select required value={formData.employee} onChange={e => {
-                const emp = employees.find(x => x._id === e.target.value);
-                setFormData({...formData, employee: e.target.value, branch: emp?.branch || 'HQ', department: emp?.department || 'Sales', role: emp?.role || 'SALES_EXEC'});
-              }} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors">
+              <select required value={formData.employee} onChange={e => pickEmployee(e.target.value)} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors">
                 <option value="">Select Employee...</option>
-                {employees.map(emp => <option key={emp._id} value={emp._id}>{emp.name} ({emp.role})</option>)}
+                {employees.map(emp => <option key={emp._id} value={emp._id}>{emp.name} ({(emp.role || '').replace(/_/g, ' ').toLowerCase()})</option>)}
               </select>
             </div>
+
+            {formData.employee && (
+              <div className="md:col-span-2 rounded-2xl border border-paper-200 bg-paper-50 p-4">
+                <p className="text-sm font-semibold text-paper-900">Already set for this person</p>
+                {existingForEmp.length === 0 ? (
+                  <p className="mt-1 text-sm text-paper-600">No live targets yet.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5">
+                    {existingForEmp.map(t => (
+                      <li key={t._id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                        <span className="text-paper-800"><b>{t.targetType.replace(' Target', '')}</b>: {t.achievedValue || 0} of {t.targetValue}, {new Date(t.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} to {new Date(t.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                        <span className="text-xs text-paper-500">Set by {t.assignedBy?.name || 'unknown'}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold tracking-wider text-slate-500 uppercase">Difficulty Level</label>
@@ -305,16 +368,16 @@ const TargetAssignment = () => {
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold tracking-wider text-slate-500 uppercase">Start Date</label>
-              <input required type="date" value={formData.startDate} onChange={e => setFormData({...formData, startDate: e.target.value})} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors" />
+              <DateInput required value={formData.startDate} onChange={e => setFormData({...formData, startDate: e.target.value})} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors" />
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold tracking-wider text-slate-500 uppercase">End Date</label>
-              <input required type="date" value={formData.endDate} onChange={e => setFormData({...formData, endDate: e.target.value})} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors" />
+              <DateInput required value={formData.endDate} onChange={e => setFormData({...formData, endDate: e.target.value})} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors" />
             </div>
 
             <div className="space-y-1.5 md:col-span-2">
-              <label className="text-xs font-bold tracking-wider text-slate-500 uppercase">Target Value</label>
+              <label className="text-xs font-bold tracking-wider text-slate-500 uppercase">{formData.targetType === 'Client Visits Target' ? 'Number of visits' : formData.targetType === 'Appointments Target' ? 'Number of meetings' : ['Revenue Target', 'Collection Target'].includes(formData.targetType) ? 'Amount (₹)' : 'Target Value'}</label>
               <input required type="number" min="0" value={formData.targetValue} onChange={e => setFormData({...formData, targetValue: e.target.value})} className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 font-medium text-lg outline-none focus:border-indigo-600 focus:bg-white transition-colors" placeholder="Numeric value (e.g. 100000)" />
             </div>
 
@@ -323,6 +386,22 @@ const TargetAssignment = () => {
               <textarea value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} className="w-full h-24 p-4 rounded-xl border border-slate-200 bg-slate-50 font-medium outline-none focus:border-indigo-600 focus:bg-white transition-colors resize-none" placeholder="Any specific instructions..."></textarea>
             </div>
           </div>
+
+          {formError && (
+            <div role="alert" className="rounded-2xl border border-gold-200 bg-gold-50 p-4 text-sm text-gold-900">
+              <p className="font-semibold">{formError}</p>
+              {clash && (
+                <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                  <button type="button" onClick={changeExisting} disabled={submitting} className="min-h-11 px-4 rounded-xl bg-ink-700 text-white font-semibold hover:bg-ink-800">
+                    Change it to {formData.targetValue}
+                  </button>
+                  <button type="button" onClick={() => { setClash(null); setFormError(''); }} className="min-h-11 px-4 rounded-xl border border-paper-300 bg-white font-semibold text-paper-700 hover:bg-paper-50">
+                    Keep theirs
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           <button type="submit" disabled={submitting} className="w-full h-14 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2">
             {submitting ? <RefreshCw className="h-5 w-5 animate-spin" /> : <ShieldAlert className="h-5 w-5" />}
@@ -377,6 +456,7 @@ const TargetAssignment = () => {
                       <td className="px-6 py-4">
                         <p className="font-bold text-slate-800">{target.employee?.name || 'Unknown'}</p>
                         <p className="text-[11px] text-slate-500 font-medium">{target.employee?.role}</p>
+                        <p className="text-[11px] text-paper-500">Set by {target.assignedBy?.name || 'unknown'}</p>
                       </td>
                       <td className="px-6 py-4">
                         <p className="font-medium text-slate-700">{new Date(target.startDate).toLocaleDateString()} - {new Date(target.endDate).toLocaleDateString()}</p>

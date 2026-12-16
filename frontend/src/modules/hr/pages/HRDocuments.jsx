@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useMemo } from 'react';
 import { 
   FileText, FileBadge, Receipt, RefreshCw, Send, Download, Eye, Save, AlertCircle, 
@@ -254,10 +255,10 @@ const HRDocuments = () => {
           <h2 className="text-4xl font-black">₹{payslipTotals.net.toFixed(2)}</h2>
         </div>
         <div className="flex gap-3 mt-4 md:mt-0">
-          <button onClick={() => handleSimulateAction('Email Payslip')} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
+          <button onClick={() => handleSimulateAction('Email Payslip')} className="btn-icon-sm px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
             <Mail size={18}/> Email
           </button>
-          <button onClick={generatePayslipPDF} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-xl font-medium transition-colors flex items-center gap-2 shadow-blue-900/20 shadow-lg">
+          <button onClick={generatePayslipPDF} className="btn-icon-sm px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-xl font-medium transition-colors flex items-center gap-2 shadow-blue-900/20 shadow-lg">
             <Download size={18}/> Generate PDF
           </button>
         </div>
@@ -274,7 +275,7 @@ const HRDocuments = () => {
         </div>
         <div className="space-y-1">
           <label className="text-sm font-medium text-slate-700 flex items-center gap-2"><Calendar size={16}/> Date</label>
-          <input type="date" name="date" value={genericDocData.date} onChange={handleGenericChange} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all" />
+          <DateInput name="date" value={genericDocData.date} onChange={handleGenericChange} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all" />
         </div>
       </div>
       
@@ -289,14 +290,14 @@ const HRDocuments = () => {
       </div>
 
       <div className="flex gap-4 pt-4 border-t border-slate-100 flex-wrap">
-        <button onClick={() => handleSimulateAction(`Store ${docType.title} in History`)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
+        <button onClick={() => handleSimulateAction(`Store ${docType.title} in History`)} className="btn-icon-sm px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
           <Save size={18}/> Store in History
         </button>
         <div className="flex-1 hidden sm:block"></div>
-        <button onClick={() => handleSimulateAction(`Email ${docType.title}`)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
+        <button onClick={() => handleSimulateAction(`Email ${docType.title}`)} className="btn-icon-sm px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
           <Mail size={18}/> Email
         </button>
-        <button onClick={() => generateGenericPDF(docType.title)} className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-600/20">
+        <button onClick={() => generateGenericPDF(docType.title)} className="btn-icon-sm px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-600/20">
           <Download size={18}/> Generate PDF
         </button>
       </div>

@@ -46,13 +46,13 @@ export default function LeadDashboard() {
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 min-w-0">
-        <div className="min-w-0">
+        <div className="min-w-0 w-full sm:flex-1">
           <h1 className="text-xl sm:text-2xl font-bold text-foreground tracking-tight truncate">Lead Management & Tele Sales Dashboard</h1>
           <p className="text-xs text-muted-foreground break-words">Real-time enterprise acquisition KPIs and calling telemetry.</p>
         </div>
         <button
           onClick={() => setShowConfigModal(true)}
-          className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm flex items-center justify-center gap-1.5 shrink-0"
+          className="btn-icon-sm w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm flex items-center justify-center gap-1.5 shrink-0"
         >
           <Settings className="w-4 h-4" /> Enterprise Rules
         </button>

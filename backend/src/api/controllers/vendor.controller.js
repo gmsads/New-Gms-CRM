@@ -1,10 +1,11 @@
+﻿const safeBody = require('../../utils/safeBody');
 const Vendor = require('../../domains/vendors/vendor.model');
 const catchAsync = require('../../utils/catchAsync');
 const AppError = require('../../utils/appError');
 const APIFeatures = require('../../utils/apiFeatures');
 
 exports.createVendor = catchAsync(async (req, res, next) => {
-  const vendor = await Vendor.create({ ...req.body, createdBy: req.user._id });
+  const vendor = await Vendor.create({ ...safeBody(req.body), createdBy: req.user._id });
   res.status(201).json({ status: 'success', data: { vendor } });
 });
 
@@ -31,7 +32,7 @@ exports.getVendor = catchAsync(async (req, res, next) => {
 });
 
 exports.updateVendor = catchAsync(async (req, res, next) => {
-  const vendor = await Vendor.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const vendor = await Vendor.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true, runValidators: true });
   if (!vendor) return next(new AppError('No vendor found with that ID', 404));
   res.status(200).json({ status: 'success', data: { vendor } });
 });

@@ -10,7 +10,7 @@ const ClientConfirmations = () => {
   const fetchJobs = async () => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       // Fetch completed and pending confirmation
       const res = await fetch(`${apiUrl}/api/service/completed`, {
         headers: { Authorization: `Bearer ${user.token}` }

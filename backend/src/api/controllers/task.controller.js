@@ -1,4 +1,5 @@
 const Task = require('../../domains/sales/task.model');
+const safeBody = require('../../utils/safeBody');
 
 // GET /api/tasks
 exports.getTasks = async (req, res) => {
@@ -32,7 +33,7 @@ exports.getTask = async (req, res) => {
 // POST /api/tasks
 exports.createTask = async (req, res) => {
   try {
-    const task = await Task.create({ ...req.body, createdBy: req.user._id });
+    const task = await Task.create({ ...safeBody(req.body), createdBy: req.user._id });
     res.status(201).json(task);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -40,9 +41,29 @@ exports.createTask = async (req, res) => {
 };
 
 // PUT /api/tasks/:id
+// Same roles that may delete tasks may edit any task.
+const TASK_MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'HR', 'IT'];
+
 exports.updateTask = async (req, res) => {
   try {
-    const task = await Task.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    // The route has no role check, so ownership is enforced here (any user could edit any task).
+    const existing = await Task.findById(req.params.id).select('assignedTo createdBy').lean();
+    if (!existing) return res.status(404).json({ message: 'Task not found' });
+
+    const uid = String(req.user._id);
+    const isManager = TASK_MANAGER_ROLES.includes(req.user.role);
+    const isCreator = String(existing.createdBy) === uid;
+    const isAssignee = String(existing.assignedTo) === uid;
+    if (!isManager && !isCreator && !isAssignee) {
+      return res.status(403).json({ message: 'You can only update tasks you created or are assigned to.' });
+    }
+
+    // An assignee who didn't create the task may only progress it, not reassign or rewrite it.
+    const changes = (isManager || isCreator)
+      ? safeBody(req.body)
+      : safeBody(req.body, { allow: ['status', 'description'] });
+
+    const task = await Task.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
     if (!task) return res.status(404).json({ message: 'Task not found' });
     res.json(task);
   } catch (err) {

@@ -11,6 +11,15 @@ router.route('/')
   .post(authorize('ADMIN', 'SALES_MANAGER', 'SALES_EXEC'), createClient);
 
 // Client 360 / Ledger routes (Mobile-based lookup)
+// Full client history for the client ledger pop-up (team-scoped).
+router.get('/mobile/:phone/history', async (req, res, next) => {
+  try {
+    const { getClientHistory } = require('../../domains/sales/clientHistory.service');
+    const out = await getClientHistory(req.params.phone, req.user);
+    if (out.status !== 200) return res.status(out.status).json({ success: false, message: out.message });
+    res.json({ success: true, data: out.data });
+  } catch (err) { next(err); }
+});
 router.get('/mobile/:phone/ledger', client360Controller.getLedgerSummaryByMobile);
 router.get('/mobile/:phone/prospect', client360Controller.getProspectsByMobile);
 router.get('/mobile/:phone/followups', client360Controller.getFollowupsByMobile);

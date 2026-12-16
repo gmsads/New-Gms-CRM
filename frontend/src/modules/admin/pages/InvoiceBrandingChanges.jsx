@@ -147,7 +147,7 @@ const InvoiceBrandingChanges = () => {
         <button 
           onClick={handleSave} 
           disabled={saving}
-          className="h-12 px-8 bg-indigo-600 text-white rounded-[1.5rem] font-black text-sm flex items-center gap-2 hover:bg-indigo-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-indigo-200 disabled:opacity-70 disabled:hover:scale-100"
+          className="btn-icon-sm h-12 px-8 bg-indigo-600 text-white rounded-[1.5rem] font-black text-sm flex items-center gap-2 hover:bg-indigo-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-indigo-200 disabled:opacity-70 disabled:hover:scale-100"
         >
           <Save className="h-5 w-5" /> {saving ? 'Saving...' : 'Save Branding Changes'}
         </button>

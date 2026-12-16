@@ -103,7 +103,7 @@ const OrderVerification = () => {
 
       {/* Review Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95">
             <div className="p-6 bg-slate-50 border-b flex justify-between items-center">
               <div>

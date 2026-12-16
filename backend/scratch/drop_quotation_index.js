@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 async function dropIndex() {
-  const MONGO_URI = 'mongodb+srv://prasadd313:Prasad123@cluster0.bv44x16.mongodb.net/gms_crm?retryWrites=true&w=majority&appName=Cluster0';
+  const MONGO_URI = process.env.MONGO_URI; // was a hard-coded Atlas URI with credentials (removed in security audit)
   console.log('Connecting to database...');
   await mongoose.connect(MONGO_URI);
   console.log('Connected to Atlas DB');

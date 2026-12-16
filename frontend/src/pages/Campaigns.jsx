@@ -1,3 +1,4 @@
+import DateInput from '../components/ui/DateInput';
 import React, { useState } from 'react';
 import { Search, Plus, Megaphone, MoreVertical } from 'lucide-react';
 import useApi from '../hooks/useApi';
@@ -63,12 +64,12 @@ const AddCampaignModal = ({ open, onClose, onSaved }) => {
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Start Date</label>
-            <input type="date" value={form.startDate} onChange={e=>set('startDate',e.target.value)}
+            <DateInput value={form.startDate} onChange={e=>set('startDate',e.target.value)}
               className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">End Date</label>
-            <input type="date" value={form.endDate} onChange={e=>set('endDate',e.target.value)}
+            <DateInput value={form.endDate} onChange={e=>set('endDate',e.target.value)}
               className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" />
           </div>
         </div>
@@ -105,7 +106,7 @@ const Campaigns = () => {
           <p className="text-muted-foreground">Track and manage all marketing campaigns.</p>
         </div>
         <button onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
+          className="btn-icon-sm inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
           <Plus className="h-4 w-4" /> New Campaign
         </button>
       </div>

@@ -2,6 +2,13 @@ const jwt = require('jsonwebtoken');
 const User = require('../domains/users/user.model');
 const UserPermission = require('../domains/users/user_permission.model');
 const { getCache, setCache } = require('../services/cache/cacheFactory');
+const { getJwtSecret } = require('../config/jwt');
+
+// The only calls allowed while the user still has a temporary password.
+const PASSWORD_CHANGE_ALLOWED = new Set([
+  'GET /api/auth/me',
+  'POST /api/auth/change-password',
+]);
 
 /**
  * protect — Verifies JWT and loads user.
@@ -19,13 +26,19 @@ const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
+    const decoded = jwt.verify(token, getJwtSecret());
 
     // Load user — always get fresh status from DB (prevents stale tokens)
     const user = await User.findById(decoded.id).select('-password -aadhaarNumber -currentSalary');
 
     if (!user) {
       return res.status(401).json({ message: 'User no longer exists.' });
+    }
+
+    // Tokens issued before the last password change/reset are revoked.
+    // passwordChangedAt is stored 1s in the past by the model, so the fresh token is unaffected.
+    if (user.passwordChangedAt && decoded.iat * 1000 < user.passwordChangedAt.getTime()) {
+      return res.status(401).json({ message: 'Password was changed. Please log in again.' });
     }
 
     // ── STATUS ENFORCEMENT (non-negotiable) ────────────────
@@ -38,6 +51,16 @@ const protect = async (req, res, next) => {
       return res.status(403).json({
         message: messages[user.status] || 'Account access denied.',
         status: user.status,
+      });
+    }
+
+    // ── TEMPORARY PASSWORD (H6) ────────────────────────────
+    // A new or reset account holds a temporary password someone else knows (HR/admin).
+    // Until the person sets their own, the token may only read its profile and change the password.
+    if (user.mustChangePassword && !PASSWORD_CHANGE_ALLOWED.has(`${req.method} ${(req.baseUrl + req.path).replace(/\/+$/, '')}`)) {
+      return res.status(403).json({
+        message: 'Please set your own password before continuing.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
       });
     }
 
@@ -121,7 +144,8 @@ const preventRoleEscalation = (req, res, next) => {
   if (!requestedRole) return next();
 
   const actorRole = req.user?.role;
-  const restrictedRoles = User.statics?.HR_RESTRICTED_ROLES || ['MD_CEO', 'ADMIN'];
+  // CEO and MD are promoted to ADMIN in protect(), so they must be restricted too.
+  const restrictedRoles = ['MD_CEO', 'ADMIN', 'CEO', 'MD'];
 
   // If the actor is HR (or lower), block assigning privileged roles
   if (!['MD_CEO', 'ADMIN'].includes(actorRole) && restrictedRoles.includes(requestedRole)) {

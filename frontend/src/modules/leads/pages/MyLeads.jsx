@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
-import LeadCard from '../components/LeadCard';
-import AfterCallModal from '../components/AfterCallModal';
+import LeadTable from '../components/LeadTable';
+import CallOutcomeModal from '../components/CallOutcomeModal';
+import RemarkModal from '../components/RemarkModal';
+import FollowupModal from '../components/FollowupModal';
 import CreateLeadModal from '../components/CreateLeadModal';
-import LeadDetailsDrawer from '../components/LeadDetailsDrawer';
+import LeadPopup from '../components/LeadPopup';
 import ImportLeadsModal from '../components/ImportLeadsModal';
 import { LiveSessionBar } from '../components/EnterpriseTelePanels';
 import { PhoneCall, Flame, Clock, CheckCircle2, Search, Filter, RefreshCw, Zap, Plus, X, SlidersHorizontal, Users, UserCheck, UploadCloud } from 'lucide-react';
@@ -16,11 +18,16 @@ import { PhoneCall, Flame, Clock, CheckCircle2, Search, Filter, RefreshCw, Zap, 
  */
 export default function MyLeads() {
   const { user } = useAuth();
-  
   const isMgmt = ['ADMIN', 'CEO', 'MD_CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ASSIGNED PERSON'].includes(user?.role);
   if (isMgmt) {
     return <Navigate to="/telecrm/my-reports" replace />;
   }
+  // Workspace hooks live in their own component so the early redirect doesn't change hook order.
+  return <MyLeadsWorkspace />;
+}
+
+function MyLeadsWorkspace() {
+  const { user } = useAuth();
 
   // Ownership Top Toggles: 'assigned' vs 'created'
   const [ownerTab, setOwnerTab] = useState('assigned');
@@ -46,6 +53,9 @@ export default function MyLeads() {
   const [activeCallLead, setActiveCallLead] = useState(null);
   const [showPostModal, setShowPostModal] = useState(false);
   const [selectedDrawerLead, setSelectedDrawerLead] = useState(null);
+  const [sheet, setSheet] = useState(null); // { kind: 'remark' | 'followup', lead }
+  const [toast, setToast] = useState('');
+  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3000); };
 
   // Filter criteria
   const [filters, setFilters] = useState({
@@ -316,13 +326,14 @@ export default function MyLeads() {
       ...dispData,
       callId: activeCallLead?.callId || dispData.callId
     };
-    leadApi.saveCallDisposition(payload, user.token)
-      .then(res => {
+    // Errors go back to the pop-up, which shows them next to the Save button.
+    return leadApi.saveCallDisposition(payload, user.token)
+      .then(() => {
         setShowPostModal(false);
         setActiveCallLead(null);
+        showToast('Call outcome saved.');
         fetchMyLeads(); // In-place refresh preserving scroll & search
-      })
-      .catch(err => alert(err.message || 'Disposition save failed'));
+      });
   };
 
   const handleConvertLead = (id) => {
@@ -348,19 +359,19 @@ export default function MyLeads() {
           <h1 className="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
             My Leads Desk
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">Role-based executive workspace. Manage personal queue & field visits.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Call your leads, log each call, and plan follow-ups.</p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
           <button
             onClick={() => setShowImportModal(true)}
-            className="w-full sm:w-auto px-5 py-2.5 bg-card border border-primary/20 text-primary font-extrabold rounded-xl shadow-sm hover:bg-muted active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 shrink-0"
+            className="btn-icon-sm w-full sm:w-auto px-5 py-2.5 bg-card border border-primary/20 text-primary font-extrabold rounded-xl shadow-sm hover:bg-muted active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 shrink-0"
           >
             <UploadCloud className="h-4 w-4 stroke-[3]" /> Import Leads
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="w-full sm:w-auto px-5 py-2.5 bg-primary text-primary-foreground font-extrabold rounded-xl shadow-lg hover:opacity-95 active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 shrink-0"
+            className="btn-icon-sm w-full sm:w-auto px-5 py-2.5 bg-primary text-primary-foreground font-extrabold rounded-xl shadow-lg hover:opacity-95 active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 shrink-0"
           >
             <Plus className="h-4 w-4 stroke-[3]" /> Create Lead
           </button>
@@ -409,7 +420,7 @@ export default function MyLeads() {
 
           <button
             onClick={() => setShowFilterSheet(true)}
-            className={`px-4 py-2.5 border rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
+            className={`btn-icon-sm px-4 py-2.5 border rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
               Object.values(filters).some(Boolean) ? 'bg-primary/10 border-primary text-primary' : 'bg-card hover:bg-muted text-foreground'
             }`}
           >
@@ -442,7 +453,7 @@ export default function MyLeads() {
       {!loading && leads.length > 0 && (
         <div className="bg-muted/30 border rounded-xl p-3 flex flex-wrap items-center justify-between text-xs gap-2">
           <span className="font-bold text-foreground bg-primary/10 text-primary px-3 py-1 rounded-lg">
-            Showing 0 to {Math.min(displayLimit, leads.length)} of {totalRecords} entries
+            Showing 1 to {Math.min(displayLimit, leads.length)} of {totalRecords} leads
           </span>
           {fetchingPage && (
             <span className="text-[11px] bg-secondary text-secondary-foreground px-2 py-0.5 rounded font-semibold animate-pulse">
@@ -457,35 +468,30 @@ export default function MyLeads() {
         </div>
       )}
 
-      {/* Responsive Lead Cards List Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {loading ? (
-          <div className="col-span-full py-16 text-center text-muted-foreground animate-pulse">
-            Loading My Leads Desk Records...
-          </div>
-        ) : leads.length === 0 ? (
-          <div className="col-span-full py-20 bg-card border rounded-2xl text-center text-muted-foreground space-y-2 shadow-sm">
-            <p className="font-extrabold text-sm text-foreground">No leads found in My Leads Desk.</p>
-            <p className="text-xs max-w-md mx-auto">
-              {ownerTab === 'assigned' 
-                ? "You don't have any leads assigned under this filter criteria. Use 'Create Lead (+)'."
-                : "You haven't created any manual leads matching this query."}
-            </p>
-          </div>
-        ) : (
-          leads.slice(0, displayLimit).map(ld => (
-            <LeadCard
-              key={ld._id}
-              lead={ld}
-              onCall={handleInitiateCall}
-              onWhatsApp={handleOpenWhatsApp}
-              onRemark={(l) => { setActiveCallLead(l); setShowPostModal(true); }}
-              onFollowup={(l) => { setActiveCallLead(l); setShowPostModal(true); }}
-              onDetails={(l) => setSelectedDrawerLead(l)}
-            />
-          ))
-        )}
-      </div>
+      {/* Lead list, laid out like the Prospects table (cards on phones) */}
+      {loading ? (
+        <div className="py-16 text-center text-muted-foreground animate-pulse">
+          Loading your leads...
+        </div>
+      ) : leads.length === 0 ? (
+        <div className="py-20 bg-card border rounded-2xl text-center text-muted-foreground space-y-2 shadow-sm">
+          <p className="font-extrabold text-sm text-foreground">No leads here.</p>
+          <p className="text-xs max-w-md mx-auto">
+            {ownerTab === 'assigned'
+              ? "No leads assigned to you match this view. Pick another tab, or use Create Lead."
+              : "You haven't created any leads that match this view."}
+          </p>
+        </div>
+      ) : (
+        <LeadTable
+          leads={leads.slice(0, displayLimit)}
+          onCall={handleInitiateCall}
+          onWhatsApp={handleOpenWhatsApp}
+          onRemark={(l) => setSheet({ kind: 'remark', lead: l })}
+          onFollowup={(l) => setSheet({ kind: 'followup', lead: l })}
+          onDetails={(l) => setSelectedDrawerLead(l)}
+        />
+      )}
 
       {/* Scroll Trigger Sentinel */}
       <div ref={sentinelRef} className="py-2 w-full flex items-center justify-center bg-transparent">
@@ -542,31 +548,50 @@ export default function MyLeads() {
       )}
 
       {/* ── AFTER CALL POST-DISPOSITION POPUP ──────────────────────── */}
-      <AfterCallModal
+      <CallOutcomeModal
         isOpen={showPostModal}
         lead={activeCallLead}
         onClose={() => { setShowPostModal(false); setActiveCallLead(null); }}
         onSave={handleSaveDisposition}
       />
 
-      {/* ── LEAD DETAILS DRAWER ────────────────────────────────────── */}
-      <LeadDetailsDrawer
+      {/* ── REMARK & FOLLOW-UP POP-UPS ─────────────────────────────── */}
+      {sheet?.kind === 'remark' && (
+        <RemarkModal lead={sheet.lead} token={user?.token} onClose={() => setSheet(null)}
+          onSaved={(msg) => { setSheet(null); showToast(msg); fetchMyLeads(); }} />
+      )}
+      {sheet?.kind === 'followup' && (
+        <FollowupModal lead={sheet.lead} token={user?.token} onClose={() => setSheet(null)}
+          onSaved={(msg) => { setSheet(null); showToast(msg); fetchMyLeads(); }} />
+      )}
+      {toast && (
+        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] rounded-full bg-paper-900 px-5 py-2.5 text-sm font-medium text-white shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {/* ── LEAD POP-UP CARD ───────────────────────────────────────── */}
+      <LeadPopup
         isOpen={Boolean(selectedDrawerLead)}
         lead={selectedDrawerLead}
-        onClose={() => setSelectedDrawerLead(null)}
-        onCall={handleInitiateCall}
-        onWhatsApp={handleOpenWhatsApp}
-        onConvert={handleConvertLead}
+        token={user?.token}
         userRole={user?.role}
+        onClose={() => setSelectedDrawerLead(null)}
+        onCall={(l) => { setSelectedDrawerLead(null); handleInitiateCall(l); }}
+        onWhatsApp={handleOpenWhatsApp}
+        onRemark={(l) => { setSelectedDrawerLead(null); setSheet({ kind: 'remark', lead: l }); }}
+        onFollowup={(l) => { setSelectedDrawerLead(null); setSheet({ kind: 'followup', lead: l }); }}
+        onConvert={handleConvertLead}
         onSaveFieldNotes={(disp, notes) => {
           leadApi.saveCallDisposition({ leadId: selectedDrawerLead._id, callStatus: disp, remarks: `[Field Visit]: ${notes}` }, user.token)
-            .then(() => fetchMyLeads());
+            .then(() => { setSelectedDrawerLead(null); fetchMyLeads(); })
+            .catch(err => alert(err.message || 'Could not save the visit'));
         }}
       />
 
       {/* ── MOBILE BOTTOM SHEET FILTERS ────────────────────────────── */}
       {showFilterSheet && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in modal-backdrop">
           <div className="bg-card border rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-300">
             <div className="flex justify-between items-center border-b pb-3">
               <h3 className="font-bold text-base">Filter My Leads Desk</h3>

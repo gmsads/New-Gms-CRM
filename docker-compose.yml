@@ -58,8 +58,10 @@ services:
     image: redis:7-alpine
     container_name: gms-redis
     restart: unless-stopped
+    # Only reachable from this host / the docker network. Redis has no password, so never
+    # publish it on all interfaces.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - gms_redis_data:/data
     command: redis-server --appendonly yes
@@ -84,8 +86,9 @@ services:
     restart: unless-stopped
     profiles:
       - local-db
+    # Local-only: this MongoDB has no authentication.
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - gms_mongo_data:/data/db
     healthcheck:

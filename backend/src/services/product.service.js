@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const Product = require('../domains/products/product.model');
 const Category = require('../domains/products/productCategory.model');
 const auditWorkflow = require('./workflows/auditWorkflow.service');
@@ -81,9 +82,9 @@ class ProductService {
     
     if (filters.search) {
       query.$or = [
-        { productName: { $regex: filters.search, $options: 'i' } },
-        { productCode: { $regex: filters.search, $options: 'i' } },
-        { sku: { $regex: filters.search, $options: 'i' } }
+        { productName: { $regex: escapeRegex(filters.search), $options: 'i' } },
+        { productCode: { $regex: escapeRegex(filters.search), $options: 'i' } },
+        { sku: { $regex: escapeRegex(filters.search), $options: 'i' } }
       ];
     }
     

@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import DatePicker from '../../../components/ui/DatePicker';
+import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
+import DashFilterNote from '../../../components/ui/DashFilterNote';
+import { readDash, inDashPeriod, PROSPECT_STAGES, prospectGroup } from '../../../utils/dashLink';
 import { useAuth } from '../../../context/AuthContext';
 import { 
   Target, CheckCircle, Clock, IndianRupee, Package, 
@@ -8,8 +12,9 @@ import {
   ChevronRight, Search, Filter, FileText, Send, History, Eye, ExternalLink, MoreVertical,
   BarChart2 as BarChartIcon, MapPin, Phone, AlertCircle, MessageCircle, Users, FileSpreadsheet
 } from 'lucide-react';
+import { formatTime12 } from '../../../utils/timeFormat';
 import ImportExcelModal from '../../../components/ui/ImportExcelModal';
-import { downloadOrderTemplate as downloadTemplateHelper } from '../../../utils/orderExcel';
+import { downloadOrderTemplate as downloadTemplateHelper, BULK_IMPORT_ROLES } from '../../../utils/orderExcel';
 import { 
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
   BarChart, Bar, XAxis, YAxis, CartesianGrid
@@ -17,7 +22,7 @@ import {
 import { 
   prospectApi, orderApi, appointmentApi, 
   paymentApi, approvalApi, brochureApi,
-  quotationApi, leaveApi 
+  quotationApi, leaveApi, targetApi // targetApi was used but never imported: exec target always blank
 } from '../../../services/api';
 import { 
   BrochureCard, 
@@ -285,8 +290,8 @@ const ExecDashboard = () => {
       const totalPending = totalAmount - totalPaid;
 
       const paymentAnalysis = [
-        { name: 'Received', value: totalPaid, color: '#10b981' },
-        { name: 'Pending', value: totalPending, color: '#ef4444' }
+        { name: 'Received', value: totalPaid, color: '#23935F' },
+        { name: 'Pending', value: totalPending, color: '#DC4545' }
       ];
 
       // Order Type Analysis (Bar Chart)
@@ -372,7 +377,7 @@ const ExecDashboard = () => {
   return (
     <div className="space-y-8 pb-12 animate-in fade-in duration-700">
       {showUnifiedAlert && stats.unifiedAlert?.total > 0 && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center animate-in fade-in duration-300 modal-backdrop">
           <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden transform animate-in zoom-in-95">
             <div className="bg-amber-500 p-6 text-white text-center relative">
               <div className="mx-auto w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-3">
@@ -441,8 +446,10 @@ const ExecDashboard = () => {
 
       {/* Global Toast */}
       {(prospectFlow.toastMsg || orderFlow.toastMsg) && (
-        <div className="fixed top-24 right-8 z-[100] bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black shadow-2xl flex items-center gap-3 animate-in slide-in-from-right-8 border border-white/10">
-          <CheckCircle className="h-6 w-6 text-emerald-400" /> 
+        <div role="status" className="fixed top-24 right-8 z-[100] bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black shadow-2xl flex items-center gap-3 animate-in slide-in-from-right-8 border border-white/10">
+          {/fail|cannot|error|required|invalid|not allowed|must/i.test(prospectFlow.toastMsg || orderFlow.toastMsg)
+            ? <AlertCircle className="h-6 w-6 text-stop-400" aria-hidden="true" />
+            : <CheckCircle className="h-6 w-6 text-emerald-400" aria-hidden="true" />}
           <span className="tracking-tight">{prospectFlow.toastMsg || orderFlow.toastMsg}</span>
         </div>
       )}
@@ -464,13 +471,13 @@ const ExecDashboard = () => {
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 min-w-0">
                 <button 
                   onClick={() => prospectFlow.setShowPhoneSearch(true)} 
-                  className="w-full sm:flex-1 bg-blue-600 px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl font-black flex items-center justify-center gap-2 transition-all hover:bg-blue-700 hover:scale-105 active:scale-95 shadow-xl shadow-blue-900/20 text-sm sm:text-base"
+                  className="btn-icon-sm w-full sm:flex-1 bg-blue-600 px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl font-black flex items-center justify-center gap-2 transition-all hover:bg-blue-700 hover:scale-105 active:scale-95 shadow-xl shadow-blue-900/20 text-sm sm:text-base"
                 >
                   <Plus className="h-5 w-5 shrink-0" /> New Prospect
                 </button>
                 <button 
                   onClick={() => orderFlow.setShowOrderSearch(true)} 
-                  className="w-full sm:flex-1 bg-white/10 px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl font-black flex items-center justify-center gap-2 backdrop-blur-md hover:bg-white/20 transition-all shadow-xl text-sm sm:text-base"
+                  className="btn-icon-sm w-full sm:flex-1 bg-white/10 px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl font-black flex items-center justify-center gap-2 backdrop-blur-md hover:bg-white/20 transition-all shadow-xl text-sm sm:text-base"
                 >
                   <Plus className="h-5 w-5 shrink-0" /> New Order
                 </button>
@@ -651,12 +658,12 @@ const ExecDashboard = () => {
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.orderTypeAnalysis} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
                 <XAxis 
                   dataKey="name" 
                   axisLine={false} 
                   tickLine={false} 
-                  tick={{ fontSize: 9, fontWeight: 700, fill: '#94a3b8' }}
+                  tick={{ fontSize: 9, fontWeight: 700, fill: '#858CA3' }}
                   dy={10}
                   interval="preserveStartEnd"
                   height={40}
@@ -664,16 +671,16 @@ const ExecDashboard = () => {
                 <YAxis 
                   axisLine={false} 
                   tickLine={false} 
-                  tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
+                  tick={{ fontSize: 10, fontWeight: 700, fill: '#858CA3' }}
                 />
                 <Tooltip 
-                  cursor={{ fill: '#f8fafc' }}
+                  cursor={{ fill: '#F7F8FB' }}
                   contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}
                   formatter={(value) => `${value} orders`}
                 />
                 <Bar dataKey="orders" radius={[6, 6, 0, 0]} barSize={30}>
                   {stats.orderTypeAnalysis.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index % 2 === 0 ? '#3b82f6' : '#6366f1'} />
+                    <Cell key={`cell-${index}`} fill={index % 2 === 0 ? '#2559A7' : '#2559A7'} />
                   ))}
                 </Bar>
               </BarChart>
@@ -734,7 +741,15 @@ const ExecDashboard = () => {
 // ── Sub-Page Wrappers ────────────────────────────────────────────────────────
 export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
   const { user } = useAuth();
-  const [prospects, setProspects] = useState([]);
+  const location = useLocation();
+  const dash = readDash(location.search);
+  const [allProspects, setProspects] = useState([]);
+  const prospects = allProspects.filter((p) => {
+    if (!inDashPeriod(p.createdAt || p.date || p.updatedAt, dash)) return false;
+    if (dash.priority && prospectGroup(p) !== dash.priority) return false;
+    if (dash.minStage && PROSPECT_STAGES.indexOf(p.stage || 'Lead') < PROSPECT_STAGES.indexOf(dash.minStage)) return false;
+    return true;
+  });
   const [loading, setLoading] = useState(true);
 
   const fetch = async () => { 
@@ -773,13 +788,14 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
           <p className="text-sm text-slate-500 font-medium mt-1">Manage your leads and sales pipeline</p>
         </div>
         {(!isTeamMode || ['ADMIN', 'MD_CEO'].includes(user?.role)) && (
-          <button onClick={() => pFlow.setShowPhoneSearch(true)} className="w-full sm:w-auto bg-blue-600 text-white px-6 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-100">
+          <button onClick={() => pFlow.setShowPhoneSearch(true)} className="btn-icon-sm w-full sm:w-auto bg-blue-600 text-white px-6 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-100">
             <Plus className="h-5 w-5" /> New Prospect
           </button>
         )}
       </div>
-      <ProspectTable 
-        prospects={prospects} 
+      <DashFilterNote count={prospects.length} />
+      <ProspectTable
+        prospects={prospects}
         onEdit={pFlow.setShowCreateProspect} 
         onQuotation={pFlow.setShowQuotation} 
         onAppointment={pFlow.setShowScheduleAppointment} 
@@ -794,6 +810,8 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
 
 export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
   const { user } = useAuth();
+  const location = useLocation();
+  const dash = readDash(location.search);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -827,6 +845,8 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
       if (customFilters.employee && customFilters.employee !== 'All Employees') params.salesExecName = customFilters.employee;
       if (customFilters.verificationStatus && customFilters.verificationStatus !== 'All') params.verificationStatus = customFilters.verificationStatus;
       if (customFilters.hideCompleted) params.hideCompleted = 'true';
+      // Filters from a dashboard chart click (period, product, job stage, client group, money).
+      ['from', 'to', 'product', 'stage', 'pay', 'clientGroup', 'live', 'age', 'late', 'client', 'owed'].forEach((k) => { if (dash[k]) params[k] = dash[k]; });
 
       const skip = isReset ? 0 : currentOrders.length;
       const limit = 25;
@@ -846,7 +866,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
 
   useEffect(() => { 
     fetchOrders(true, [], localFilters); 
-  }, [JSON.stringify(globalFilters), JSON.stringify(localFilters)]);
+  }, [JSON.stringify(globalFilters), JSON.stringify(localFilters), JSON.stringify(dash)]);
 
   const oFlow = useOrderFlow(user, () => fetchOrders(true, [], localFilters));
 
@@ -876,21 +896,22 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
           <p className="text-sm text-slate-500 font-medium mt-1">Track order status and payments</p>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-          {!isTeamMode && ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user?.role) && (
+          {!isTeamMode && BULK_IMPORT_ROLES.includes(user?.role) && (
             <button
               onClick={() => setShowImportModal(true)}
-              className="w-full sm:w-auto bg-blue-600 text-white px-5 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-100"
+              className="btn-icon-sm w-full sm:w-auto bg-blue-600 text-white px-5 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-100"
             >
               <FileSpreadsheet className="h-5 w-5" /> Import from Excel
             </button>
           )}
           {(!isTeamMode || ['ADMIN', 'MD_CEO'].includes(user?.role)) && (
-            <button onClick={() => oFlow.setShowOrderSearch(true)} className="w-full sm:w-auto bg-emerald-600 text-white px-6 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-100">
+            <button onClick={() => oFlow.setShowOrderSearch(true)} className="btn-icon-sm w-full sm:w-auto bg-emerald-600 text-white px-6 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-100">
               <Plus className="h-5 w-5" /> New Order
             </button>
           )}
         </div>
       </div>
+      <DashFilterNote count={totalCount} />
       <OrderList 
         orders={orders} 
         loading={loading}
@@ -945,7 +966,7 @@ export const SalesPayments = () => {
           <p className="text-xs font-bold text-slate-400 mt-1">All payment records submitted by you and their verification statuses</p>
         </div>
       </div>
-      <div className="bg-white rounded-[2rem] border border-slate-100 overflow-hidden shadow-sm">
+      <div className="bg-white rounded-[2rem] border border-slate-100 overflow-x-auto shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-400 font-bold uppercase text-[10px]">
             <tr>
@@ -983,7 +1004,7 @@ export const SalesPayments = () => {
                   {pmt.proofUrl ? (
                     <button
                       onClick={() => window.open(pmt.proofUrl, '_blank')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-all shadow-sm active:scale-95"
+                      className="btn-icon-sm inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-all shadow-sm active:scale-95"
                     >
                       <Eye className="h-3.5 w-3.5" /> View Uploaded Proof
                     </button>
@@ -1020,8 +1041,8 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showRemark, setShowRemark] = useState(null);
-
-  
+  // Order follow-ups open on money still to collect, oldest first: the calls that matter most.
+  const [orderView, setOrderView] = useState('due');
 
   const fetch = async () => { 
     setLoading(true);
@@ -1054,6 +1075,9 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
   };
   
   useEffect(() => { fetch(); }, [JSON.stringify(globalFilters)]);
+  const dueOrders = orders
+    .filter((o) => (o.grandTotal || o.amount || 0) - (o.totalPaid || 0) > 0)
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   const pFlow = useProspectFlow(user, fetch);
   const oFlow = useOrderFlow(user, fetch);
 
@@ -1071,7 +1095,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
         ) : activeTab === 'orders' ? (
           <>
             <h1 className="text-2xl font-black tracking-tight text-slate-900">Order Follow-ups</h1>
-            <p className="text-slate-500 font-medium">Ensure smooth execution, provide updates, and secure those pending payments. Finish strong! 🏆</p>
+            <p className="hidden sm:block text-slate-500 font-medium">Ensure smooth execution, provide updates, and secure those pending payments. Finish strong! 🏆</p>
           </>
         ) : (
           <>
@@ -1093,14 +1117,26 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
           onDelete={pFlow.handleDeleteProspect}
         />
       ) : activeTab === 'orders' ? (
+        <div className="space-y-3">
+        <div className="flex rounded-xl bg-paper-100 p-1 w-full sm:w-fit" role="tablist" aria-label="Which orders">
+          {[['due', 'To collect', dueOrders.length], ['all', 'All open', orders.length]].map(([k, label, n]) => (
+            <button key={k} type="button" role="tab" aria-selected={orderView === k} onClick={() => setOrderView(k)}
+              className={`flex-1 sm:flex-none min-h-10 rounded-lg px-4 text-sm font-semibold whitespace-nowrap ${orderView === k ? 'bg-white text-ink-900 shadow-sm' : 'text-paper-600'}`}>
+              {label} <span className="tabular-nums text-paper-500 font-normal">({n})</span>
+            </button>
+          ))}
+        </div>
         <OrderList 
-          orders={orders} 
+          key={orderView}
+          pageSize={20}
+          orders={orderView === 'due' ? dueOrders : orders} 
           hideCompleted={true}
           onCreateOrder={() => oFlow.setShowOrderSearch(true)} 
           onUploadPayment={oFlow.setPaymentOrder} 
           onViewDetails={oFlow.setSelectedOrder} 
           onLineItemUpdated={fetch}
         />
+        </div>
       ) : (
         <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
           {/* Desktop Table View */}
@@ -1149,7 +1185,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
                             {(apt.contactPerson || apt.prospect?.name || 'C').charAt(0)}
                           </div>
                           <div>
-                            <p className="font-semibold text-sm">{apt.businessName || apt.prospect?.company || 'N/A'}</p>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); openClientLedger({ phone: apt.phone || apt.prospect?.phone, name: apt.contactPerson || apt.prospect?.name, company: apt.businessName || apt.prospect?.company }); }} className="block text-left font-semibold text-sm text-ink-700 hover:underline">{apt.businessName || apt.prospect?.company || 'N/A'}</button>
                             <p className="text-xs text-muted-foreground">{apt.contactPerson || apt.prospect?.name || 'N/A'}</p>
                             <p className="text-xs text-muted-foreground font-mono">{apt.phone || apt.prospect?.phone || 'N/A'}</p>
                           </div>
@@ -1235,13 +1271,13 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
                     <div className="p-4 border-b border-slate-100 flex justify-between items-start gap-3">
                       <div className="flex gap-3 min-w-0">
                         <div className="relative h-10 w-10 shrink-0">
-                          <div className="h-10 w-10 rounded-full flex items-center justify-center text-white text-sm font-bold bg-slate-800 shadow-sm" style={{ background: '#1e3a8a' }}>
+                          <div className="h-10 w-10 rounded-full flex items-center justify-center text-white text-sm font-bold bg-slate-800 shadow-sm" style={{ background: '#304294' }}>
                             {(apt.contactPerson || apt.prospect?.name || 'C').charAt(0)}
                           </div>
                           <div className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${dotColor}`} />
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-bold text-slate-800 text-sm truncate" title={apt.businessName || apt.prospect?.company}>{apt.businessName || apt.prospect?.company || 'N/A'}</h3>
+                          <h3 className="font-bold text-sm truncate"><button type="button" onClick={(e) => { e.stopPropagation(); openClientLedger({ phone: apt.phone || apt.prospect?.phone, name: apt.contactPerson || apt.prospect?.name, company: apt.businessName || apt.prospect?.company }); }} className="max-w-full truncate text-left text-ink-700 hover:underline" title={apt.businessName || apt.prospect?.company}>{apt.businessName || apt.prospect?.company || 'N/A'}</button></h3>
                           <p className="text-xs text-slate-500 truncate" title={apt.contactPerson || apt.prospect?.name}>{apt.contactPerson || apt.prospect?.name || 'N/A'}</p>
                           <div className="flex items-center gap-1 mt-1">
                             <Phone className="h-3 w-3 text-slate-400" />
@@ -1270,7 +1306,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
                         <div className="col-span-2">
                           <p className="text-slate-400 mb-0.5 text-[10px] uppercase tracking-wider font-semibold">Date & Time</p>
                           <p className="font-medium text-slate-700">
-                            <span className="font-bold">{new Date(apt.date).toLocaleDateString()}</span> at {apt.time}
+                            <span className="font-bold">{new Date(apt.date).toLocaleDateString()}</span> at {formatTime12(apt.time)}
                           </p>
                         </div>
                         <div className="col-span-2">
@@ -1603,7 +1639,7 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
             <input 
               type="text" 
-              placeholder="Search by client or executive name..." 
+              placeholder={['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT'].includes(user?.role) ? 'Search by client name...' : 'Search by client or executive name...'} 
               className="w-full h-14 pl-12 pr-4 bg-white border rounded-[1.5rem] text-sm font-bold shadow-sm focus:ring-4 focus:ring-blue-500/10 transition-all outline-none"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -1641,11 +1677,12 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
             </div>
           )}
           <div className="flex-1">
-            <input 
-              type="date" 
-              className="w-full h-14 px-4 bg-white border rounded-[1.5rem] text-sm font-bold shadow-sm outline-none"
+            <DatePicker
+              label="Quotation date"
+              placeholder="Any date"
               value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
+              onChange={setFilterDate}
+              triggerClassName="!h-14 !rounded-[1.5rem] shadow-sm font-bold"
             />
           </div>
           {!isAdmin && (
@@ -1670,7 +1707,7 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
                   <th className="p-6 text-left">Financials</th>
                   {isAdmin && <th className="p-6 text-left text-blue-600">Employee</th>}
                   <th className="p-6 text-left">Status</th>
-                  <th className="p-6 text-left">Sent At</th>
+                  <th className="p-6 text-left">Created</th>
                   <th className="p-6 text-center">Action</th>
                 </tr>
               </thead>
@@ -1688,7 +1725,7 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
                     </td>
                     <td className="p-6">
                       <div className="font-black text-blue-600">₹{(q.totalAmount || 0).toLocaleString()}</div>
-                      <div className="text-[10px] font-bold text-slate-400 mt-0.5">{q.items?.length || 0} items included</div>
+                      <div className="text-[10px] font-bold text-slate-400 mt-0.5">{q.items?.length || 0} {q.items?.length === 1 ? 'item' : 'items'}</div>
                     </td>
                     {isAdmin && (
                       <td className="p-6">
@@ -1711,6 +1748,8 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
                     <td className="p-6">
                       <button 
                         onClick={() => setPreviewQuote(q)}
+                        aria-label={`Preview quotation ${q.quotationId || ''}`}
+                        title="Preview quotation"
                         className="mx-auto h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-900 hover:text-white transition-all shadow-sm"
                       >
                         <Eye className="h-5 w-5" />
@@ -1799,7 +1838,7 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
 
                     <button
                       onClick={() => setPreviewQuote(q)}
-                      className="flex items-center gap-1.5 h-8 px-4 rounded-lg bg-secondary text-secondary-foreground text-xs font-bold hover:bg-slate-900 hover:text-white transition-all shadow-sm shrink-0"
+                      className="btn-icon-sm flex items-center gap-1.5 h-8 px-4 rounded-lg bg-secondary text-secondary-foreground text-xs font-bold hover:bg-slate-900 hover:text-white transition-all shadow-sm shrink-0"
                     >
                       <Eye className="h-3.5 w-3.5" /> View Quote
                     </button>

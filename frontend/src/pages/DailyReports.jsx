@@ -1,3 +1,4 @@
+import DateInput from '../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { 
   Calendar, Users, MapPin, Clock, Search, Filter, CheckCircle2, 
@@ -154,7 +155,7 @@ const DailyReports = () => {
         <button 
           onClick={fetchReports} 
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 px-4 py-2.5 text-sm font-semibold text-white transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0"
+          className="btn-icon-sm inline-flex items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 px-4 py-2.5 text-sm font-semibold text-white transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh Reports
@@ -230,8 +231,7 @@ const DailyReports = () => {
               Specific Date:
             </label>
             <div className="relative">
-              <input
-                type="date"
+              <DateInput
                 value={specificDate}
                 onChange={(e) => {
                   setSpecificDate(e.target.value);
@@ -400,7 +400,7 @@ const DailyReports = () => {
                   </button>
                   <button
                     onClick={() => setActiveTab('map')}
-                    className={`flex items-center gap-2 pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
+                    className={`btn-icon-sm flex items-center gap-2 pb-3 px-4 font-bold text-sm border-b-2 transition-all ${
                       activeTab === 'map'
                         ? 'border-[#003366] text-[#003366]'
                         : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -749,8 +749,8 @@ const DailyReports = () => {
                         {/* Action Button */}
                         <button
                           onClick={() => handleSelectExecutiveCard(report)}
-                          className="w-full mt-2 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm text-white hover:opacity-95 active:scale-[0.98]"
-                          style={{ background: 'linear-gradient(135deg, #003366 0%, #004080 100%)' }}
+                          className="btn-icon-sm w-full mt-2 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm text-white hover:opacity-95 active:scale-[0.98]"
+                          style={{ background: 'linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)' }}
                         >
                           <Eye className="h-4 w-4" />
                           View Executive Report & Live GPS Map

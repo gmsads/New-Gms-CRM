@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  MessageCircle, Camera, Megaphone, FileSpreadsheet, 
-  LayoutTemplate, Store, Sparkles, ShoppingBag, 
-  Clock, Calendar, CreditCard, Briefcase, MessageSquare,
+import { useState, useEffect } from 'react';
+import {
+  MessageCircle, Megaphone, FileSpreadsheet,
+  LayoutTemplate, Store,
+  Calendar, CreditCard, MessageSquare,
   Link2, Settings, FileText, Search, PhoneCall, X, Copy
 } from 'lucide-react';
 import api from '../../../../services/api';
@@ -31,13 +31,21 @@ const Integrations = () => {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedProvider, setSelectedProvider] = useState(null);
-  const [configFormData, setConfigFormData] = useState({ 
-    apiKey: '', 
+  const emptyForm = {
+    apiKey: '',
     webhookUrl: '',
     whatsappPhoneNumberId: '',
+    whatsappWabaId: '',
     whatsappAccessToken: '',
     whatsappAppSecret: ''
-  });
+  };
+  const [configFormData, setConfigFormData] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [formMessage, setFormMessage] = useState(null); // { type: 'error' | 'success', text }
+
+  const selectedItem = integrations.find(i => i.provider === selectedProvider);
+  const savedConfig = selectedItem?.config || {};
+  const keepHint = 'Saved — leave blank to keep';
 
   const fetchIntegrations = async () => {
     try {
@@ -67,38 +75,77 @@ const Integrations = () => {
     fetchIntegrations();
   }, []);
 
+  const applyServerState = (data) => {
+    if (!data?.provider) return;
+    setIntegrations(prev => prev.map(i => i.provider === data.provider
+      ? { ...i, status: data.status, isActive: data.isActive, config: data.config || {} }
+      : i));
+  };
+
   const handleToggle = async (provider, currentState) => {
-    // Optimistic update
+    // Optimistic update, rolled back if the server refuses
     setIntegrations(prev => prev.map(i => i.provider === provider ? { ...i, isActive: !currentState } : i));
     try {
-      await api.post('/integrations/toggle', { provider, isActive: !currentState }, user?.token);
+      const res = await api.post('/integrations/toggle', { provider, isActive: !currentState }, user?.token);
+      applyServerState(res.data);
     } catch (err) {
       console.error('Failed to toggle integration', err);
+      setIntegrations(prev => prev.map(i => i.provider === provider ? { ...i, isActive: currentState } : i));
     }
   };
 
   const handleConnectClick = (provider) => {
     setSelectedProvider(provider);
-    setConfigFormData({ 
-      apiKey: '', 
-      webhookUrl: '',
-      whatsappPhoneNumberId: '',
-      whatsappAccessToken: '',
-      whatsappAppSecret: ''
-    });
+    setConfigFormData(emptyForm);
+    setFormMessage(null);
   };
 
   const handleSaveConfig = async () => {
     if (!selectedProvider) return;
-    
-    // Optimistic update so UI works even if DB is down
-    setIntegrations(prev => prev.map(i => i.provider === selectedProvider ? { ...i, status: 'CONNECTED', isActive: true } : i));
-    setSelectedProvider(null);
-
+    setSaving(true);
+    setFormMessage(null);
     try {
-      await api.post('/integrations/connect', { provider: selectedProvider, ...configFormData }, user?.token);
+      // The status shown comes from the server: "Connected" only if a token was really saved.
+      const res = await api.post('/integrations/connect', { provider: selectedProvider, ...configFormData }, user?.token);
+      applyServerState(res.data);
+      if (res.data?.status === 'CONNECTED') {
+        setSelectedProvider(null);
+      } else {
+        setConfigFormData(emptyForm);
+        setFormMessage({ type: 'error', text: res.message || 'Saved, but required credentials are still missing.' });
+      }
     } catch (err) {
-      console.error('Failed to connect integration', err);
+      setFormMessage({ type: 'error', text: err.message || 'Could not save the integration.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setSaving(true);
+    setFormMessage(null);
+    try {
+      const res = await api.post('/integrations/test', { provider: selectedProvider }, user?.token);
+      const d = res.data || {};
+      setFormMessage({ type: 'success', text: `Connected to ${d.verifiedName || 'WhatsApp'} ${d.displayPhoneNumber ? `(${d.displayPhoneNumber})` : ''}`.trim() });
+    } catch (err) {
+      setFormMessage({ type: 'error', text: err.message || 'Connection test failed.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setSaving(true);
+    setFormMessage(null);
+    try {
+      const res = await api.post('/integrations/disconnect', { provider: selectedProvider }, user?.token);
+      applyServerState(res.data);
+      setSelectedProvider(null);
+    } catch (err) {
+      setFormMessage({ type: 'error', text: err.message || 'Could not disconnect.' });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -181,12 +228,12 @@ const Integrations = () => {
                 {item.status === 'CONNECTED' || item.status === 'NEEDS_CONFIGURATION' ? (
                   <>
                     {item.status === 'CONNECTED' && (
-                      <button className="flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors">
+                      <button className="btn-icon-sm flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors">
                         <FileText className="h-3.5 w-3.5" />
                         Logs
                       </button>
                     )}
-                    <button className="flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-emerald-50 border border-emerald-100 text-emerald-700 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-colors">
+                    <button onClick={() => handleConnectClick(item.provider)} className="btn-icon-sm flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-emerald-50 border border-emerald-100 text-emerald-700 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-colors">
                       <Settings className="h-3.5 w-3.5" />
                       Manage
                     </button>
@@ -194,7 +241,7 @@ const Integrations = () => {
                 ) : (
                   <button 
                     onClick={() => handleConnectClick(item.provider)}
-                    className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+                    className="btn-icon-sm w-full flex items-center justify-center gap-2 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
                   >
                     <Link2 className="h-3.5 w-3.5" />
                     Connect
@@ -208,7 +255,7 @@ const Integrations = () => {
 
       {/* Configuration Modal */}
       {selectedProvider && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center animate-in fade-in duration-200 p-4 modal-backdrop">
           <div className={`bg-white rounded-xl shadow-xl w-full ${selectedProvider === 'WHATSAPP' ? 'max-w-3xl' : 'max-w-md'} max-h-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-200`}>
             <div className="flex justify-between items-center p-5 border-b shrink-0">
               <h3 className="font-bold text-slate-900">
@@ -303,7 +350,19 @@ const Integrations = () => {
                                 type="text"
                                 value={configFormData.whatsappPhoneNumberId}
                                 onChange={(e) => setConfigFormData({ ...configFormData, whatsappPhoneNumberId: e.target.value })}
-                                placeholder="e.g. 123456789012345"
+                                placeholder={savedConfig.phoneNumberId ? `Saved: ${savedConfig.phoneNumberId} — leave blank to keep` : 'e.g. 123456789012345'}
+                                autoComplete="off"
+                                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-sm font-medium text-slate-700 mb-1">WhatsApp Business Account ID (optional)</label>
+                              <input
+                                type="text"
+                                value={configFormData.whatsappWabaId}
+                                onChange={(e) => setConfigFormData({ ...configFormData, whatsappWabaId: e.target.value })}
+                                placeholder={savedConfig.wabaId ? `Saved: ${savedConfig.wabaId} — leave blank to keep` : 'e.g. 102345678901234'}
+                                autoComplete="off"
                                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                               />
                             </div>
@@ -313,7 +372,8 @@ const Integrations = () => {
                                 type="password"
                                 value={configFormData.whatsappAccessToken}
                                 onChange={(e) => setConfigFormData({ ...configFormData, whatsappAccessToken: e.target.value })}
-                                placeholder="EAAG..."
+                                placeholder={savedConfig.accessTokenSet ? keepHint : 'EAAG...'}
+                                autoComplete="new-password"
                                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                               />
                             </div>
@@ -323,7 +383,8 @@ const Integrations = () => {
                                 type="password"
                                 value={configFormData.whatsappAppSecret}
                                 onChange={(e) => setConfigFormData({ ...configFormData, whatsappAppSecret: e.target.value })}
-                                placeholder="Found under App Settings > Basic"
+                                autoComplete="new-password"
+                                placeholder={savedConfig.appSecretSet ? keepHint : 'Found under App Settings > Basic'}
                                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
                               />
                             </div>
@@ -340,7 +401,7 @@ const Integrations = () => {
                       <div className="text-sm text-slate-600 mb-4">
                         Authorize ChatHub to access your {selectedProvider.includes('GOOGLE') ? 'Google' : 'Meta'} account to enable this integration.
                       </div>
-                      <button className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
+                      <button className="btn-icon-sm w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
                         <Link2 className="h-4 w-4" />
                         Authenticate with {selectedProvider.includes('GOOGLE') ? 'Google' : 'Meta'}
                       </button>
@@ -384,7 +445,7 @@ const Integrations = () => {
                         type="password"
                         value={configFormData.apiKey}
                         onChange={(e) => setConfigFormData({ ...configFormData, apiKey: e.target.value })}
-                        placeholder="Enter API Key"
+                        placeholder={savedConfig.apiKeySet ? keepHint : 'Enter API Key'}
                         autoComplete="new-password"
                         className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
@@ -394,20 +455,49 @@ const Integrations = () => {
               })()}
             </div>
             
-            <div className="p-4 border-t bg-slate-50 flex justify-end gap-3 shrink-0">
-              <button 
+            {formMessage && (
+              <div
+                role={formMessage.type === 'error' ? 'alert' : 'status'}
+                className={`mx-4 mt-3 px-3 py-2 rounded-lg text-sm border ${formMessage.type === 'error' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}
+              >
+                {formMessage.text}
+              </div>
+            )}
+            <div className="p-4 border-t bg-slate-50 flex flex-wrap justify-end gap-3 shrink-0">
+              {selectedItem && selectedItem.status !== 'NOT_CONNECTED' && (
+                <button
+                  type="button"
+                  onClick={handleDisconnect}
+                  disabled={saving}
+                  className="mr-auto px-4 py-2 text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50 transition-colors"
+                >
+                  Disconnect
+                </button>
+              )}
+              <button
                 type="button"
                 onClick={() => setSelectedProvider(null)}
                 className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
               >
                 Cancel
               </button>
-              <button 
+              {selectedProvider === 'WHATSAPP' && savedConfig.accessTokenSet && (
+                <button
+                  type="button"
+                  onClick={handleTestConnection}
+                  disabled={saving}
+                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                >
+                  Test connection
+                </button>
+              )}
+              <button
                 type="button"
                 onClick={handleSaveConfig}
-                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                disabled={saving}
+                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
               >
-                Save & Connect
+                {saving ? 'Saving…' : 'Save & Connect'}
               </button>
             </div>
           </div>

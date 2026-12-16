@@ -49,8 +49,8 @@ const SalesManagerWorkspace = () => {
 
   // Chart Data
   const targetData = [
-    { name: 'Achieved', value: orderStats.totalRevenue || 550000, color: '#10b981' },
-    { name: 'Remaining', value: Math.max(0, 1000000 - (orderStats.totalRevenue || 550000)), color: '#f1f5f9' }
+    { name: 'Achieved', value: orderStats.totalRevenue || 550000, color: '#23935F' },
+    { name: 'Remaining', value: Math.max(0, 1000000 - (orderStats.totalRevenue || 550000)), color: '#EFF1F6' }
   ];
 
   const teamPerfData = [
@@ -151,12 +151,12 @@ const SalesManagerWorkspace = () => {
           <div className="h-[250px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={teamPerfData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12, fontWeight: 600 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={v => `₹${(v/1000).toFixed(0)}k`} />
-                <Tooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }} />
-                <Bar dataKey="revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Revenue" barSize={30} />
-                <Bar dataKey="targets" fill="#e2e8f0" radius={[4, 4, 0, 0]} name="Target" barSize={30} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#EFF1F6" vertical={false} />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#616880', fontSize: 12, fontWeight: 600 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#616880', fontSize: 11 }} tickFormatter={v => `₹${(v/1000).toFixed(0)}k`} />
+                <Tooltip cursor={{ fill: '#F7F8FB' }} contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)' }} />
+                <Bar dataKey="revenue" fill="#2559A7" radius={[4, 4, 0, 0]} name="Revenue" barSize={30} />
+                <Bar dataKey="targets" fill="#E2E5EE" radius={[4, 4, 0, 0]} name="Target" barSize={30} />
               </BarChart>
             </ResponsiveContainer>
           </div>

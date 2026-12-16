@@ -7,6 +7,8 @@ const eventBus = require('../../core/events/eventBus.service');
 const domainEvents = require('../../core/events/domainEvents');
 
 const mongoose = require('mongoose');
+const safeBody = require('../../utils/safeBody');
+const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
 
 class OrderWorkflowService {
   async confirmOrder(orderId, user, reqContext = {}) {
@@ -79,8 +81,9 @@ class OrderWorkflowService {
         throw { name: 'VersionError' };
       }
 
-      const sanitizedUpdate = { ...data };
-      delete sanitizedUpdate.__v;
+      // Drop Mongo operators, system fields and server-owned order fields (payments, status, owner,
+      // approvals). Dotted keys are checked by their root, so "paymentRecords.0.status" is dropped too.
+      const sanitizedUpdate = safeBody(data, { deny: ORDER_SERVER_FIELDS });
 
       const order = await Order.findByIdAndUpdate(orderId, { $set: sanitizedUpdate }, { new: true, runValidators: true, session });
       order.addTimelineEvent('Order Updated', `Updated by ${user.name}`, user);

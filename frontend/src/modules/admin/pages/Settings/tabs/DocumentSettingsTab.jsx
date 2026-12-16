@@ -52,7 +52,7 @@ const DocumentSettingsTab = ({ formData, setFormData }) => {
           <h3 className="font-bold text-slate-700 text-sm uppercase tracking-wider">Default Terms & Conditions</h3>
           <button 
             onClick={addTerm}
-            className="h-8 px-3 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-black flex items-center gap-2 hover:bg-indigo-100 transition-colors"
+            className="btn-icon-sm h-8 px-3 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-black flex items-center gap-2 hover:bg-indigo-100 transition-colors"
           >
             <Plus className="h-3 w-3" /> ADD TERM
           </button>

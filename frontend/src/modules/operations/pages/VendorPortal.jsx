@@ -39,7 +39,7 @@ const VendorPortal = () => {
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">Vendor Management</h1>
           <p className="text-sm font-semibold text-slate-500">Track raw material procurement and vendor settlements.</p>
         </div>
-        <button className="h-10 px-6 rounded-xl bg-slate-900 text-white text-sm font-bold shadow-lg shadow-slate-200 hover:opacity-90 transition-all active:scale-95 flex items-center gap-2">
+        <button className="btn-icon-sm h-10 px-6 rounded-xl bg-slate-900 text-white text-sm font-bold shadow-lg shadow-slate-200 hover:opacity-90 transition-all active:scale-95 flex items-center gap-2">
           <Plus className="h-4 w-4" /> New Order
         </button>
       </div>

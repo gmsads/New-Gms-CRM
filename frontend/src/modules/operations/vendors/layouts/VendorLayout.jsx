@@ -10,19 +10,22 @@ import AddVendor from '../pages/AddVendor';
 import VendorDetails from '../pages/VendorDetails';
 import VendorAssignments from '../pages/VendorAssignments';
 import VendorPayments from '../pages/VendorPayments';
+import VendorLedger from '../pages/VendorLedger';
 
 const VendorLayout = () => {
   const { user } = useAuth();
   const location = useLocation();
 
   const isManagerOrAdmin = ['SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'ADMIN', 'MD_CEO'].includes(user.role);
+  // Matches who the server lets see vendor money (MONEY_READ in vendor.routes.js)
+  const canSeeMoney = ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO', 'OPERATION_MANAGER'].includes(user.role);
 
   const tabs = [
     { name: 'Overview', path: '/vendors', end: true, icon: LayoutDashboard },
     { name: 'Categories', path: '/vendors/categories', icon: Package, restrict: true },
     { name: 'Vendor Directory', path: '/vendors/list', icon: Users },
     { name: 'Active Assignments', path: '/vendors/assignments', icon: Briefcase },
-    { name: 'Financials', path: '/vendors/payments', icon: CreditCard, restrict: true },
+    { name: 'Payments & ledger', path: '/vendors/payments', icon: CreditCard, money: true },
   ];
 
   return (
@@ -44,6 +47,7 @@ const VendorLayout = () => {
       <div className="bg-slate-900/5 backdrop-blur-md rounded-2xl p-1.5 flex flex-wrap gap-2 border border-slate-200/50">
         {tabs.map((tab) => {
           if (tab.restrict && !isManagerOrAdmin && user.role !== 'ACCOUNTS') return null;
+          if (tab.money && !canSeeMoney) return null;
           
           return (
             <NavLink
@@ -73,6 +77,7 @@ const VendorLayout = () => {
           <Route path="categories" element={<VendorCategories />} />
           <Route path="assignments" element={<VendorAssignments />} />
           <Route path="payments" element={<VendorPayments />} />
+          <Route path=":id/ledger" element={<VendorLedger />} />
           <Route path=":id" element={<VendorDetails />} />
           <Route path="*" element={<Navigate to="/vendors" replace />} />
         </Routes>

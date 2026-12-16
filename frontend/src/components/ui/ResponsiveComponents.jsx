@@ -17,12 +17,12 @@ ResponsivePage.displayName = 'ResponsivePage';
  * Standardized responsive page headers with optional actions.
  */
 export const PageHeader = memo(({ title, description, actions }) => (
-  <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
-    <div>
-      <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{title}</h1>
-      {description && <p className="text-sm text-slate-500 mt-1">{description}</p>}
+  <header className="flex flex-row items-start justify-between gap-3 mb-5 sm:mb-7">
+    <div className="min-w-0">
+      <h1 className="text-[26px] sm:text-[32px] leading-tight text-paper-900">{title}</h1>
+      {description && <p className="text-sm text-paper-500 mt-1 max-w-prose">{description}</p>}
     </div>
-    {actions && <div className="flex flex-wrap items-center gap-3 shrink-0">{actions}</div>}
+    {actions && <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">{actions}</div>}
   </header>
 ));
 PageHeader.displayName = 'PageHeader';
@@ -32,7 +32,7 @@ PageHeader.displayName = 'PageHeader';
  * Standardizes card padding and border radius across mobile and desktop.
  */
 export const ResponsiveCard = memo(({ children, className = '', noPadding = false }) => (
-  <div className={`bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm overflow-hidden ${noPadding ? '' : 'p-4 sm:p-6'} ${className}`}>
+  <div className={`bg-white rounded-2xl border border-slate-200 overflow-hidden ${noPadding ? '' : 'p-4 sm:p-6'} ${className}`}>
     {children}
   </div>
 ));
@@ -69,7 +69,7 @@ ResponsiveTableWrapper.displayName = 'ResponsiveTableWrapper';
 export const ResponsiveModal = memo(({ isOpen, onClose, title, children, maxWidth = 'max-w-2xl' }) => {
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-[50] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in" aria-modal="true" role="dialog">
+    <div className="fixed inset-0 z-[50] flex items-center justify-center p-4 animate-fade-in modal-backdrop" aria-modal="true" role="dialog">
       <div className={`bg-white rounded-3xl shadow-2xl w-full ${maxWidth} flex flex-col max-h-[90vh] md:max-h-[85vh] overflow-hidden animate-modal-enter`}>
         <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 shrink-0">
           <h2 className="text-lg sm:text-xl font-bold text-slate-800">{title}</h2>
@@ -117,7 +117,7 @@ EmptyState.displayName = 'EmptyState';
  * Responsive container for search inputs and filter dropdowns.
  */
 export const FilterToolbar = memo(({ children, className = '' }) => (
-  <div className={`bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row flex-wrap gap-4 items-stretch sm:items-center justify-between sticky top-2 z-[40] min-w-0 w-full ${className}`}>
+  <div className={`bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center justify-between sticky top-2 z-[40] min-w-0 w-full ${className}`}>
     {children}
   </div>
 ));

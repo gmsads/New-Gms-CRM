@@ -2,7 +2,28 @@ const express = require('express');
 const router = express.Router();
 const Order = require('../../domains/orders/order.model');
 const { protect } = require('../../guards/auth.guard');
-const { can, authorize } = require('../../guards/role.guard');
+const { authorize } = require('../../guards/role.guard');
+const c = require('../controllers/service.controller');
+const { designUpload } = require('../../core/middlewares/upload.middleware');
+
+// ── Service jobs (one order line item each) ───────────────────────────────────
+// Managers run service; fitters (SERVICE_EXEC) see and work only their own jobs.
+const managers = authorize(...c.MANAGER_ROLES);
+const anyService = authorize(...c.MANAGER_ROLES, 'SERVICE_EXEC');
+const body = (req, res, next) => { if (!req.body || typeof req.body !== 'object') req.body = {}; next(); };
+router.get('/jobs', protect, anyService, c.getJobs);
+router.get('/resources', protect, managers, c.getResources);
+router.get('/reports', protect, managers, c.getReports);
+router.get('/jobs/:orderId/:itemIndex', protect, anyService, c.getJob);
+router.post('/jobs/:orderId/:itemIndex/schedule', protect, managers, body, c.schedule);
+router.post('/jobs/:orderId/:itemIndex/start', protect, anyService, body, c.start);
+router.post('/jobs/:orderId/:itemIndex/photos', protect, anyService, designUpload('photo'), body, c.addPhoto);
+router.post('/jobs/:orderId/:itemIndex/signoff', protect, anyService, body, c.askSignoff);
+router.post('/jobs/:orderId/:itemIndex/complete', protect, managers, body, c.complete);
+router.post('/jobs/:orderId/:itemIndex/delay', protect, anyService, body, c.delay);
+router.delete('/jobs/:orderId/:itemIndex/delay', protect, anyService, body, c.delay);
+
+// ── Older endpoints, still used by the fitter's screen ────────────────────────
 
 // GET /api/service/queue (Ready for Service or Pending Service)
 router.get('/queue', protect, authorize('SERVICE_MANAGER', 'ADMIN', 'MD_CEO'), async (req, res, next) => {
@@ -63,7 +84,7 @@ router.get('/completed', protect, authorize('SERVICE_MANAGER', 'ADMIN', 'MD_CEO'
 });
 
 // GET /api/service/my-tasks (For Service Exec)
-router.get('/my-tasks', protect, can('SERVICE_EXEC'), async (req, res, next) => {
+router.get('/my-tasks', protect, authorize('SERVICE_EXEC'), async (req, res, next) => {
   try {
     const orders = await Order.find({
       orderType: { $ne: 'Historical' },
@@ -78,14 +99,14 @@ router.get('/my-tasks', protect, can('SERVICE_EXEC'), async (req, res, next) => 
   }
 });
 
-// PUT /api/service/assign/:orderId/item/:itemId
+// POST /api/service/jobs/:orderId/:itemIndex/assign (older; the schedule action replaces it)
 router.post('/jobs/:orderId/:itemIndex/assign', protect, authorize('SERVICE_MANAGER', 'ADMIN', 'MD_CEO'), async (req, res, next) => {
   try {
-    const { serviceExecutiveId, vendorId, labourIds, vehicleId, scheduleDate } = req.body;
+    const { serviceExecutiveId, vendorId, labourIds, vehicleId, scheduleDate } = req.body || {};
     const order = await Order.findById(req.params.orderId);
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
-    const item = order.lineItems.id(req.params.itemId);
+    const item = order.lineItems[Number(req.params.itemIndex)];
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
 
     if (!item.serviceWorkflow) item.serviceWorkflow = {};
@@ -174,7 +195,7 @@ router.put('/status/:orderId/item/:itemId', protect, authorize('SERVICE_EXEC', '
 });
 
 // POST /api/service/proof/:orderId/item/:itemId
-router.post('/proof/:orderId/item/:itemId', protect, can('SERVICE_EXEC', 'SERVICE_MANAGER'), async (req, res, next) => {
+router.post('/proof/:orderId/item/:itemId', protect, authorize('SERVICE_EXEC', 'SERVICE_MANAGER', 'ADMIN'), async (req, res, next) => {
   try {
     const { type, url } = req.body;
     const order = await Order.findById(req.params.orderId);

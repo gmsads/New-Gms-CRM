@@ -5,6 +5,8 @@
  *        const data = await api.get('/prospects', token);
  */
 
+import { flagPasswordChange } from '../utils/passwordGate';
+
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const request = async (method, path, body, token) => {
@@ -35,6 +37,7 @@ const request = async (method, path, body, token) => {
       localStorage.removeItem('gms_user');
       window.location.href = '/login';
     }
+    if (res.status === 403) flagPasswordChange(data);
     let errorMsg = data.message || `HTTP ${res.status}`;
     if (data.errors && typeof data.errors === 'object') {
       const fieldErrors = Object.values(data.errors).filter(Boolean).join(', ');
@@ -241,6 +244,9 @@ export const leaveApi = {
 
 export const analyticsApi = {
   getStats: (params, token) => api.get(`/analytics/stats?${new URLSearchParams(params)}`, token),
+  dashboardSummary: (params, token) => api.get(`/analytics/dashboard-summary?${new URLSearchParams(params)}`, token),
+  sidebarBadges: (token) => api.get('/analytics/sidebar-badges', token),
+  teamPerformance: (params, token) => api.get(`/analytics/team-performance?${new URLSearchParams(params)}`, token),
 };
 
 export const targetApi = {
@@ -291,7 +297,8 @@ export const quotationApi = {
 };
 
 export const invoiceApi = {
-  list:     (params, token) => api.get(`/invoices?${new URLSearchParams(params)}`, token),
+  // Leave out empty filters: URLSearchParams would send the word "undefined" and match nothing.
+  list:     (params, token) => api.get(`/invoices?${new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))}`, token),
   getById:  (id, token)     => api.get(`/invoices/${id}`, token),
   generate: (orderId, token) => api.post('/invoices', { orderId }, token),
   cancel:   (id, reason, token) => api.post(`/invoices/${id}/cancel`, { reason }, token),
@@ -334,8 +341,65 @@ export const teamApi = {
   delete: (id, token) => api.delete(`/teams/${id}`, token),
 };
 
+// One design job, its status, and moving work between designers.
+export const designJobApi = {
+  get:      (orderId, itemIndex, token) => api.get(`/design/services/${orderId}/${itemIndex}`, token),
+  setStatus: (orderId, itemIndex, body, token) => api.patch(`/design/services/${orderId}/${itemIndex}/status`, body, token),
+  assign:   (orderId, itemIndex, body, token) => api.patch(`/design/services/${orderId}/${itemIndex}/assign`, body, token),
+  assignMany: (body, token) => api.post('/design/assign', body, token),
+  board:    (token) => api.get('/design/assignment-board', token),
+  me:       (token) => api.get('/design/me', token),
+  team:     (token) => api.get('/design/team', token),
+  saveSettings: (body, token) => api.put('/design/settings', body, token),
+  setAway:  (body, token) => api.post('/design/away', body, token),
+  clearAway: (userId, date, token) => api.delete(`/design/away/${userId}/${date}`, token),
+  setEstimate: (orderId, itemIndex, body, token) => api.patch(`/design/services/${orderId}/${itemIndex}/estimate`, body, token),
+  addRemark: (orderId, itemIndex, body, token) => api.post(`/design/services/${orderId}/${itemIndex}/remarks`, body, token),
+  transfer: (body, token) => api.post('/design/transfer', body, token),
+  assignWaiting: (token) => api.post('/design/assign-waiting', {}, token),
+};
+// Production: print jobs, quality check and handover to the service team.
+const pj = (orderId, itemIndex, what = '') => `/production/jobs/${orderId}/${itemIndex}${what}`;
+export const productionApi = {
+  jobs:     (token) => api.get('/production/jobs', token),
+  job:      (orderId, itemIndex, token) => api.get(pj(orderId, itemIndex), token),
+  team:     (token) => api.get('/production/team', token),
+  reports:  (params, token) => api.get(`/production/reports?${new URLSearchParams(params || {})}`, token),
+  assign:   (orderId, itemIndex, body, token) => api.post(pj(orderId, itemIndex, '/assign'), body, token),
+  start:    (orderId, itemIndex, token) => api.post(pj(orderId, itemIndex, '/start'), {}, token),
+  addPhoto: (orderId, itemIndex, file, token) => { const f = new FormData(); f.append('photo', file); return api.post(pj(orderId, itemIndex, '/photos'), f, token); },
+  sendToQc: (orderId, itemIndex, token) => api.post(pj(orderId, itemIndex, '/send-qc'), {}, token),
+  qc:       (orderId, itemIndex, body, token) => api.post(pj(orderId, itemIndex, '/qc'), body, token),
+  handover: (orderId, itemIndex, token) => api.post(pj(orderId, itemIndex, '/handover'), {}, token),
+  delay:    (orderId, itemIndex, body, token) => api.post(pj(orderId, itemIndex, '/delay'), body, token),
+  clearDelay: (orderId, itemIndex, token) => api.delete(pj(orderId, itemIndex, '/delay'), token),
+};
+// Service: fitting and delivery at the client's site.
+const sj = (orderId, itemIndex, what = '') => `/service/jobs/${orderId}/${itemIndex}${what}`;
+export const serviceApi = {
+  jobs:      (token) => api.get('/service/jobs', token),
+  job:       (orderId, itemIndex, token) => api.get(sj(orderId, itemIndex), token),
+  resources: (token) => api.get('/service/resources', token),
+  reports:   (params, token) => api.get(`/service/reports?${new URLSearchParams(params || {})}`, token),
+  schedule:  (orderId, itemIndex, body, token) => api.post(sj(orderId, itemIndex, '/schedule'), body, token),
+  start:     (orderId, itemIndex, token) => api.post(sj(orderId, itemIndex, '/start'), {}, token),
+  addPhoto:  (orderId, itemIndex, type, file, token) => { const f = new FormData(); f.append('type', type); f.append('photo', file); return api.post(sj(orderId, itemIndex, '/photos'), f, token); },
+  signoff:   (orderId, itemIndex, token) => api.post(sj(orderId, itemIndex, '/signoff'), {}, token),
+  complete:  (orderId, itemIndex, body, token) => api.post(sj(orderId, itemIndex, '/complete'), body, token),
+  delay:     (orderId, itemIndex, body, token) => api.post(sj(orderId, itemIndex, '/delay'), body, token),
+  clearDelay: (orderId, itemIndex, token) => api.delete(sj(orderId, itemIndex, '/delay'), token),
+};
+// Designer reports: performance, productivity, client follow-up, approval proofs.
+export const designReportApi = {
+  stats:     (params, token) => api.get(`/design/reports/stats?${new URLSearchParams(params || {})}`, token),
+  clients:   (params, token) => api.get(`/design/reports/clients?${new URLSearchParams(params || {})}`, token),
+  proofs:    (params, token) => api.get(`/design/reports/proofs?${new URLSearchParams(params || {})}`, token),
+  designers: (token)         => api.get('/design/designers', token),
+};
+
 export const visitApi = {
   list:          (params, token) => api.get(`/visits?${new URLSearchParams(params)}`, token),
+  fieldSummary:  (params, token) => api.get(`/visits/field-summary?${new URLSearchParams(params || {})}`, token),
   getDailyReports: (params, token) => api.get(`/visits/daily-reports?${new URLSearchParams(params)}`, token),
   recordPing:    (data, token)   => api.post('/visits/location-ping', data, token),
   getPings:      (params, token) => api.get(`/visits/location-pings?${new URLSearchParams(params)}`, token),

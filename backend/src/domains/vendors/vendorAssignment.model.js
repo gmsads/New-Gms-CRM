@@ -11,9 +11,10 @@ const vendorAssignmentSchema = new mongoose.Schema({
   vendorCategory: { type: mongoose.Schema.Types.ObjectId, ref: 'VendorCategory' },
   
   // Execution Details
-  area: { type: String, required: true },
+  // Area and end date are optional so a job can be logged quickly from the vendor ledger
+  area: { type: String },
   startDate: { type: Date, required: true },
-  endDate: { type: Date, required: true },
+  endDate: { type: Date },
   workType: { type: String }, // e.g., 'Installation', 'Distribution'
   priority: { 
     type: String, 
@@ -21,8 +22,8 @@ const vendorAssignmentSchema = new mongoose.Schema({
     default: 'Medium' 
   },
   
-  // Financial
-  budget: { type: Number, default: 0 },
+  // Financial: the amount agreed with the vendor for this job
+  budget: { type: Number, default: 0, min: 0 },
   
   // Status Tracking
   status: {

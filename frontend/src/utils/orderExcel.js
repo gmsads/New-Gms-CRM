@@ -1,3 +1,7 @@
+// Who may bulk-import old orders. Imported orders arrive verified, paid and completed, so the
+// server (order.routes.js, POST /orders/bulk) allows only Admin and Accounts; buttons follow it.
+export const BULK_IMPORT_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'ACCOUNTS'];
+
 let XLSX_CACHE = null;
 const getXLSX = async () => {
   if (!XLSX_CACHE) {

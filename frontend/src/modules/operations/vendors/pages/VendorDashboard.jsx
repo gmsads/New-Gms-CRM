@@ -40,11 +40,11 @@ const VendorDashboard = () => {
   ];
 
   const categoryData = [
-    { name: 'Mobile Vans', value: 45, color: '#3b82f6' },
-    { name: 'Try Cycles', value: 25, color: '#10b981' },
-    { name: 'Wall Pasting', value: 15, color: '#8b5cf6' },
-    { name: 'Pamphlets', value: 10, color: '#f59e0b' },
-    { name: 'Digital', value: 5, color: '#ec4899' },
+    { name: 'Mobile Vans', value: 45, color: '#2559A7' },
+    { name: 'Try Cycles', value: 25, color: '#23935F' },
+    { name: 'Wall Pasting', value: 15, color: '#7A6FD0' },
+    { name: 'Pamphlets', value: 10, color: '#D99A1E' },
+    { name: 'Digital', value: 5, color: '#C2544A' },
   ];
 
   useEffect(() => {
@@ -125,24 +125,24 @@ const VendorDashboard = () => {
               <AreaChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorAssigned" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#2559A7" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#2559A7" stopOpacity={0}/>
                   </linearGradient>
                   <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#23935F" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#23935F" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b', fontWeight: 600 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b', fontWeight: 600 }} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#616880', fontWeight: 600 }} dy={10} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#616880', fontWeight: 600 }} />
                 <RechartsTooltip 
                   contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                   itemStyle={{ fontWeight: 700 }}
-                  labelStyle={{ fontWeight: 900, color: '#0f172a', marginBottom: '0.5rem' }}
+                  labelStyle={{ fontWeight: 900, color: '#171B2B', marginBottom: '0.5rem' }}
                 />
-                <Area type="monotone" dataKey="assigned" name="Assigned" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorAssigned)" />
-                <Area type="monotone" dataKey="completed" name="Completed" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorCompleted)" />
+                <Area type="monotone" dataKey="assigned" name="Assigned" stroke="#2559A7" strokeWidth={3} fillOpacity={1} fill="url(#colorAssigned)" />
+                <Area type="monotone" dataKey="completed" name="Completed" stroke="#23935F" strokeWidth={3} fillOpacity={1} fill="url(#colorCompleted)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -172,7 +172,7 @@ const VendorDashboard = () => {
                 </Pie>
                 <RechartsTooltip 
                   contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                  itemStyle={{ fontWeight: 700, color: '#0f172a' }}
+                  itemStyle={{ fontWeight: 700, color: '#171B2B' }}
                 />
               </PieChart>
             </ResponsiveContainer>

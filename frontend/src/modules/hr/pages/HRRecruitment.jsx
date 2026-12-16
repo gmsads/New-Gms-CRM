@@ -201,7 +201,7 @@ const HRRecruitment = () => {
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-black text-slate-800">Job Openings</h2>
-              <button onClick={() => setModal('ADD_JOB')} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-semibold transition-colors shadow-sm">
+              <button onClick={() => setModal('ADD_JOB')} className="btn-icon-sm flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-semibold transition-colors shadow-sm">
                 <Plus className="h-4 w-4" /> Create Job
               </button>
             </div>
@@ -262,7 +262,7 @@ const HRRecruitment = () => {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <h2 className="text-xl font-black text-slate-800">Candidates Board</h2>
               <div className="flex items-center gap-3">
-                 <button onClick={() => setModal('ADD_CANDIDATE')} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-semibold transition-colors shadow-sm">
+                 <button onClick={() => setModal('ADD_CANDIDATE')} className="btn-icon-sm flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl font-semibold transition-colors shadow-sm">
                   <Plus className="h-4 w-4" /> Add Candidate
                 </button>
               </div>

@@ -46,6 +46,11 @@ const appointmentSchema = new mongoose.Schema({
   cancellationRemark: { type: String },
   closingRemark: { type: String },
   linkedOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+  // Who marked it Sale confirmed (empty when the system closed it after an order).
+  closedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  closedAt: { type: Date },
+  // Set when the order came in after the field executive met the client: they share the sale.
+  fieldCredited: { type: Boolean, default: false },
   
   gpsLocation: {
     latitude: { type: Number },

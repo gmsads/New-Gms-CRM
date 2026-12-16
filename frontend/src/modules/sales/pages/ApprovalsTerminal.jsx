@@ -5,9 +5,9 @@ import { useAuth } from '../../../context/AuthContext';
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 const TABS = [
-  { key: 'AdvanceApproval',   label: 'Advance Payment Approval' },
-  { key: 'OrderVerification', label: 'Order Verification'       },
-  { key: 'PaymentVerification', label: 'Payment Verification'   },
+  { key: 'AdvanceApproval',   label: 'Advance Payment Approval', short: 'Advance' },
+  { key: 'OrderVerification', label: 'Order Verification', short: 'Orders' },
+  { key: 'PaymentVerification', label: 'Payment Verification', short: 'Payments' },
   { key: 'Leaves',            label: 'Leaves'                   },
 ];
 
@@ -151,16 +151,18 @@ const ApprovalsTerminal = () => {
       {/* ── Tab bar + filter controls */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
         {/* Tabs — same pill style as original */}
-        <div className="flex flex-wrap p-1 bg-slate-100 rounded-2xl w-fit gap-0.5">
+        <div className="flex flex-nowrap overflow-x-auto p-1 bg-slate-100 rounded-2xl w-full md:w-fit gap-0.5" role="tablist" aria-label="Request type">
           {TABS.map((tab) => (
             <button
               key={tab.key}
+              role="tab"
+              aria-selected={activeTab === tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`relative px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+              className={`relative shrink-0 whitespace-nowrap min-h-10 px-4 md:px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
                 activeTab === tab.key ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              {tab.label}
+              <span className="md:hidden">{tab.short || tab.label}</span><span className="hidden md:inline">{tab.label}</span>
               {/* Pending count badge */}
               {badgeCounts[tab.key] > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[8px] font-black leading-none">
@@ -451,7 +453,7 @@ const ApprovalsTerminal = () => {
 
       {/* ── Leave Review Modal (UNCHANGED from original) ─────────────────────── */}
       {selectedLeave && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95">
             <div className="p-6 bg-slate-50 border-b flex justify-between items-center">
               <h2 className="text-xl font-black text-slate-900">Review Leave Request</h2>

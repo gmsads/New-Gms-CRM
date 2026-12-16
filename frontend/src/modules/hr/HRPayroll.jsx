@@ -17,7 +17,7 @@ const HRPayroll = () => {
           <h2 className="text-2xl font-bold tracking-tight">Payroll & Compensation</h2>
           <p className="text-muted-foreground text-sm">Manage salaries, incentives, deductions, and payslips.</p>
         </div>
-        <button className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm">
+        <button className="btn-icon-sm inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm">
           <Plus className="h-4 w-4" /> Run Payroll (April)
         </button>
       </div>

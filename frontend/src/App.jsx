@@ -3,13 +3,17 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CompanyProfileProvider } from './context/CompanyProfileContext';
 import Layout from './components/layout/Layout';
-import PerformanceDashboard from './modules/performance/pages/PerformanceDashboard';
-
-// Direct imports to bypass index cycle issues
-import UnifiedDashboard from './pages/UnifiedDashboard';
-import Login from './pages/Login';
+// Lazy so the login page doesn't download the dashboard + recharts (~400 kB) up front
+const PerformanceDashboard = React.lazy(() => import('./modules/performance/pages/PerformanceDashboard'));
+const AttendanceBoard = React.lazy(() => import('./modules/attendance/pages/AttendanceBoard'));
+const BranchesPage = React.lazy(() => import('./modules/attendance/pages/BranchesPage'));
+const UnifiedDashboard = React.lazy(() => import('./pages/UnifiedDashboard'));
+import Login, { ForcePasswordChange } from './pages/Login';
 const HR = React.lazy(() => import('./pages/HR'));
 const EmployeeLeaves = React.lazy(() => import('./pages/EmployeeLeaves'));
+const NotificationsPage = React.lazy(() => import('./modules/support/pages/NotificationsPage'));
+const RaiseIssue = React.lazy(() => import('./modules/support/pages/RaiseIssue'));
+const IssueInbox = React.lazy(() => import('./modules/support/pages/IssueInbox'));
 
 // Modular Page Direct Imports
 const Clients = React.lazy(() => import('./modules/sales/pages/ClientPortfolio'));
@@ -25,6 +29,7 @@ const ServiceManagerRoutes = React.lazy(() => import('./modules/service/manager/
 const ServiceExecutiveDashboard = React.lazy(() => import('./modules/service/executive/ServiceExecutiveDashboard'));
 const Analytics = React.lazy(() => import('./modules/admin/pages/BusinessIntelligence'));
 const VendorLayout = React.lazy(() => import('./modules/operations/vendors/layouts/VendorLayout'));
+const BankAccounts = React.lazy(() => import('./modules/finance/pages/BankAccounts'));
 const IT = React.lazy(() => import('./modules/it/pages/ITDashboard'));
 const AdminHR = React.lazy(() => import('./modules/admin/pages/AdminHRControl'));
 const ProductManagement = React.lazy(() => import('./modules/admin/pages/ProductManagement'));
@@ -37,6 +42,9 @@ const SalesApprovals = React.lazy(() => import('./modules/sales/pages/ApprovalsT
 const QuotationManagementList = React.lazy(() => import('./modules/admin/pages/QuotationManagementList'));
 const SettingsLayout = React.lazy(() => import('./modules/admin/pages/Settings/SettingsLayout'));
 const Integrations = React.lazy(() => import('./modules/admin/pages/Settings/Integrations'));
+const CommunicationChannel = React.lazy(() => import('./modules/communications/CommunicationChannel'));
+// The client's view of a quotation or invoice, opened from a link (no login)
+const PublicDocument = React.lazy(() => import('./pages/PublicDocument'));
 const InvoiceManagementList = React.lazy(() => import('./modules/admin/pages/Invoices/InvoiceManagementList'));
 const QuotationBrandingChanges = React.lazy(() => import('./modules/admin/pages/QuotationBrandingChanges'));
 const InvoiceBrandingChanges = React.lazy(() => import('./modules/admin/pages/InvoiceBrandingChanges'));
@@ -73,8 +81,39 @@ const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return <div className="flex h-screen items-center justify-center bg-slate-900 text-white">Authenticating...</div>;
   if (!user) return <Navigate to="/login" replace />;
+  // Temporary password: the server refuses everything else, so only the set-password form is shown.
+  if (user.mustChangePassword) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-4" style={{ background: 'linear-gradient(135deg, #19164A 0%, #304294 50%, #19164A 100%)' }}>
+        <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <ForcePasswordChange onDone={() => {}} />
+        </div>
+      </div>
+    );
+  }
   return children;
 };
+
+// Route-level access control. Mirrors the Sidebar: ADMIN/MD_CEO see everything; other roles
+// reach admin screens only via their role or a granted permission key. Previously any logged-in
+// user could open these pages by typing the URL. (The API must still enforce its own checks.)
+const RequireAccess = ({ roles = [], perms = [], children }) => {
+  const { user } = useAuth();
+  const keys = user?.permissions?.map(p => p.key) || [];
+  const allowed = ['ADMIN', 'MD_CEO'].includes(user?.role)
+    || roles.includes(user?.role)
+    || perms.some(p => keys.includes(p));
+  if (!allowed) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] gap-2 text-center px-4">
+        <h2 className="text-lg font-bold text-slate-800">Access restricted</h2>
+        <p className="text-sm text-slate-500">You don't have permission to view this page.</p>
+      </div>
+    );
+  }
+  return children;
+};
+const guard = (el, roles, perms) => <RequireAccess roles={roles} perms={perms}>{el}</RequireAccess>;
 
 const AuthRoleSwitch = ({ sales, admin }) => {
   const { user } = useAuth();
@@ -131,6 +170,7 @@ const AppRoutes = () => {
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
+          <Route path="/d/:token" element={<React.Suspense fallback={null}><PublicDocument /></React.Suspense>} />
         <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index          element={<UnifiedDashboard />} />
           <Route path="clients"     element={<AdminTeamViewSwitch viewType="prospects" salesElement={<Clients />} />} />
@@ -139,7 +179,10 @@ const AppRoutes = () => {
           <Route path="campaigns"   element={<Campaigns />} />
           <Route path="tasks"       element={<Tasks />} />
           <Route path="leaves"      element={<EmployeeLeaves />} />
-          <Route path="operations/authority" element={<AuthorityAccess />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="issues" element={<RaiseIssue />} />
+          <Route path="issues/inbox" element={<IssueInbox />} />
+          <Route path="operations/authority" element={guard(<AuthorityAccess />)} />
           
           {/* Enterprise Lead Management & Tele Sales Routes */}
           <Route path="telecrm">
@@ -156,29 +199,29 @@ const AppRoutes = () => {
           <Route path="hr/*"        element={<HR />} />
           <Route path="field"       element={<Field />} />
           <Route path="daily-reports" element={<DailyReports />} />
-          <Route path="workforce-timeline" element={<ErrorBoundary><WorkforceTimelineDashboard /></ErrorBoundary>} />
+          <Route path="workforce-timeline" element={guard(<ErrorBoundary><WorkforceTimelineDashboard /></ErrorBoundary>, ['COO','BRANCH_HEAD','BRANCH_MANAGER','OPERATION_MANAGER','HR'])} />
           <Route path="design/*"    element={<DesignRoutes />} />
           <Route path="production/manager/*" element={<ErrorBoundary><ProductionManagerDashboard /></ErrorBoundary>} />
           <Route path="production/executive/*" element={<ErrorBoundary><ProductionExecutiveDashboard /></ErrorBoundary>} />
           <Route path="service/manager/*" element={<ErrorBoundary><ServiceManagerRoutes /></ErrorBoundary>} />
           <Route path="service/executive/*" element={<ErrorBoundary><ServiceExecutiveDashboard /></ErrorBoundary>} />
-          <Route path="analytics"   element={<Analytics />} />
+          <Route path="analytics"   element={guard(<Analytics />, ['SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'], ['REPORTS_ACCESS'])} />
           <Route path="vendors/*"   element={<VendorLayout />} />
-          <Route path="it"          element={<IT />} />
-          <Route path="admin-hr"    element={<AdminHR />} />
-          <Route path="product-management" element={<ProductManagement />} />
-          <Route path="cost-management"    element={<CostManagement />} />
-          <Route path="quotation-management/list" element={<QuotationManagementList />} />
-          <Route path="quotation-management/changes" element={<QuotationBrandingChanges />} />
-          <Route path="invoice-management/list" element={<InvoiceManagementList />} />
-          <Route path="invoice-management/changes" element={<InvoiceBrandingChanges />} />
-          <Route path="invoice-management" element={<InvoiceManagementList />} />
+          <Route path="it"          element={guard(<IT />, ['IT'])} />
+          <Route path="admin-hr"    element={guard(<AdminHR />)} />
+          <Route path="product-management" element={guard(<ProductManagement />, ['SALES_MANAGER','SR_SALES_MANAGER'], ['INVENTORY_CATALOG'])} />
+          <Route path="cost-management"    element={guard(<CostManagement />, ['SALES_MANAGER','SR_SALES_MANAGER'], ['INVENTORY_CATALOG'])} />
+          <Route path="quotation-management/list" element={guard(<QuotationManagementList />, [], ['QUOTATION_MANAGEMENT'])} />
+          <Route path="quotation-management/changes" element={guard(<QuotationBrandingChanges />, [], ['QUOTATION_MANAGEMENT'])} />
+          <Route path="invoice-management/list" element={guard(<InvoiceManagementList />, ['ACCOUNTS'])} />
+          <Route path="invoice-management/changes" element={guard(<InvoiceBrandingChanges />)} />
+          <Route path="invoice-management" element={guard(<InvoiceManagementList />, ['ACCOUNTS'])} />
           
           <Route path="prospects"   element={<AdminTeamViewSwitch viewType="prospects" salesElement={<SalesProspects />} />} />
           <Route path="orders"      element={<AdminTeamViewSwitch viewType="orders" salesElement={<SalesOrders />} />} />
-          <Route path="approvals/order-verification" element={<OrderVerification />} />
-          <Route path="approvals/advance-payments" element={<AdvancePaymentApprovals />} />
-          <Route path="approvals/payment-verification" element={<PaymentVerification />} />
+          <Route path="approvals/order-verification" element={guard(<OrderVerification />, [], ['ORDER_VERIFICATION'])} />
+          <Route path="approvals/advance-payments" element={guard(<AdvancePaymentApprovals />, [], ['ADVANCE_APPROVAL'])} />
+          <Route path="approvals/payment-verification" element={guard(<PaymentVerification />, ['ACCOUNTS'], ['PAYMENT_VERIFICATION'])} />
           <Route path="approvals"   element={<SalesApprovals />} />
           <Route path="payments"    element={<SalesPayments />} />
           <Route path="followups"   element={<SalesFollowups />} />
@@ -221,10 +264,15 @@ const AppRoutes = () => {
           {/* Performance Module */}
           <Route path="performance" element={<PerformanceDashboard />} />
 
+          {/* Attendance: day board (HR, management, managers) and branch geofences (HR, management) */}
+          <Route path="attendance" element={guard(<AttendanceBoard />, ['HR', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
+          <Route path="attendance/branches" element={guard(<BranchesPage />, ['HR', 'CEO', 'COO'])} />
+
           {/* Admin Placeholder Routes */}
-          <Route path="enterprise-daily-work" element={<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>} />
-          <Route path="operations/targets" element={<ErrorBoundary><TargetAssignment /></ErrorBoundary>} />
-          <Route path="operations/teams" element={<ErrorBoundary><TeamAssignment /></ErrorBoundary>} />
+          <Route path="enterprise-daily-work" element={guard(<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>, ['COO'])} />
+          <Route path="operations/targets" element={guard(<ErrorBoundary><TargetAssignment /></ErrorBoundary>, ['COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'], ['TARGET_ASSIGNMENT'])} />
+          <Route path="operations/teams" element={guard(<ErrorBoundary><TeamAssignment /></ErrorBoundary>)} />
+          <Route path="finance/banks" element={guard(<ErrorBoundary><BankAccounts /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
           <Route path="finance/transactions" element={<ComingSoon title="Transactions" />} />
           <Route path="finance/refunds" element={<ComingSoon title="Refunds" />} />
           <Route path="hr/inactive" element={<ComingSoon title="Inactive Employees" />} />
@@ -235,13 +283,14 @@ const AppRoutes = () => {
           <Route path="audit/changes" element={<ComingSoon title="Change History" />} />
           <Route path="audit/logins" element={<ComingSoon title="Login History" />} />
           <Route path="audit/approvals" element={<ComingSoon title="Approval History" />} />
-          <Route path="communications/whatsapp" element={<ComingSoon title="WhatsApp Integration" />} />
-          <Route path="communications/email" element={<ComingSoon title="Email Campaigns" />} />
-          <Route path="communications/sms" element={<ComingSoon title="SMS Integration" />} />
-          <Route path="communications/notifications" element={<ComingSoon title="Notifications Center" />} />
+          {/* Communication Center: channel setup, admin and MD/CEO only (the API checks the same) */}
+          <Route path="communications" element={<Navigate to="/communications/whatsapp" replace />} />
+          <Route path="communications/whatsapp" element={guard(<ErrorBoundary><CommunicationChannel channel="whatsapp" /></ErrorBoundary>)} />
+          <Route path="communications/email" element={guard(<ErrorBoundary><CommunicationChannel channel="email" /></ErrorBoundary>)} />
+          <Route path="communications/sms" element={guard(<ErrorBoundary><CommunicationChannel channel="sms" /></ErrorBoundary>)} />
 
-          <Route path="settings"    element={<SettingsLayout />} />
-          <Route path="settings/integrations" element={<ErrorBoundary><Integrations /></ErrorBoundary>} />
+          <Route path="settings"    element={guard(<SettingsLayout />)} />
+          <Route path="settings/integrations" element={guard(<ErrorBoundary><Integrations /></ErrorBoundary>)} />
           <Route path="*"           element={<div className="p-6 text-muted-foreground">Page not found.</div>} />
         </Route>
 

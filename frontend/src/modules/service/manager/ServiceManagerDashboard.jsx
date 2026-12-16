@@ -4,6 +4,9 @@ import { Briefcase, Calendar, CheckCircle, RefreshCw, AlertCircle, FileText, Tru
 import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
 import TodayWorkWidget from '../../../components/widgets/TodayWorkWidget';
 
+const PROOF_TYPES = [['BEFORE', 'Before'], ['DURING', 'During'], ['AFTER', 'After'], ['SIGNATURE', 'Signature']];
+const ACTIVE_STATUSES = ['In Transit', 'Installation Started', 'Installation In Progress', 'Client Confirmation Pending', 'Issues/Delayed'];
+
 const ServiceManagerDashboard = ({ initialTab = 'queue' }) => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -13,7 +16,7 @@ const ServiceManagerDashboard = ({ initialTab = 'queue' }) => {
   const fetchJobs = async () => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       // Fetch queue, active, delayed, completed
       let endpoint = '/api/service/queue';
       if (activeTab === 'scheduled' || activeTab === 'active' || activeTab === 'delayed') {
@@ -68,7 +71,7 @@ const ServiceManagerDashboard = ({ initialTab = 'queue' }) => {
   const handleStatusChange = async (job, newStatus) => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
 
       const res = await fetch(`${apiUrl}/api/service/status/${job.orderId}/item/${job._id}`, {
         method: 'PUT',
@@ -88,6 +91,35 @@ const ServiceManagerDashboard = ({ initialTab = 'queue' }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Completion needs a before, during and after photo plus the client's signature.
+  const handleProofUpload = (job, type, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { alert('Photo is too large. Use one under 5 MB.'); return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        setLoading(true);
+        const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+        const res = await fetch(`${apiUrl}/api/service/proof/${job.orderId}/item/${job._id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
+          body: JSON.stringify({ type, url: reader.result }),
+        });
+        const data = await res.json();
+        if (!data.success) alert(data.message || 'Could not upload the proof');
+        await fetchJobs();
+      } catch (err) {
+        console.error(err);
+        alert('Upload failed. Check your connection and try again.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const tabs = [
@@ -156,7 +188,7 @@ const ServiceManagerDashboard = ({ initialTab = 'queue' }) => {
               </button>
             ))}
           </div>
-          <button onClick={fetchJobs} className="w-full md:w-auto shrink-0 h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-sm font-bold shadow-sm hover:bg-slate-50 transition-all flex justify-center items-center gap-2">
+          <button onClick={fetchJobs} className="btn-icon-sm w-full md:w-auto shrink-0 h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-sm font-bold shadow-sm hover:bg-slate-50 transition-all flex justify-center items-center gap-2">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Sync
           </button>
@@ -375,6 +407,23 @@ const ServiceManagerDashboard = ({ initialTab = 'queue' }) => {
                             <option value="Service Completed">Service Completed</option>
                             <option value="Issues/Delayed">Issues/Delayed</option>
                           </select>
+                          {ACTIVE_STATUSES.includes(job.serviceWorkflow?.status) && (
+                            <div className="mt-2 max-w-[220px]">
+                              <p className="text-[10px] font-semibold text-slate-500 mb-1">Proofs needed to complete</p>
+                              <div className="flex flex-wrap gap-1">
+                                {PROOF_TYPES.map(([type, label]) => {
+                                  const done = (job.serviceWorkflow?.proofs || []).some((pr) => pr.type === type);
+                                  return (
+                                    <label key={type} title={done ? `${label} uploaded. Upload again to add another.` : `Upload ${label.toLowerCase()} photo`}
+                                      className={`cursor-pointer rounded px-2 py-1 text-[10px] font-semibold transition-colors ${done ? 'bg-go-50 text-go-700 hover:bg-go-100' : 'bg-ink-50 text-ink-700 hover:bg-ink-100'}`}>
+                                      {done ? '✓ ' : '+ '}{label}
+                                      <input type="file" accept="image/*" className="hidden" onChange={(e) => handleProofUpload(job, type, e)} />
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     )

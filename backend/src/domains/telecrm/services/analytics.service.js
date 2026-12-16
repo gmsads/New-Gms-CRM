@@ -1,6 +1,7 @@
 const Lead = require('../models/lead.model');
 const LeadCall = require('../models/leadCall.model');
 const WorkingSession = require('../models/workingSession.model');
+const { today: localDay } = require('./liveStatus.service');
 const LeadFollowup = require('../models/leadFollowup.model');
 const LeadActivity = require('../models/leadActivity.model');
 const Order = require('../../orders/order.model');
@@ -8,7 +9,7 @@ const mongoose = require('mongoose');
 
 class AnalyticsService {
   async getExecutiveMetrics(userId) {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = localDay();
     const todayStart = new Date(todayStr);
 
     const assignedCount = await Lead.countDocuments({ assignedEmployee: userId });
@@ -91,8 +92,8 @@ class AnalyticsService {
       end.setHours(23, 59, 59, 999);
     }
 
-    const startStr = start.toISOString().split('T')[0];
-    const endStr = end.toISOString().split('T')[0];
+    const startStr = localDay(start);
+    const endStr = localDay(end);
 
     // 1 & 2 & 4. Calls & Dispositions
     const calls = await LeadCall.find({ callerId: userId, createdAt: { $gte: start, $lte: end } }).lean();

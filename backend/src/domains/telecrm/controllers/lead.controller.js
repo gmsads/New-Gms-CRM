@@ -20,7 +20,42 @@ const LeadCall = require('../models/leadCall.model');
 const LeadFollowup = require('../models/leadFollowup.model');
 const TeleCampaign = require('../models/teleCampaign.model');
 const CampaignRule = require('../models/campaignRule.model');
+const mongoose = require('mongoose');
 const { getAccessibleUserIds } = require('../../../utils/team.helper');
+
+// What each call outcome on the pop-up means for the lead.
+const OUTCOMES = {
+  'Interested':     { connected: true,  needsFollowup: true,  status: 'Interested' },
+  'Quotation':      { connected: true,  needsFollowup: true,  status: 'Qualified' },
+  'Meeting':        { connected: true,  needsFollowup: true,  status: 'Qualified' },
+  'Call Back':      { connected: true,  needsFollowup: true,  status: 'Connected' },
+  'Not Interested': { connected: true,  needsFollowup: false, status: 'Not Interested' },
+  'No Answer':      { connected: false, needsFollowup: false, status: 'Not Reachable' },
+  'Busy':           { connected: false, needsFollowup: false, status: 'Busy' },
+  'Switched Off':   { connected: false, needsFollowup: false, status: 'Not Reachable' },
+  'Not Reachable':  { connected: false, needsFollowup: false, status: 'Not Reachable' },
+  'Wrong Number':   { connected: false, needsFollowup: false, status: 'Lost' },
+};
+
+const EXEC_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'];
+// Executives: leads assigned to or created by them. Others: their team's leads and pool leads.
+async function canAccessLead(user, lead) {
+  const me = String(user._id);
+  const owner = lead.assignedEmployee ? String(lead.assignedEmployee._id || lead.assignedEmployee) : null;
+  const creator = lead.createdBy ? String(lead.createdBy._id || lead.createdBy) : null;
+  if (EXEC_ROLES.includes(user.role)) return owner === me || creator === me;
+  const ids = await getAccessibleUserIds(user);
+  return !ids || !owner || creator === me || ids.map(String).includes(owner);
+}
+// Loads the lead in req.params.id if this user may work on it; otherwise answers 404 and returns null.
+async function findOwnLead(req, res, populate = false) {
+  if (!mongoose.isValidObjectId(req.params.id)) { res.status(404).json({ success: false, message: 'Lead not found.' }); return null; }
+  let q = Lead.findById(req.params.id);
+  if (populate) q = q.populate('assignedEmployee', 'name').populate('createdBy', 'name').populate('campaign', 'name').lean();
+  const lead = await q;
+  if (!lead || lead.isDeleted || !(await canAccessLead(req.user, lead))) { res.status(404).json({ success: false, message: 'Lead not found.' }); return null; }
+  return lead;
+}
 
 /**
  * LeadController
@@ -340,6 +375,22 @@ class LeadController {
         return res.status(403).json({ success: false, message: 'Access denied: You do not own this lead record.' });
       }
 
+      // Call outcome pop-up sends `outcome`; check what each outcome needs before saving anything.
+      const { outcome } = req.body;
+      const startedAt = new Date();
+      if (outcome) {
+        const rule = OUTCOMES[outcome];
+        if (!rule) return res.status(400).json({ success: false, message: 'Pick what happened on the call.' });
+        if (rule.connected && !String(remarks || '').trim()) return res.status(400).json({ success: false, message: 'Add a short note about the call.' });
+        if (rule.needsFollowup && !followupDate) return res.status(400).json({ success: false, message: 'Set when to follow up.' });
+        if (outcome === 'Not Interested' && !String(req.body.lostReason || '').trim()) return res.status(400).json({ success: false, message: 'Pick why they are not interested.' });
+        if (followupDate) {
+          const when = new Date(`${followupDate}T${followupTime || '10:00'}:00`);
+          if (Number.isNaN(when.getTime())) return res.status(400).json({ success: false, message: 'The follow-up date is not valid.' });
+          if (when < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'The follow-up time has already passed.' });
+        }
+      }
+
       const talkDur = durationSeconds || 30;
       const bDisp = businessDisposition || callStatus || 'Connected';
 
@@ -430,17 +481,54 @@ class LeadController {
       }
 
       // 3. Update Lead Status & Timeline
-      lead.lastRemark = remarks;
+      if (String(remarks || '').trim()) lead.lastRemark = String(remarks).trim();
       if (req.body.priority) lead.priority = req.body.priority;
       if (interested || bDisp.toLowerCase().includes('interested') || req.body.interestedLevel?.includes('Hot') || req.body.interestedLevel?.includes('Warm')) lead.currentStatus = 'Interested';
       if (callStatus === 'Busy') lead.currentStatus = 'Busy';
       if (callStatus === 'Not Reachable') lead.currentStatus = 'Not Reachable';
       if (callStatus === 'Rejected' || bDisp.toLowerCase().includes('lost') || req.body.interestedLevel?.includes('Not Interested')) lead.currentStatus = 'Not Interested';
 
+      if (outcome) {
+        const rule = OUTCOMES[outcome];
+        lead.currentStatus = rule.status;
+        lead.lastOutcome = outcome;
+        if (['Hot', 'Warm', 'Cold'].includes(req.body.interestLevel)) lead.interestLevel = req.body.interestLevel;
+        if (outcome === 'Not Interested') lead.lostReason = String(req.body.lostReason).slice(0, 120);
+        const r = req.body.requirement;
+        if (r && typeof r === 'object' && rule.connected) {
+          const clean = (v, n) => (v == null ? undefined : String(v).trim().slice(0, n) || undefined);
+          lead.requirement = {
+            type: clean(r.type, 40) ?? lead.requirement?.type,
+            quantity: clean(r.quantity, 60) ?? lead.requirement?.quantity,
+            location: clean(r.location, 120) ?? lead.requirement?.location,
+            budget: clean(r.budget, 60) ?? lead.requirement?.budget,
+            timeline: clean(r.timeline, 60) ?? lead.requirement?.timeline,
+            hasDesign: typeof r.hasDesign === 'boolean' ? r.hasDesign : Boolean(lead.requirement?.hasDesign),
+          };
+        }
+        // The retry engine below counts the attempt; here we only keep the chosen retry time.
+        if (!rule.connected) {
+          if (followupDate) lead.nextRetryDate = new Date(`${followupDate}T${followupTime || '10:00'}:00`);
+        }
+      }
+
+      // This call settles any follow-up that was waiting on it.
+      await LeadFollowup.updateMany(
+        { leadId: lead._id, status: 'Pending', createdAt: { $lt: startedAt }, scheduledAt: { $lte: new Date(Date.now() + 60 * 60000) } },
+        { $set: { status: 'Completed', completedAt: new Date() } }
+      );
+      // A newly booked follow-up replaces any later one still pending.
+      if (followupDate) {
+        await LeadFollowup.updateMany(
+          { leadId: lead._id, status: 'Pending', createdAt: { $lt: startedAt } },
+          { $set: { status: 'Cancelled' } }
+        );
+      }
+
       lead.timeline.push({
         type: 'CALL',
         title: `Call Ended: ${bDisp} (${callStatus || 'Connected'})`,
-        description: `${remarks}${req.body.nextAction ? ` | Next Action: ${req.body.nextAction}` : ''}${req.body.interestedLevel ? ` | Interest: ${req.body.interestedLevel}` : ''}`,
+        description: `${remarks || 'No note'}${req.body.lostReason ? ` | Reason: ${req.body.lostReason}` : ''}${req.body.nextAction ? ` | Next Action: ${req.body.nextAction}` : ''}${req.body.interestedLevel ? ` | Interest: ${req.body.interestedLevel}` : ''}`,
         performedBy: req.user._id,
         performedByName: req.user.name
       });
@@ -503,6 +591,84 @@ class LeadController {
     }
   }
 
+  // GET /api/telecrm/leads/:id/activity
+  // One lead with its calls and follow-ups, for the lead pop-up card.
+  // Same visibility as the lead list: executives see leads assigned to or created by them;
+  // others see their team's leads and unassigned pool leads.
+  async getLeadActivity(req, res, next) {
+    try {
+      const lead = await findOwnLead(req, res, true);
+      if (!lead) return;
+
+      const [calls, followups] = await Promise.all([
+        LeadCall.find({ leadId: lead._id })
+          .select('callerName callStatus businessDisposition durationSeconds talkDuration remarks interested needMeeting needQuotation recordingUrl startTime callStartTime createdAt')
+          .sort({ createdAt: -1 }).limit(20).lean(),
+        LeadFollowup.find({ leadId: lead._id })
+          .select('userName followupDate followupTime scheduledAt remarks status type completedAt createdAt')
+          .sort({ scheduledAt: -1, createdAt: -1 }).limit(20).lean(),
+      ]);
+
+      res.json({ success: true, data: { lead, calls, followups } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // POST /api/telecrm/leads/:id/remark  { text }
+  // A note on the lead without logging a call.
+  async addRemark(req, res, next) {
+    try {
+      const text = String(req.body?.text || '').trim();
+      if (!text) return res.status(400).json({ success: false, message: 'Write the remark first.' });
+      if (text.length > 1000) return res.status(400).json({ success: false, message: 'Keep the remark under 1000 characters.' });
+      const lead = await findOwnLead(req, res);
+      if (!lead) return;
+      lead.lastRemark = text;
+      lead.timeline.push({ type: 'REMARK', title: 'Remark added', description: text, performedBy: req.user._id, performedByName: req.user.name });
+      await lead.save();
+      res.json({ success: true, message: 'Remark saved.', data: { lastRemark: lead.lastRemark } });
+    } catch (err) { next(err); }
+  }
+
+  // POST /api/telecrm/leads/:id/followup  { date: 'YYYY-MM-DD', time: 'HH:mm', type, note }
+  // Books the next touch. Replaces any follow-up still pending on this lead.
+  async addFollowup(req, res, next) {
+    try {
+      const TYPES = ['Call', 'WhatsApp', 'Meeting', 'Site visit'];
+      const { date, time = '10:00', type = 'Call' } = req.body || {};
+      const note = String(req.body?.note || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return res.status(400).json({ success: false, message: 'Pick a follow-up date.' });
+      if (!/^\d{2}:\d{2}$/.test(String(time))) return res.status(400).json({ success: false, message: 'Pick a follow-up time.' });
+      if (!TYPES.includes(type)) return res.status(400).json({ success: false, message: 'Pick how you will follow up.' });
+      if (note.length > 500) return res.status(400).json({ success: false, message: 'Keep the note under 500 characters.' });
+      const when = new Date(`${date}T${time}:00`);
+      if (Number.isNaN(when.getTime())) return res.status(400).json({ success: false, message: 'The follow-up date is not valid.' });
+      if (when < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'That time has already passed.' });
+
+      const lead = await findOwnLead(req, res);
+      if (!lead) return;
+
+      const replaced = await LeadFollowup.updateMany({ leadId: lead._id, status: 'Pending' }, { $set: { status: 'Cancelled' } });
+      const fu = await LeadFollowup.create({
+        leadId: lead._id, userId: req.user._id, userName: req.user.name,
+        followupDate: date, followupTime: time, scheduledAt: when, type,
+        remarks: note || `${type} follow-up`,
+      });
+      lead.lastFollowUpDate = when;
+      lead.nextRetryDate = when;
+      lead.queueCategory = (type === 'Meeting' || type === 'Site visit') ? 'Meeting' : 'Follow-up';
+      const label = when.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' });
+      lead.timeline.push({
+        type: 'FOLLOWUP', title: `${type} follow-up set for ${label}`,
+        description: [note, replaced.modifiedCount ? 'Earlier pending follow-up replaced.' : ''].filter(Boolean).join(' '),
+        performedBy: req.user._id, performedByName: req.user.name,
+      });
+      await lead.save();
+      res.json({ success: true, message: `Follow-up set for ${label}.`, data: fu });
+    } catch (err) { next(err); }
+  }
+
   // POST /api/telecrm/leads/:id/convert
   async convertLead(req, res, next) {
     try {
@@ -518,7 +684,7 @@ class LeadController {
     try {
       const { type } = req.params;
       const accessibleIds = await getAccessibleUserIds(req.user);
-      const matchScope = accessibleIds ? { callerId: { $in: accessibleIds.map(id => require('mongoose').Types.ObjectId(id)) } } : {};
+      const matchScope = accessibleIds ? { callerId: { $in: accessibleIds.map(id => new (require('mongoose').Types.ObjectId)(String(id))) } } : {};
 
       if (type === 'source') {
         const data = await Lead.aggregate([
@@ -599,19 +765,32 @@ class LeadController {
   }
 
   // Additive Enterprise Methods
+  // Live board: admin/HR-level roles see everyone, managers their team, everyone else only themselves.
   async getLiveWallboard(req, res, next) {
     try {
-      const data = await liveStatusService.getWallboard();
+      const ids = await getAccessibleUserIds(req.user);
+      const data = await liveStatusService.getWallboard(ids);
+      res.json({ success: true, data });
+    } catch (err) { next(err); }
+  }
+
+  // The signed-in person's own status today, so the Lead Desk bar shows what is saved.
+  async getMyWorkingStatus(req, res, next) {
+    try {
+      const data = await liveStatusService.getMine(req.user._id);
       res.json({ success: true, data });
     } catch (err) { next(err); }
   }
 
   async updateWorkingStatus(req, res, next) {
     try {
-      const { status } = req.body;
+      const { status } = req.body || {};
       const data = await liveStatusService.updateStatus(req.user._id, req.user.name, status);
       res.json({ success: true, data });
-    } catch (err) { next(err); }
+    } catch (err) {
+      if (err.statusCode === 400) return res.status(400).json({ success: false, message: err.message });
+      next(err);
+    }
   }
 
   async getEnterpriseConfig(req, res, next) {

@@ -161,9 +161,9 @@ const Client360Ledger = () => {
         subtitle={`Mobile: ${actualPhone} | Type: ${data?.clientType || 'Formal Client'}`}
         actions={
           <div className="flex gap-2">
-            <button onClick={handlePrint} className="btn-secondary no-print"><Printer className="w-4 h-4 mr-2" /> Print</button>
-            <button onClick={handleDownloadPDF} className="btn-secondary no-print"><FileText className="w-4 h-4 mr-2" /> PDF</button>
-            <button onClick={handleDownloadExcel} className="btn-secondary no-print"><Download className="w-4 h-4 mr-2" /> Excel</button>
+            <button onClick={handlePrint} className="btn-icon-sm btn-secondary no-print"><Printer className="w-4 h-4 mr-2" /> Print</button>
+            <button onClick={handleDownloadPDF} className="btn-icon-sm btn-secondary no-print"><FileText className="w-4 h-4 mr-2" /> PDF</button>
+            <button onClick={handleDownloadExcel} className="btn-icon-sm btn-secondary no-print"><Download className="w-4 h-4 mr-2" /> Excel</button>
           </div>
         }
       />

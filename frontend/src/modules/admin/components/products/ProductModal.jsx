@@ -157,7 +157,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
 
   return (
     <LazyMotion features={domAnimation}>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
         <m.div 
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}

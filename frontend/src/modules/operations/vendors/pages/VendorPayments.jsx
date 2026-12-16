@@ -1,194 +1,168 @@
-import React, { useState, useEffect } from 'react';
-import { CreditCard, Search, Plus, Filter, IndianRupee, CheckCircle2, FileText, ArrowUpRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { IndianRupee, Search, Briefcase, Wallet, AlertCircle, Users, Landmark } from 'lucide-react';
 import api from '../../../../services/api';
 import { useAuth } from '../../../../context/AuthContext';
+import { FigureStrip } from '../../../../components/ui/viz';
+import { SkeletonLoader } from '../../../../components/ui/ResponsiveComponents';
+import { FormError, RecordPaymentModal } from '../../../finance/components/money';
+import { inr, fmtDate, inputCls, btnPrimary, btnQuiet, PAY_ROLES } from '../../../finance/components/moneyUtils';
 
-const VendorPayments = () => {
+/*
+ * Vendor payments: what each vendor has been given, paid and is still owed,
+ * plus the latest payments. Click a vendor to open their ledger.
+ */
+export default function VendorPayments() {
   const { user } = useAuth();
-  const [payments, setPayments] = useState([]);
-  const [vendors, setVendors] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const canPay = PAY_ROLES.includes(user.role);
+
+  const [state, setState] = useState({ loading: true, error: '', vendors: [], balances: { rows: [], totals: {} }, payments: [] });
   const [search, setSearch] = useState('');
-  
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    vendor: '', amount: '', paymentType: 'Advance', paymentMethod: 'Bank Transfer', transactionId: '', notes: ''
-  });
+  const [view, setView] = useState('owed'); // owed | all
+  const [paying, setPaying] = useState(false);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [payRes, venRes] = await Promise.all([
-          api.get('/vendors/payments', user.token),
-          api.get('/vendors', user.token)
-        ]);
-        setPayments(payRes.data.payments || []);
-        setVendors(venRes.data.vendors || []);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [user.token]);
-
-  const handleSave = async (e) => {
-    e.preventDefault();
+  const load = useCallback(async () => {
     try {
-      await api.post('/vendors/payments', { ...formData, status: 'Paid', paidDate: new Date() }, user.token);
-      setIsModalOpen(false);
-      const res = await api.get('/vendors/payments', user.token);
-      setPayments(res.data.payments || []);
-    } catch (error) {
-      alert(error.message || 'Failed to process payment');
+      const [ven, bal, pay] = await Promise.all([
+        api.get('/vendors?limit=500', user.token),
+        api.get('/vendors/balances', user.token),
+        api.get('/vendors/payments?sort=-paidDate,-createdAt&limit=15', user.token),
+      ]);
+      setState({ loading: false, error: '', vendors: ven.data?.vendors || [], balances: bal.data || { rows: [], totals: {} }, payments: pay.data?.payments || [] });
+    } catch (e) {
+      setState((s) => ({ ...s, loading: false, error: e.message || 'Could not load vendor payments.' }));
     }
-  };
+  }, [user.token]);
+  useEffect(() => { load(); }, [load]);
 
-  const getStatusColor = (status) => {
-    switch(status) {
-      case 'Paid': return 'bg-emerald-50 text-emerald-600 border-emerald-100';
-      case 'Partial': return 'bg-blue-50 text-blue-600 border-blue-100';
-      case 'Overdue': return 'bg-rose-50 text-rose-600 border-rose-100';
-      case 'Pending': return 'bg-amber-50 text-amber-600 border-amber-100';
-      default: return 'bg-slate-50 text-slate-600 border-slate-200';
-    }
-  };
+  const rows = useMemo(() => {
+    const bal = new Map(state.balances.rows.map((r) => [String(r.vendor), r]));
+    return state.vendors.map((v) => {
+      const b = bal.get(String(v._id)) || { workGiven: 0, paid: 0, owed: 0, jobs: 0, lastPaidAt: null };
+      return { ...b, _id: v._id, name: v.name, category: v.category?.name || '', contact: v.contactNumber };
+    })
+      .filter((r) => (view === 'owed' ? r.owed > 0 : true))
+      .filter((r) => !search || r.name.toLowerCase().includes(search.toLowerCase()))
+      .sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name));
+  }, [state.vendors, state.balances, view, search]);
 
-  const filtered = payments.filter(p => 
-    p.vendor?.name?.toLowerCase().includes(search.toLowerCase()) ||
-    p.transactionId?.toLowerCase().includes(search.toLowerCase())
-  );
+  if (state.loading) return <SkeletonLoader />;
+  const t = state.balances.totals || {};
+  const owingCount = state.balances.rows.filter((r) => r.owed > 0).length;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
-        <div className="flex w-full md:w-auto items-center gap-4">
-          <div className="relative w-full md:w-80">
-            <Search className="absolute left-4 top-3.5 h-4 w-4 text-slate-400" />
-            <input 
-              type="search" 
-              placeholder="Search vendor or transaction ID..." 
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-sm font-bold text-slate-700 focus:outline-none focus:border-blue-500 transition-colors"
-            />
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-semibold text-paper-900">Vendor payments</h2>
+          <p className="mt-1 text-sm text-paper-500">What each vendor has been given, what we've paid, and what's still owed.</p>
+        </div>
+        <div className="flex gap-2">
+          <Link to="/finance/banks" className={btnQuiet}><Landmark className="h-4 w-4" /> Bank accounts</Link>
+          {canPay && <button type="button" onClick={() => setPaying(true)} className={btnPrimary}><IndianRupee className="h-4 w-4" /> Record payment</button>}
+        </div>
+      </header>
+
+      <FormError>{state.error}</FormError>
+
+      <FigureStrip items={[
+        { label: 'Work given', value: inr(t.workGiven), note: 'All vendors, all time', icon: Briefcase },
+        { label: 'Paid', value: inr(t.paid), icon: Wallet },
+        { label: 'Still to pay', value: inr(t.owed), note: 'Across all vendors', icon: AlertCircle },
+        { label: 'Vendors owed', value: String(owingCount), note: owingCount ? 'Have money left to pay' : 'Everyone is settled', icon: Users },
+      ]} />
+
+      <section className="rounded-2xl border border-paper-200 bg-white">
+        <div className="flex flex-col gap-3 border-b border-paper-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex rounded-xl bg-paper-100 p-1" role="tablist">
+            {[['owed', 'Still to pay'], ['all', 'All vendors']].map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${view === k ? 'bg-white text-ink-700 shadow-sm' : 'text-paper-600 hover:text-paper-900'}`}>{label}</button>
+            ))}
+          </div>
+          <div className="relative sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-400" />
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a vendor" className={`${inputCls} pl-9`} aria-label="Find a vendor" />
           </div>
         </div>
-        
-        <button onClick={() => setIsModalOpen(true)} className="w-full md:w-auto bg-blue-600 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-blue-600/20 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2">
-          <Plus className="h-4 w-4" /> Record Payment
-        </button>
-      </div>
-
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                {['Date', 'Vendor Partner', 'Payment Type', 'Amount', 'Method', 'Status', 'Transaction ID'].map(h => (
-                  <th key={h} className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {loading ? (
-                <tr><td colSpan="7" className="px-6 py-12 text-center text-sm font-bold text-slate-400">Loading Payments...</td></tr>
-              ) : filtered.length === 0 ? (
-                <tr><td colSpan="7" className="px-6 py-12 text-center text-sm font-bold text-slate-400">No payment records found.</td></tr>
-              ) : (
-                filtered.map(payment => (
-                  <tr key={payment._id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4 text-xs font-bold text-slate-600">{new Date(payment.createdAt).toLocaleDateString()}</td>
-                    <td className="px-6 py-4 font-bold text-slate-900">{payment.vendor?.name}</td>
-                    <td className="px-6 py-4">
-                      <span className="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest">{payment.paymentType}</span>
+        {rows.length === 0 ? (
+          <p className="p-8 text-center text-sm text-paper-500">
+            {view === 'owed' ? 'Nothing is owed to any vendor right now.' : 'No vendors match.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-paper-50 text-left text-xs text-paper-500">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Vendor</th>
+                  <th className="px-5 py-3 font-medium text-right">Jobs</th>
+                  <th className="px-5 py-3 font-medium text-right">Work given</th>
+                  <th className="px-5 py-3 font-medium text-right">Paid</th>
+                  <th className="px-5 py-3 font-medium text-right">Still to pay</th>
+                  <th className="px-5 py-3 font-medium">Last paid</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-paper-100">
+                {rows.map((r) => (
+                  <tr key={r._id} onClick={() => navigate(`/vendors/${r._id}/ledger`)} className="cursor-pointer hover:bg-paper-50">
+                    <td className="px-5 py-3">
+                      <Link to={`/vendors/${r._id}/ledger`} onClick={(e) => e.stopPropagation()} className="font-medium text-paper-900 hover:text-ink-700">{r.name}</Link>
+                      {r.category && <div className="text-xs text-paper-500">{r.category}</div>}
                     </td>
-                    <td className="px-6 py-4 font-black text-emerald-600 flex items-center gap-1">
-                      <IndianRupee className="h-3 w-3" /> {payment.amount?.toLocaleString('en-IN')}
+                    <td className="px-5 py-3 text-right tabular-nums text-paper-600">{r.jobs}</td>
+                    <td className="px-5 py-3 text-right tabular-nums text-paper-900">{inr(r.workGiven)}</td>
+                    <td className="px-5 py-3 text-right tabular-nums text-go-700">{inr(r.paid)}</td>
+                    <td className={`px-5 py-3 text-right tabular-nums font-semibold ${r.owed > 0 ? 'text-paper-900' : 'text-paper-400'}`}>
+                      {r.owed < 0 ? `${inr(-r.owed)} advance` : inr(r.owed)}
                     </td>
-                    <td className="px-6 py-4 text-xs font-bold text-slate-600">{payment.paymentMethod}</td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border flex w-fit items-center gap-1 ${getStatusColor(payment.status)}`}>
-                        {payment.status === 'Paid' ? <CheckCircle2 className="h-3 w-3" /> : null}
-                        {payment.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs text-slate-500">
-                      {payment.transactionId || 'N/A'}
-                    </td>
+                    <td className="px-5 py-3 whitespace-nowrap text-paper-600">{r.lastPaidAt ? fmtDate(r.lastPaidAt) : 'Never'}</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Payment Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-slate-100 bg-slate-50/50">
-              <h2 className="text-xl font-black text-slate-900">Record Vendor Payment</h2>
-              <p className="text-sm font-bold text-slate-500 mt-1">Settle an advance or final payment for a vendor.</p>
-            </div>
-            <form onSubmit={handleSave} className="p-6 space-y-5">
-              <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-slate-500 mb-2">Vendor Partner *</label>
-                <select required value={formData.vendor} onChange={e => setFormData({...formData, vendor: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500 transition-colors">
-                  <option value="">Select Vendor...</option>
-                  {vendors.map(v => <option key={v._id} value={v._id}>{v.name}</option>)}
-                </select>
-              </div>
-              
-              <div className="flex gap-4">
-                <div className="flex-1">
-                  <label className="block text-xs font-black uppercase tracking-widest text-slate-500 mb-2">Amount (₹) *</label>
-                  <input type="number" required value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500 transition-colors" />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-xs font-black uppercase tracking-widest text-slate-500 mb-2">Type</label>
-                  <select value={formData.paymentType} onChange={e => setFormData({...formData, paymentType: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500 transition-colors">
-                    <option value="Advance">Advance</option>
-                    <option value="Milestone">Milestone</option>
-                    <option value="Final">Final</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex gap-4">
-                <div className="flex-1">
-                  <label className="block text-xs font-black uppercase tracking-widest text-slate-500 mb-2">Method</label>
-                  <select value={formData.paymentMethod} onChange={e => setFormData({...formData, paymentMethod: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500 transition-colors">
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="UPI">UPI</option>
-                    <option value="Cash">Cash</option>
-                    <option value="Cheque">Cheque</option>
-                  </select>
-                </div>
-                <div className="flex-1">
-                  <label className="block text-xs font-black uppercase tracking-widest text-slate-500 mb-2">Transaction ID</label>
-                  <input type="text" value={formData.transactionId} onChange={e => setFormData({...formData, transactionId: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500 transition-colors" />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-slate-500 mb-2">Notes</label>
-                <textarea rows="2" value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:border-blue-500 transition-colors resize-none"></textarea>
-              </div>
-
-              <div className="flex items-center gap-4 pt-4 mt-6 border-t border-slate-100">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-3 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">Cancel</button>
-                <button type="submit" className="flex-1 py-3 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-lg shadow-blue-600/20">Process Payment</button>
-              </div>
-            </form>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-      )}
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-paper-200 bg-white">
+        <div className="border-b border-paper-100 px-5 py-4"><h3 className="font-semibold text-paper-900">Latest payments</h3></div>
+        {state.payments.length === 0 ? (
+          <p className="p-8 text-center text-sm text-paper-500">No vendor payments recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-paper-50 text-left text-xs text-paper-500">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Date</th>
+                  <th className="px-5 py-3 font-medium">Vendor</th>
+                  <th className="px-5 py-3 font-medium">For</th>
+                  <th className="px-5 py-3 font-medium">Type</th>
+                  <th className="px-5 py-3 font-medium">Paid from</th>
+                  <th className="px-5 py-3 font-medium text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-paper-100">
+                {state.payments.map((p) => (
+                  <tr key={p._id}>
+                    <td className="px-5 py-3 whitespace-nowrap text-paper-600">{fmtDate(p.paidDate || p.createdAt)}</td>
+                    <td className="px-5 py-3 font-medium text-paper-900">{p.vendor?.name || 'Removed vendor'}</td>
+                    <td className="px-5 py-3 text-paper-600">{p.assignment?.campaignName || 'General payment'}</td>
+                    <td className="px-5 py-3 text-paper-600">{p.paymentType}</td>
+                    <td className="px-5 py-3 text-paper-600">
+                      {p.bankAccount?.name || p.paymentMethod || ''}
+                      {p.transactionId && <div className="text-xs text-paper-500">Ref {p.transactionId}</div>}
+                    </td>
+                    <td className="px-5 py-3 text-right tabular-nums font-semibold text-paper-900">{inr(p.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <RecordPaymentModal open={paying} onClose={() => setPaying(false)} onSaved={load} token={user.token} vendors={state.vendors} />
     </div>
   );
-};
-
-export default VendorPayments;
+}

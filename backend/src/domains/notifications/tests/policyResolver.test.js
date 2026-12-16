@@ -1,15 +1,51 @@
 ﻿const policyResolver = require('../services/policyResolver.service');
 const configService = require('../../../core/config/config.service');
 const communicationRegistryService = require('../services/communicationRegistry.service');
+const whatsappOptIn = require('../services/whatsappOptIn.service');
 
 // Mock dependencies
 jest.mock('../../../core/config/config.service');
 jest.mock('../services/communicationRegistry.service');
+jest.mock('../services/whatsappOptIn.service');
 
 describe('PolicyResolver V2 - Enterprise Policy Engine', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env = {};
+    whatsappOptIn.isOptedIn.mockResolvedValue(true);
+  });
+
+  it('should drop WHATSAPP when the recipient has not opted in', async () => {
+    configService.get.mockResolvedValue('true');
+    communicationRegistryService.getRule.mockResolvedValue({
+      eventName: 'ORDER_CREATED',
+      channels: ['WHATSAPP'],
+      providerPriority: ['META']
+    });
+    whatsappOptIn.isOptedIn.mockResolvedValue(false);
+
+    const result = await policyResolver.resolve('ORDER_CREATED', { phone: '1234567890' });
+
+    expect(result.allowed).toBe(false);
+    expect(result.channels).toEqual([]);
+    expect(result.optInSkipped).toBe(true);
+    expect(result.reason).toContain('not opted in');
+  });
+
+  it('should keep other channels when only WhatsApp opt-in is missing', async () => {
+    configService.get.mockResolvedValue('true');
+    communicationRegistryService.getRule.mockResolvedValue({
+      eventName: 'ORDER_CREATED',
+      channels: ['WHATSAPP', 'EMAIL'],
+      providerPriority: ['META', 'SMTP']
+    });
+    whatsappOptIn.isOptedIn.mockResolvedValue(false);
+
+    const result = await policyResolver.resolve('ORDER_CREATED', { phone: '1234567890' });
+
+    expect(result.allowed).toBe(true);
+    expect(result.channels).toEqual(['EMAIL']);
+    expect(result.plan.channels).toHaveLength(1);
   });
 
   it('should use Registry Rule when available and generate a Communication Plan', async () => {

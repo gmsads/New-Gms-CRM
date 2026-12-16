@@ -34,7 +34,7 @@ const AuditTrail = () => {
       <div className="flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-[10px] font-black text-blue-600 uppercase tracking-widest shadow-inner">
         <ShieldCheck className="h-4 w-4" /> Audit logs are immutable — blockchain-style ledger enforced.
       </div>
-      <div className="rounded-[2rem] border border-slate-100 bg-white shadow-sm overflow-hidden">
+      <div className="rounded-[2rem] border border-slate-100 bg-white shadow-sm overflow-x-auto">
         <table className="w-full text-left">
           <thead className="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
             <tr>{['Action','Performed By','Target','Notes','Time'].map(h => <th key={h} className="px-6 py-5">{h}</th>)}</tr>
@@ -52,8 +52,6 @@ const AuditTrail = () => {
           </tbody>
         </table>
       </div>
-
-      {settingsModal && <SettingsModal open={true} onClose={() => setSettingsModal(null)} type={settingsModal} />}
     </div>
   );
 };
@@ -78,7 +76,7 @@ const EmployeeList = () => {
   if (loading) return <div className="flex h-40 items-center justify-center"><RefreshCw className="h-6 w-6 animate-spin text-blue-600" /></div>;
 
   return (
-    <div className="rounded-[2rem] border border-slate-100 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-[2rem] border border-slate-100 bg-white shadow-sm overflow-x-auto">
       <table className="w-full text-left">
         <thead className="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
           <tr>{['Employee','Role','Status','Monthly Target','Joined Date'].map(h => <th key={h} className="px-8 py-5">{h}</th>)}</tr>
@@ -206,11 +204,11 @@ const AdminHRControl = () => {
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">Governance & HR Console</h1>
           <p className="text-sm font-semibold text-slate-500">Corporate oversight, audit trails, and performance quotas.</p>
         </div>
-        <div className="flex items-center gap-4">
-          <button onClick={() => setSettingsModal('role')} className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-2 text-xs font-bold text-indigo-600 hover:bg-indigo-50 transition-colors shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+          <button onClick={() => setSettingsModal('role')} className="btn-icon-sm flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-2 text-xs font-bold text-indigo-600 hover:bg-indigo-50 transition-colors shadow-sm">
             <Settings className="h-4 w-4" /> Manage Roles
           </button>
-          <button onClick={() => setSettingsModal('department')} className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-2 text-xs font-bold text-indigo-600 hover:bg-indigo-50 transition-colors shadow-sm">
+          <button onClick={() => setSettingsModal('department')} className="btn-icon-sm flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-2 text-xs font-bold text-indigo-600 hover:bg-indigo-50 transition-colors shadow-sm">
             <Settings className="h-4 w-4" /> Manage Departments
           </button>
           <div className="flex items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-2 text-[10px] font-black text-blue-600 uppercase tracking-[0.2em] shadow-sm ml-2">
@@ -236,7 +234,7 @@ const AdminHRControl = () => {
         ))}
       </div>
 
-      <div className="flex gap-8 border-b border-slate-100">
+      <div className="flex gap-6 sm:gap-8 border-b border-slate-100 overflow-x-auto">
         {['Employees','Audit Trail','HR Activity','Metrics'].map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
             className={`relative py-4 text-xs font-black uppercase tracking-widest transition-all ${activeTab === tab ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
@@ -250,6 +248,9 @@ const AdminHRControl = () => {
       {activeTab === 'Audit Trail' && <AuditTrail />}
       {activeTab === 'HR Activity' && <div className="py-20 text-center text-slate-400 uppercase text-[10px] font-black tracking-widest">HR Activity Log Component</div>}
       {activeTab === 'Metrics' && <div className="py-20 text-center text-slate-400 uppercase text-[10px] font-black tracking-widest">HR Metrics Component</div>}
+
+      {/* Was rendered inside AuditTrail (where settingsModal is undefined): crashed that tab and the buttons above did nothing */}
+      {settingsModal && <SettingsModal open={true} onClose={() => setSettingsModal(null)} type={settingsModal} />}
     </div>
   );
 };

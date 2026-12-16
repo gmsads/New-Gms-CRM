@@ -8,6 +8,9 @@ export const leadApi = {
   createManual: (data, token) => api.post('/telecrm/leads', data, token),
   distributePoolLeads: (payload, token) => api.post('/telecrm/leads/distribute', payload, token),
   convert: (id, token) => api.post(`/telecrm/leads/${id}/convert`, {}, token),
+  getActivity: (id, token) => api.get(`/telecrm/leads/${id}/activity`, token),
+  addRemark: (id, text, token) => api.post(`/telecrm/leads/${id}/remark`, { text }, token),
+  addFollowup: (id, data, token) => api.post(`/telecrm/leads/${id}/followup`, data, token),
   getDashboard: (token) => api.get('/telecrm/dashboard', token),
   
   // Bulk Import
@@ -34,6 +37,7 @@ export const leadApi = {
 
   // Additive Enterprise APIs
   getLiveWallboard: (token) => api.get('/telecrm/live-status', token),
+  getMyLiveStatus: (token) => api.get('/telecrm/live-status/me', token),
   updateLiveStatus: (status, token) => api.post('/telecrm/live-status', { status }, token),
   getConfig: (token) => api.get('/telecrm/config', token),
   saveConfig: (data, token) => api.put('/telecrm/config', data, token),

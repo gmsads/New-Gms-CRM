@@ -42,7 +42,7 @@ class WorkdaySessionEngine {
       session = await WorkdaySession.create({
         userId,
         role: user.role,
-        branch: user.branch || null,
+        branch: user.homeBranch || null,
         department: user.department || 'Operations',
         loginTime: new Date(),
         status: 'ACTIVE',

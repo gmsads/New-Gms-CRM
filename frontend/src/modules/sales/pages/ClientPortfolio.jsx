@@ -31,7 +31,7 @@ const ClientPortfolio = () => {
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">Client Portfolio</h1>
           <p className="text-sm font-semibold text-slate-500">Global relationship management and lifetime value tracking.</p>
         </div>
-        <button className="h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-600 shadow-lg shadow-slate-200 transition-all active:scale-95 flex items-center gap-2">
+        <button className="btn-icon-sm h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-600 shadow-lg shadow-slate-200 transition-all active:scale-95 flex items-center gap-2">
           <Plus className="h-4 w-4" /> Add Partner
         </button>
       </div>
@@ -44,10 +44,10 @@ const ClientPortfolio = () => {
                 className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm font-medium outline-none focus:bg-white focus:border-blue-600 transition-all shadow-inner" />
            </div>
            <div className="flex items-center gap-3">
-              <button className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all flex items-center gap-2">
+              <button className="btn-icon-sm h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all flex items-center gap-2">
                 <Filter className="h-4 w-4" /> Filter
               </button>
-              <button className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all flex items-center gap-2">
+              <button className="btn-icon-sm h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all flex items-center gap-2">
                 <Download className="h-4 w-4" /> Export
               </button>
            </div>

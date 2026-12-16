@@ -50,3 +50,21 @@ exports.getAccessibleUserIds = async (user) => {
   // Fallback for anyone else not strictly defined
   return [user._id.toString()];
 };
+
+
+/**
+ * People a user looks after: their team (getAccessibleUserIds), anyone who reports to them
+ * directly, and for a branch head everyone based at their branch. Executives get only
+ * themselves. null means everyone (full-access roles).
+ */
+exports.getManagedUserIds = async (user) => {
+  const SELF_ONLY = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'AGENT'];
+  if (SELF_ONLY.includes(user.role)) return [String(user._id)];
+  const ids = await exports.getAccessibleUserIds(user);
+  if (!ids) return null;
+  const User = require('../domains/users/user.model');
+  const or = [{ reportingManager: user._id }];
+  if (user.role === 'BRANCH_HEAD' && user.homeBranch) or.push({ homeBranch: user.homeBranch });
+  const more = await User.find({ $or: or }).select('_id').lean();
+  return [...new Set([...ids.map(String), ...more.map((r) => String(r._id))])];
+};

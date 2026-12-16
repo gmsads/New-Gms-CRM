@@ -26,9 +26,17 @@ const saveBase64ToFileIfDataUrl = async (val, subFolder = 'others', req = null) 
     const base64Data = matches[2];
     const buffer = Buffer.from(base64Data, 'base64');
 
-    // Determine file extension from mimeType
+    // Determine file extension from mimeType. Print formats first, so they keep their type.
     let ext = '.bin';
-    if (mimeType.includes('png')) ext = '.png';
+    if (mimeType.includes('photoshop') || mimeType.includes('psd')) ext = '.psd';
+    else if (mimeType.includes('illustrator')) ext = '.ai';
+    else if (mimeType.includes('postscript') || mimeType.includes('eps')) ext = '.eps';
+    else if (mimeType.includes('cdr') || mimeType.includes('coreldraw')) ext = '.cdr';
+    else if (mimeType.includes('tiff')) ext = '.tif';
+    else if (mimeType.includes('indesign')) ext = '.indd';
+    else if (mimeType.includes('zip')) ext = '.zip';
+    else if (mimeType.includes('rar')) ext = '.rar';
+    else if (mimeType.includes('png')) ext = '.png';
     else if (mimeType.includes('jpeg') || mimeType.includes('jpg')) ext = '.jpg';
     else if (mimeType.includes('gif')) ext = '.gif';
     else if (mimeType.includes('webp')) ext = '.webp';
@@ -43,13 +51,16 @@ const saveBase64ToFileIfDataUrl = async (val, subFolder = 'others', req = null) 
       fs.mkdirSync(uploadDir, { recursive: true });
     }
 
-    const filename = `upload-${Date.now()}-${Math.round(Math.random() * 1E9)}${ext}`;
+    const filename = `upload-${Date.now()}-${require('crypto').randomBytes(12).toString('hex')}${ext}`; // unguessable: served without login
     const filePath = path.join(uploadDir, filename);
 
     await fs.promises.writeFile(filePath, buffer);
 
     let hostUrl = '';
-    if (req && req.get && req.get('host')) {
+    // Prefer the configured URL: Host / X-Forwarded-Proto headers are client-controlled.
+    if (process.env.BACKEND_URL) {
+      hostUrl = process.env.BACKEND_URL.replace(/\/+$/, '');
+    } else if (req && req.get && req.get('host')) {
       const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
       const host = req.get('host');
       hostUrl = `${protocol}://${host}`;

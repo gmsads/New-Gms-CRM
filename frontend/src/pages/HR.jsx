@@ -1,13 +1,12 @@
 import React from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import useApi from '../hooks/useApi';
 
 import { 
   HRDashboard, 
   HREmployees, 
-  HRRecruitment, 
-  HRPerformance, 
-  HRAttendance, 
+  HRRecruitment,
+  HRAttendance,
   HRPayroll,
   HRDocuments,
   HRCompensation,
@@ -17,6 +16,10 @@ import {
   HRReports,
   EmployeeProfile
 } from '../modules/hr';
+
+// HR's performance view is the shared performance report (HR sees everyone there).
+// The old HRPerformance page called /api/hr-performance, which the backend never had.
+const PerformanceDashboard = React.lazy(() => import('../modules/performance/pages/PerformanceDashboard'));
 
 const HR = () => {
   const { data, loading, error, refetch } = useApi('/employees');
@@ -37,7 +40,7 @@ const HR = () => {
         <Route path="attendance"  element={<HRAttendance />} />
         <Route path="leave"       element={<HRLeave />} />
         <Route path="payroll"     element={<HRPayroll />} />
-        <Route path="performance" element={<HRPerformance />} />
+        <Route path="performance" element={<React.Suspense fallback={null}><PerformanceDashboard /></React.Suspense>} />
         <Route path="training"    element={<HRTraining />} />
         <Route path="exit"        element={<HRExitManagement />} />
         <Route path="reports"     element={<HRReports />} />

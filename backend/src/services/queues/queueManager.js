@@ -95,8 +95,9 @@ if (queueFactory._isBullMQ()) {
       call = await LeadCall.findOne({ providerCallId: normalized.providerCallId });
     }
     if (!call && normalized.calleePhone) {
-      const cleanPhone = normalized.calleePhone.replace(/\D/g, '').slice(-10);
-      call = await LeadCall.findOne({ calleePhone: { $regex: cleanPhone } }).sort({ createdAt: -1 });
+      const cleanPhone = String(normalized.calleePhone).replace(/\D/g, '').slice(-10);
+      // Full 10-digit number, matched at the end: an empty or short value used to match any call.
+      if (cleanPhone.length === 10) call = await LeadCall.findOne({ calleePhone: { $regex: cleanPhone + '$' } }).sort({ createdAt: -1 });
     }
     if (call) {
       await callLifecycle.transitionStage({
@@ -151,8 +152,9 @@ if (queueFactory._isBullMQ()) {
           let call = null;
           if (normalized.providerCallId) call = await LeadCall.findOne({ providerCallId: normalized.providerCallId });
           if (!call && normalized.calleePhone) {
-            const cleanPhone = normalized.calleePhone.replace(/\D/g, '').slice(-10);
-            call = await LeadCall.findOne({ calleePhone: { $regex: cleanPhone } }).sort({ createdAt: -1 });
+            const cleanPhone = String(normalized.calleePhone).replace(/\D/g, '').slice(-10);
+            // Full 10-digit number, matched at the end: an empty or short value used to match any call.
+      if (cleanPhone.length === 10) call = await LeadCall.findOne({ calleePhone: { $regex: cleanPhone + '$' } }).sort({ createdAt: -1 });
           }
           if (call) {
             await callLifecycle.transitionStage({

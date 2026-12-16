@@ -78,7 +78,7 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
 
   return (
     <LazyMotion features={domAnimation}>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
         <m.div 
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -210,7 +210,7 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
       </div>
 
       {categoryToDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in modal-backdrop">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
               <div className="p-3 bg-rose-50 rounded-xl">

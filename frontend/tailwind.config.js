@@ -1,12 +1,60 @@
 /** @type {import('tailwindcss').Config} */
+
+// GMS design system. The app hard-codes Tailwind color names in ~170 files, so the
+// palette is applied by remapping those scales onto four families:
+//   ink     - the logo's indigo-to-azure blues: every action, link and selection
+//   paper   - cool neutrals for text, lines and surfaces
+//   go      - success / money received
+//   gold    - warning / money pending
+//   stop    - error / destructive
+// Measured from the logo: indigo (#393185) through royal blue (#2559A7) to azure (#1479C2).
+const ink = {
+  50: '#EFF4FB', 100: '#DDE8F6', 200: '#BCD2EE', 300: '#8DB4E2', 400: '#4F8ED2',
+  500: '#1F77C0', 600: '#2559A7', 700: '#304294', 800: '#393185', 900: '#2A2470', 950: '#19164A',
+};
+const paper = {
+  50: '#F7F8FB', 100: '#EFF1F6', 200: '#E2E5EE', 300: '#CBD0DD', 400: '#858CA3',
+  500: '#616880', 600: '#4B5168', 700: '#373D52', 800: '#252A3C', 900: '#171B2B', 950: '#0D1020',
+};
+const go = {
+  50: '#EEF8F3', 100: '#D6F0E2', 200: '#AEE0C6', 300: '#7DCBA4', 400: '#46AF7E',
+  500: '#23935F', 600: '#18794D', 700: '#146140', 800: '#124D35', 900: '#0F3F2C', 950: '#07241A',
+};
+const gold = {
+  50: '#FEF8EC', 100: '#FCEDCB', 200: '#F8D993', 300: '#F3BF57', 400: '#EDA52E',
+  500: '#D98A12', 600: '#B86C0C', 700: '#92520E', 800: '#764212', 900: '#623712', 950: '#391C05',
+};
+const stop = {
+  50: '#FDF2F2', 100: '#FCE3E3', 200: '#F9CACA', 300: '#F3A3A3', 400: '#EA7070',
+  500: '#DC4545', 600: '#C42F2F', 700: '#A32626', 800: '#872424', 900: '#712323', 950: '#3D0E0E',
+};
+
 export default {
   content: [
     "./index.html",
     "./src/**/*.{js,jsx}"
   ],
   theme: {
+    // Coloured glows under buttons (shadow-blue-500/30) are dropped: shadows stay neutral.
+    boxShadowColor: { inherit: 'inherit', current: 'currentColor', transparent: 'transparent' },
     extend: {
+      boxShadow: {
+        sm: '0 1px 2px rgba(23, 27, 43, 0.05)',
+        DEFAULT: '0 1px 3px rgba(23, 27, 43, 0.07), 0 1px 2px rgba(23, 27, 43, 0.04)',
+        md: '0 4px 12px -4px rgba(23, 27, 43, 0.10)',
+        lg: '0 10px 24px -10px rgba(32, 35, 90, 0.16)',
+        xl: '0 18px 36px -14px rgba(32, 35, 90, 0.20)',
+        '2xl': '0 28px 56px -20px rgba(32, 35, 90, 0.28)',
+      },
+      fontWeight: { bold: '650', extrabold: '700', black: '700' },
+      letterSpacing: { tighter: '-0.025em', tight: '-0.012em', wide: '0.005em', wider: '0.01em', widest: '0.02em' },
       colors: {
+        ink, paper, go, gold, stop,
+        slate: paper, gray: paper,
+        blue: ink, indigo: ink, violet: ink, purple: ink, sky: ink, cyan: ink, teal: ink,
+        emerald: go, green: go,
+        amber: gold, yellow: gold, orange: gold,
+        red: stop, rose: stop, pink: stop,
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -45,12 +93,13 @@ export default {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
-        xl: "1rem",
-        '2xl': "1.25rem",
-        '3xl': "1.5rem",
+        xl: "0.75rem",
+        '2xl': "0.875rem",
+        '3xl': "1.125rem",
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['"Bricolage Grotesque"', 'Inter', 'system-ui', 'sans-serif'],
       },
       screens: {
         'sm': '640px',   // Small Tablet

@@ -25,10 +25,12 @@ const globalLimiter = rateLimit ? rateLimit({
   }
 }) : dummyLimiter;
 
-// Auth Limiter - 1000 requests per 15 mins per IP (Login/Signup protection)
+// Auth Limiter - 20 failed login attempts per 15 mins per IP (successful logins are not counted,
+// so an office behind one NAT IP is not locked out by normal use)
 const authLimiter = rateLimit ? rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000, 
+  max: 20,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req, res, next, options) => {

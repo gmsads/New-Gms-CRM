@@ -102,19 +102,19 @@ const HRReports = () => {
             <div className="border-t border-slate-100 pt-8 flex gap-4">
               <button 
                 onClick={() => handleExport('csv')}
-                className="flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-full font-bold hover:bg-slate-800 transition-colors shadow-lg shadow-slate-200"
+                className="btn-icon-sm flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-full font-bold hover:bg-slate-800 transition-colors shadow-lg shadow-slate-200"
               >
                 <Download className="w-4 h-4" /> Export CSV
               </button>
               <button 
                 onClick={() => handleExport('excel')}
-                className="flex items-center gap-2 px-6 py-3 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-bold hover:bg-emerald-100 transition-colors"
+                className="btn-icon-sm flex items-center gap-2 px-6 py-3 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full font-bold hover:bg-emerald-100 transition-colors"
               >
                 <Download className="w-4 h-4" /> Export Excel
               </button>
               <button 
                 onClick={() => handleExport('pdf')}
-                className="flex items-center gap-2 px-6 py-3 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold hover:bg-rose-100 transition-colors"
+                className="btn-icon-sm flex items-center gap-2 px-6 py-3 bg-rose-50 text-rose-700 border border-rose-200 rounded-full font-bold hover:bg-rose-100 transition-colors"
               >
                 <Download className="w-4 h-4" /> Download PDF
               </button>

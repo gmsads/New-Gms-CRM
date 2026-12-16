@@ -1,3 +1,5 @@
+const { canViewPerformance, PERFORMANCE_FULL_ROLES } = require('../../utils/performanceScope');
+const safeBody = require('../../utils/safeBody');
 const KpiConfig = require('../../domains/performance/kpiConfig.model');
 const IncentiveRule = require('../../domains/performance/incentiveRule.model');
 const PerformanceSnapshot = require('../../domains/performance/performanceSnapshot.model');
@@ -34,7 +36,7 @@ exports.getKpiConfigs = async (req, res, next) => {
 
 exports.updateKpiConfig = async (req, res, next) => {
   try {
-    const kpi = await KpiConfig.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const kpi = await KpiConfig.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true, runValidators: true });
     if (!kpi) return res.status(404).json({ success: false, message: 'KPI Config not found' });
     res.json({ success: true, data: kpi });
   } catch (error) {
@@ -78,7 +80,7 @@ exports.getIncentiveRules = async (req, res, next) => {
 
 exports.updateIncentiveRule = async (req, res, next) => {
   try {
-    const rule = await IncentiveRule.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const rule = await IncentiveRule.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true, runValidators: true });
     if (!rule) return res.status(404).json({ success: false, message: 'Incentive Rule not found' });
     res.json({ success: true, data: rule });
   } catch (error) {
@@ -102,6 +104,7 @@ const performanceService = require('../services/performance.service');
 exports.getIndividualPerformance = async (req, res, next) => {
   try {
     const userId = req.query.employeeId || req.user._id;
+    if (!(await canViewPerformance(req.user, userId))) return res.status(403).json({ success: false, message: 'You can only see your own or your team\'s performance.' });
     const periodStart = req.query.startDate ? new Date(req.query.startDate) : new Date(new Date().setDate(1));
     const periodEnd = req.query.endDate ? new Date(req.query.endDate) : new Date();
 
@@ -115,6 +118,7 @@ exports.getIndividualPerformance = async (req, res, next) => {
 exports.getTeamPerformance = async (req, res, next) => {
   try {
     const managerId = req.query.managerId || req.user._id;
+    if (String(managerId) !== String(req.user._id) && !PERFORMANCE_FULL_ROLES.includes(req.user.role)) return res.status(403).json({ success: false, message: 'You can only see your own or your team\'s performance.' });
     const periodStart = req.query.startDate ? new Date(req.query.startDate) : new Date(new Date().setDate(1));
     const periodEnd = req.query.endDate ? new Date(req.query.endDate) : new Date();
 
@@ -137,6 +141,7 @@ exports.getBottlenecks = async (req, res, next) => {
 exports.getAiInsights = async (req, res, next) => {
   try {
     const userId = req.query.employeeId || req.user._id;
+    if (!(await canViewPerformance(req.user, userId))) return res.status(403).json({ success: false, message: 'You can only see your own or your team\'s performance.' });
     const data = await performanceService.generateInsights(userId);
     res.json({ success: true, data });
   } catch (error) {
@@ -147,6 +152,7 @@ exports.getAiInsights = async (req, res, next) => {
 exports.getEmployeeHealth = async (req, res, next) => {
   try {
     const userId = req.query.employeeId || req.user._id;
+    if (!(await canViewPerformance(req.user, userId))) return res.status(403).json({ success: false, message: 'You can only see your own or your team\'s performance.' });
     const data = await performanceService.calculateEmployeeHealth(userId);
     res.json({ success: true, ...data });
   } catch (error) {

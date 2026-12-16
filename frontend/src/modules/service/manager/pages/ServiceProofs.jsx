@@ -10,7 +10,7 @@ const ServiceProofs = () => {
   const fetchJobs = async () => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const res = await fetch(`${apiUrl}/api/service/active`, {
         headers: { Authorization: `Bearer ${user.token}` }
       });
@@ -100,7 +100,7 @@ const ServiceProofs = () => {
                     <button className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded transition-colors" title="View Gallery">
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-bold transition-colors">
+                    <button className="btn-icon-sm flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-bold transition-colors">
                       <Upload className="w-3.5 h-3.5" /> Upload
                     </button>
                   </div>

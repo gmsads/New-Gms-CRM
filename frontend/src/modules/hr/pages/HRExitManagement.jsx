@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState } from 'react';
 import { UserMinus, CheckCircle, Clock, FileText, ChevronRight, AlertCircle, Inbox } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
@@ -56,7 +57,7 @@ const InitiateExitModal = ({ onClose, onRefresh }) => {
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Last Working Day</label>
-          <input type="date" required value={form.lastDay} onChange={e => setForm({...form, lastDay: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
+          <DateInput required value={form.lastDay} onChange={e => setForm({...form, lastDay: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Reason for Exit</label>

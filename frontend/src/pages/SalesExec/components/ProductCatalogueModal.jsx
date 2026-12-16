@@ -132,7 +132,7 @@ export const ProductCatalogueModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6" style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(5px)' }}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 modal-backdrop">
       <div className="bg-slate-900 border border-slate-800 w-full max-w-7xl h-[90vh] rounded-3xl shadow-2xl flex flex-col font-sans overflow-hidden text-slate-100 animate-in zoom-in-95 duration-200">
         
         {/* Header */}
@@ -505,7 +505,7 @@ export const ProductCatalogueModal = ({
 
       {/* ── Product Specification Details Preview Slider ──────────────────────── */}
       {previewProduct && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-end" style={{ background: 'rgba(0,0,0,0.4)' }}>
+        <div className="fixed inset-0 z-[110] flex items-center justify-end modal-backdrop">
           <div className="w-full max-w-lg h-full bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col font-sans overflow-hidden text-slate-100 animate-in slide-in-from-right duration-250">
             {/* Preview Header */}
             <div className="flex items-center justify-between p-5 border-b border-slate-800 bg-slate-950">

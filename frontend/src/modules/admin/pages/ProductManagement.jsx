@@ -128,14 +128,14 @@ const ProductManagement = () => {
         <div className="flex items-center gap-3">
           <button 
             onClick={() => setShowCategoryModal(true)}
-            className="flex items-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-5 py-2.5 rounded-xl font-bold transition-all border border-indigo-200"
+            className="btn-icon-sm flex items-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-5 py-2.5 rounded-xl font-bold transition-all border border-indigo-200"
           >
             <Layers className="h-5 w-5" />
             <span>Manage Categories ({categories.length})</span>
           </button>
           <button 
             onClick={() => { setSelectedProduct(null); setShowProductModal(true); }}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold shadow-lg shadow-blue-200 transition-all active:scale-95"
+            className="btn-icon-sm flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold shadow-lg shadow-blue-200 transition-all active:scale-95"
           >
             <Plus className="h-5 w-5" />
             <span>Add Product</span>
@@ -340,7 +340,7 @@ const ProductManagement = () => {
       )}
 
       {productToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in modal-backdrop">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
               <div className="p-3 bg-rose-50 rounded-xl">

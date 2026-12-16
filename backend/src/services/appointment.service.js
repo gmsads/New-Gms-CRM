@@ -164,7 +164,7 @@ class AppointmentService {
       
       await Appointment.findByIdAndUpdate(appt._id, {
         status: 'SALE_CONFIRMED',
-        remark: (appt.remark ? appt.remark + '\n' : '') + 'Automated: Sale confirmed, appointment canceled.'
+        remark: (appt.remark ? appt.remark + '\n' : '') + 'Sale confirmed, so this meeting was closed automatically.'
       });
       
       await AppointmentTimeline.create({

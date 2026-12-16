@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const appointmentRepo = require('../../repositories/appointment.repository');
 const Prospect = require('../../domains/sales/prospects/prospect.model');
@@ -8,6 +9,7 @@ const Appointment = require('../../domains/sales/appointments/appointment.model'
 const auditWorkflow = require('./auditWorkflow.service');
 const eventBus = require('./eventBus'); // Will create this next
 const { getAccessibleUserIds } = require('../../utils/team.helper');
+const fieldCredit = require('../fieldCredit.service');
 
 class AppointmentWorkflowService {
   async createAppointment(data, user, reqContext = {}) {
@@ -127,9 +129,9 @@ class AppointmentWorkflowService {
 
     if (search) {
       query.$or = [
-        { businessName: new RegExp(search, 'i') },
-        { contactPerson: new RegExp(search, 'i') },
-        { phone: new RegExp(search, 'i') }
+        { businessName: new RegExp(escapeRegex(search), 'i') },
+        { contactPerson: new RegExp(escapeRegex(search), 'i') },
+        { phone: new RegExp(escapeRegex(search), 'i') }
       ];
     }
 
@@ -264,10 +266,11 @@ class AppointmentWorkflowService {
     const previousState = { status: oldAppt.status };
     oldAppt.status = newStatus;
 
-    if (newStatus === 'SALE_CONFIRMED') oldAppt.closingRemark = closingRemark;
+    if (newStatus === 'SALE_CONFIRMED') { oldAppt.closingRemark = closingRemark; oldAppt.closedBy = user._id; oldAppt.closedAt = new Date(); }
     if (newStatus === 'CANCELLED') oldAppt.cancellationRemark = cancellationRemark;
 
     await oldAppt.save();
+    if (newStatus === 'SALE_CONFIRMED') await fieldCredit.creditForAppointment(oldAppt);
 
     await AppointmentTimeline.create({
       appointmentId: oldAppt._id,
@@ -364,10 +367,12 @@ class AppointmentWorkflowService {
     oldAppt.remark = finalNotes;
     oldAppt.nextFollowUpDate = finalNextDate;
 
-    if (targetStatus === 'SALE_CONFIRMED') oldAppt.closingRemark = finalNotes;
+    // Only the move into Sale confirmed records who closed it; a later note doesn't change that.
+    if (targetStatus === 'SALE_CONFIRMED' && previousState.status !== 'SALE_CONFIRMED') { oldAppt.closingRemark = finalNotes; oldAppt.closedBy = user._id; oldAppt.closedAt = new Date(); }
     if (targetStatus === 'CANCELLED') oldAppt.cancellationRemark = finalNotes;
 
     await oldAppt.save();
+    if (targetStatus === 'SALE_CONFIRMED' && previousState.status !== 'SALE_CONFIRMED') await fieldCredit.creditForAppointment(oldAppt);
 
     await AppointmentTimeline.create({
       appointmentId: oldAppt._id,
@@ -442,6 +447,27 @@ class AppointmentWorkflowService {
     await auditWorkflow.trackUpdate('Appointment', oldAppt._id, actorId, previousState, oldAppt, reqContext);
 
     return oldAppt;
+  }
+
+  // Ties the order raised from an appointment back to it, so the visit shows what it led to.
+  async linkOrder(id, orderId, user) {
+    if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(orderId)) throw new Error('Invalid appointment or order id');
+    const Order = mongoose.model('Order');
+    const [appt, order] = await Promise.all([Appointment.findById(id), Order.findById(orderId).select('_id orderNumber')]);
+    if (!appt) throw new Error('Appointment not found');
+    if (!order) throw new Error('Order not found');
+    const previousState = { linkedOrderId: appt.linkedOrderId || null };
+    appt.linkedOrderId = order._id;
+    await appt.save();
+    await fieldCredit.creditForAppointment(appt);
+    await AppointmentTimeline.create({
+      appointmentId: appt._id,
+      actor: user?._id,
+      action: 'ORDER_LINKED',
+      previousState,
+      newState: { linkedOrderId: order._id, orderNumber: order.orderNumber },
+    });
+    return appt;
   }
 
   async getTimeline(appointmentId) {

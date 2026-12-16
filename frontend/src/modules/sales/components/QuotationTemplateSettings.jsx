@@ -93,7 +93,7 @@ export const QuotationTemplateSettings = () => {
         <button 
           onClick={handleSave} 
           disabled={saving}
-          className="h-12 px-8 bg-blue-600 text-white rounded-[1.5rem] font-black text-sm flex items-center gap-2 hover:bg-blue-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-blue-200 disabled:opacity-70 disabled:hover:scale-100"
+          className="btn-icon-sm h-12 px-8 bg-blue-600 text-white rounded-[1.5rem] font-black text-sm flex items-center gap-2 hover:bg-blue-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-blue-200 disabled:opacity-70 disabled:hover:scale-100"
         >
           <Save className="h-5 w-5" /> {saving ? 'Saving...' : 'Save Configuration'}
         </button>

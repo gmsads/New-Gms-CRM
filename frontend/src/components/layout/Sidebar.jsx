@@ -1,15 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { NavLink, Link, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Megaphone, CheckSquare, Settings,
   PieChart, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
-  ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye,
-  Image as ImageIcon, MapPin, Activity, PhoneCall, Zap, Link2, Building2
+  ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
+  Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
-import { prospectApi, orderApi, appointmentApi, approvalApi, paymentApi } from '../../services/api';
+import useDesignRole from '../../modules/design/useDesignRole';
+import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi } from '../../services/api';
+import { canSendNotices, handlesIssues } from '../../modules/support/supportRoles';
 
 export const getRoleDashboardPath = (role) => {
   if (!role) return '/';
@@ -59,9 +61,12 @@ const menuConfig = [
   { title: 'Clients & Leads',  icon: Users,           path: '/clients',   roles: ['ADMIN','SALES_MANAGER','SR_SALES_MANAGER','AGENT'] },
   { title: 'Campaigns',        icon: Megaphone,       path: '/campaigns', roles: ['ADMIN','SALES_MANAGER','OPERATION_MANAGER','AGENT'] },
   { title: 'Field Operations', icon: Truck,           path: '/field',     roles: ['ADMIN','FIELD_EXEC','SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'] },
+  { title: 'Team Attendance',  icon: Clock,           path: '/attendance', roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER'] },
+  { title: 'Assign Targets',   icon: Target,          path: '/operations/targets', roles: ['COO','BRANCH_HEAD'] },
   { title: 'Daily Visit Reports', icon: Clock,        path: '/daily-reports', roles: ['ADMIN','MD_CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'] },
   { title: 'Workforce Intelligence', icon: Activity,  path: '/workforce-timeline', roles: ['ADMIN','MD_CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','OPERATION_MANAGER','HR'] },
   { title: 'Design Assets',    icon: Palette,         path: '/design',    roles: ['ADMIN','DESIGNER','OPERATION_EXEC'] },
+  { title: 'Design Team',      icon: Users,           path: '/design/assign', roles: ['CEO','COO','BRANCH_HEAD','OPERATION_MANAGER'] },
   { title: 'Tasks',            icon: CheckSquare,     path: '/tasks',     roles: ['ALL'] },
   { title: 'My Leaves',        icon: Calendar,        path: '/leaves',    roles: ['ALL'] },
   { 
@@ -75,7 +80,8 @@ const menuConfig = [
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Documents',   path: '/hr/documents',   icon: FileText },
       { title: 'Compensation',path: '/hr/compensation',icon: IndianRupee },
-      { title: 'Attendance',  path: '/hr/attendance',  icon: Calendar },
+      { title: 'Attendance', path: '/attendance', icon: Clock },
+      { title: 'Branches', path: '/attendance/branches', icon: MapPin },
       { title: 'Leave',       path: '/hr/leave',       icon: Calendar },
       { title: 'Performance', path: '/hr/performance', icon: BarChart2 },
       { title: 'Training',    path: '/hr/training',    icon: CheckSquare },
@@ -127,143 +133,217 @@ const menuConfig = [
   { title: 'Integrations',     icon: Settings,        path: '/settings/integrations', roles: ['ADMIN', 'MD_CEO'] },
 ];
 
+// Admin and MD/CEO menu, one group per department. Every page has exactly one home here.
+// `section` adds a small heading above the first item of each section.
+// Sub-item titles double as permission keys (see permissionMapping), so keep them stable.
 const adminMenuConfig = [
-  { title: 'Dashboard', icon: LayoutDashboard, path: '/' },
-  { 
-    title: 'Sales Management',
+  { section: 'Overview', title: 'Dashboard', icon: LayoutDashboard, path: '/' },
+  { section: 'Overview', title: 'Approvals', icon: ShieldCheck, path: '/approvals' },
+  {
+    section: 'Departments',
+    title: 'Sales',
     icon: Users,
     path: '/sales-management',
     subItems: [
       { title: 'Prospects', path: '/clients', icon: Users },
-      { title: 'Orders', path: '/orders', icon: ShoppingCart },
       { title: 'Appointments', path: '/appointments', icon: Calendar },
       { title: 'Assigned Appointments', path: '/assigned-appointments', icon: Calendar },
       { title: 'Quotations', path: '/quotation-management/list', icon: Quote },
-      { title: 'Invoices', path: '/invoice-management/list', icon: FileText }
+      { title: 'Orders', path: '/orders', icon: ShoppingCart },
+      { title: 'Order Verification', path: '/approvals/order-verification', icon: ShieldCheck },
+      { title: 'Product Catalog', path: '/product-management', icon: Package },
+      { title: 'Cost Master', path: '/cost-management', icon: IndianRupee },
+      { title: 'Catalogs', path: '/brochures', icon: FileText },
+      { title: 'Sales Reports', path: '/analytics', icon: PieChart },
+      { title: 'Conversion Analytics', path: '/analytics/conversion', icon: BarChart2 }
     ]
   },
-  { 
-    title: 'Tele Sales & Leads', 
-    icon: PhoneCall, 
-    path: '/telecrm/my-reports', 
+  {
+    section: 'Departments',
+    title: 'Tele Sales & Leads',
+    icon: PhoneCall,
+    path: '/telecrm',
     subItems: [
-      { title: 'Reports', path: '/telecrm/my-reports', icon: BarChart2 },
       { title: 'Lead Pool Master', path: '/telecrm/pool', icon: Users },
       { title: 'Campaign Engine', path: '/telecrm/campaigns', icon: Megaphone },
       { title: 'Bulk Import', path: '/telecrm/import', icon: FileText },
       { title: 'Call Logs QA', path: '/telecrm/call-history', icon: Clock },
       { title: 'KPI Dashboard', path: '/telecrm/dashboard', icon: LayoutDashboard },
+      { title: 'Reports', path: '/telecrm/my-reports', icon: BarChart2 },
       { title: 'Reports Deck', path: '/telecrm/reports', icon: PieChart }
     ]
   },
   {
-    title: 'Operations',
-    icon: CheckSquare,
-    path: '/operations',
+    section: 'Departments',
+    title: 'Design',
+    icon: Palette,
+    path: '/design',
     subItems: [
-      { title: 'Authority Access', path: '/operations/authority', icon: ShieldCheck },
-      { title: 'Target Assignment', path: '/operations/targets', icon: Target },
-      { title: 'Team Assignment', path: '/operations/teams', icon: Users },
-      { title: 'Order Verification', path: '/approvals/order-verification', icon: ShieldCheck },
-      { title: 'Task Assignments', path: '/tasks', icon: CheckSquare },
+      { title: 'Design Work', path: '/design', icon: Palette },
+      { title: 'Design Team', path: '/design/assign', icon: Users },
+      { title: 'Design Assets', path: '/design/assets', icon: ImageIcon }
+    ]
+  },
+  {
+    section: 'Departments',
+    title: 'Production',
+    icon: Printer,
+    path: '/production/manager',
+    subItems: [
+      { title: 'Production Overview', path: '/production/manager', icon: LayoutDashboard },
+      { title: 'Production Board', path: '/production/manager/queue', icon: Target },
+      { title: 'Print Files', path: '/production/manager/files', icon: FileText },
+      { title: 'Handover', path: '/production/manager/handover', icon: Truck },
+      { title: 'Production Reports', path: '/production/manager/reports', icon: BarChart2 }
+    ]
+  },
+  {
+    section: 'Departments',
+    title: 'Services & Installation',
+    icon: Wrench,
+    path: '/service/manager',
+    subItems: [
+      { title: 'Service Overview', path: '/service/manager/overview', icon: LayoutDashboard },
+      { title: 'Service Queue', path: '/service/manager/queue', icon: Target },
+      { title: 'Scheduled Services', path: '/service/manager/scheduled', icon: Calendar },
+      { title: 'Active Services', path: '/service/manager/active', icon: Clock },
+      { title: 'Labour', path: '/service/manager/labour', icon: Users },
+      { title: 'Vehicles', path: '/service/manager/vehicles', icon: Truck },
       { title: 'Vendor Management', path: '/vendors', icon: Truck },
-      { title: 'Invoice Management', path: '/invoice-management/list', icon: FileText }
+      { title: 'Service Reports', path: '/service/manager/reports/service', icon: BarChart2 }
     ]
   },
   {
-    title: 'Inventory & Catalog',
-    icon: Package,
-    path: '/inventory',
-    subItems: [
-      { title: 'Product Catalog', path: '/product-management', icon: Package },
-      { title: 'Cost Master', path: '/cost-management', icon: IndianRupee },
-      { title: 'Catalogs', path: '/brochures', icon: FileText }
-    ]
-  },
-  {
-    title: 'Finance',
+    section: 'Departments',
+    title: 'Accounts & Finance',
     icon: IndianRupee,
     path: '/finance',
     subItems: [
       { title: 'Payment Verification', path: '/approvals/payment-verification', icon: ShieldCheck },
       { title: 'Advance Payment Approvals', path: '/approvals/advance-payments', icon: ShieldCheck },
+      { title: 'Invoices', path: '/invoice-management/list', icon: FileText },
       { title: 'Transactions', path: '/finance/transactions', icon: IndianRupee },
       { title: 'Refunds', path: '/finance/refunds', icon: IndianRupee },
-      { title: 'Invoice Management', path: '/invoice-management/list', icon: FileText }
+      { title: 'Bank Accounts', path: '/finance/banks', icon: Landmark },
+      { title: 'Vendor Payments', path: '/vendors/payments', icon: Truck },
+      { title: 'Revenue Reports', path: '/analytics/revenue', icon: BarChart2 }
     ]
   },
   {
+    section: 'Departments',
     title: 'HR & Employees',
     icon: Briefcase,
     path: '/hr',
     subItems: [
       { title: 'Employees', path: '/hr/employees', icon: Users },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
+      { title: 'Attendance', path: '/attendance', icon: Clock },
+      { title: 'Branches', path: '/attendance/branches', icon: MapPin },
+      { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
+      { title: 'Team Performance', path: '/hr/performance', icon: Target },
+      { title: 'Training', path: '/hr/training', icon: CheckSquare },
       { title: 'Documents', path: '/hr/documents', icon: FileText },
       { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
-      { title: 'Attendance', path: '/hr/attendance', icon: Calendar },
-      { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
-      { title: 'Performance', path: '/hr/performance', icon: BarChart2 },
-      { title: 'Training', path: '/hr/training', icon: CheckSquare },
       { title: 'Exit Mgmt', path: '/hr/exit', icon: Users },
-      { title: 'Reports', path: '/hr/reports', icon: PieChart }
+      { title: 'HR Reports', path: '/hr/reports', icon: PieChart }
     ]
   },
   {
-    title: 'Reports & Analytics',
-    icon: BarChart2,
-    path: '/analytics-center',
+    section: 'Company',
+    title: 'Management',
+    icon: Crown,
+    path: '/operations',
     subItems: [
+      { title: 'Target Assignment', path: '/operations/targets', icon: Target },
+      { title: 'Team Assignment', path: '/operations/teams', icon: Users },
+      { title: 'Authority Access', path: '/operations/authority', icon: ShieldCheck },
+      { title: 'Task Assignments', path: '/tasks', icon: CheckSquare },
+      { title: 'Workforce Intelligence', path: '/workforce-timeline', icon: Activity },
       { title: 'Employee Daily Reports', path: '/enterprise-daily-work', icon: Briefcase },
       { title: 'Daily Visit Reports', path: '/daily-reports', icon: Clock },
-      { title: 'Workforce Intelligence', path: '/workforce-timeline', icon: Activity },
-      { title: 'Sales Reports', path: '/analytics', icon: PieChart },
-      { title: 'Revenue Reports', path: '/analytics/revenue', icon: IndianRupee },
-      { title: 'Team Performance', path: '/hr/performance', icon: Target },
       { title: 'Workflow Reports', path: '/analytics/workflow', icon: CheckSquare },
-      { title: 'Conversion Analytics', path: '/analytics/conversion', icon: BarChart2 }
+      {
+        title: 'Audit & Logs',
+        path: '/audit',
+        icon: FileText,
+        subItems: [
+          { title: 'Activity Logs', path: '/audit/activity', icon: Clock },
+          { title: 'Change History', path: '/audit/changes', icon: Settings },
+          { title: 'Login History', path: '/audit/logins', icon: UserPlus },
+          { title: 'Approval History', path: '/audit/approvals', icon: ShieldCheck }
+        ]
+      }
     ]
   },
   {
-    title: 'Audit & Logs',
-    icon: FileText,
-    path: '/audit',
-    subItems: [
-      { title: 'Activity Logs', path: '/audit/activity', icon: Clock },
-      { title: 'Change History', path: '/audit/changes', icon: Settings },
-      { title: 'Login History', path: '/audit/logins', icon: UserPlus },
-      { title: 'Approval History', path: '/audit/approvals', icon: ShieldCheck }
-    ]
-  },
-  { title: 'Designs', icon: Palette, path: '/design' },
-  {
+    section: 'Company',
     title: 'Communication Center',
     icon: Megaphone,
     path: '/communications',
     subItems: [
       { title: 'WhatsApp', path: '/communications/whatsapp', icon: Megaphone },
       { title: 'Email', path: '/communications/email', icon: FileText },
-      { title: 'SMS', path: '/communications/sms', icon: Megaphone },
-      { title: 'Notifications', path: '/communications/notifications', icon: Bell }
+      { title: 'SMS', path: '/communications/sms', icon: Megaphone }
     ]
   },
-   { title: 'Integrations', icon: Link2, path: '/settings/integrations' },
-  { 
-    title: 'Settings', 
-    icon: Settings, 
+  {
+    section: 'Company',
+    title: 'Settings',
+    icon: Settings,
     path: '/settings',
     subItems: [
       { title: 'Organization Settings', path: '/settings', icon: Building2 },
       { title: 'Quotation Management', path: '/quotation-management/changes', icon: Quote },
-      { title: 'Invoice Management', path: '/invoice-management/changes', icon: FileText }
+      { title: 'Invoice Branding', path: '/invoice-management/changes', icon: FileText },
+      { title: 'Integrations', path: '/settings/integrations', icon: Link2 }
     ]
   }
- 
 ];
+// ── Menu search ─────────────────────────────────────────────────────────────
+// Every word typed must appear in the item's name or its parent's name. A parent that
+// matches keeps all its sub-items; otherwise only the matching sub-items stay, and the
+// parent opens so they are visible.
+const wordsOf = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+const hits = (text, words) => words.every((w) => text.toLowerCase().includes(w));
+const filterMenu = (items, query, parent = '') => {
+  const words = wordsOf(query);
+  if (!words.length) return items;
+  return items.flatMap((item) => {
+    const name = `${parent} ${item.title}`;
+    if (!item.subItems?.length) return hits(name, words) ? [item] : [];
+    if (hits(item.title, words)) return [{ ...item, forceOpen: true }];
+    const subs = filterMenu(item.subItems, query, name);
+    return subs.length ? [{ ...item, subItems: subs, forceOpen: true }] : [];
+  });
+};
+const firstLink = (items) => {
+  const item = items[0];
+  if (!item) return null;
+  return item.subItems?.length ? firstLink(item.subItems) : item.path;
+};
 
-// We will define this dynamically inside the component now
+/** True when one of these items (at any depth) links to the given page. */
+const holdsPath = (items, pathname) => items.some((s) => s.path.split('?')[0] === pathname || (s.subItems?.length && holdsPath(s.subItems, pathname)));
 
-const NavItem = ({ item, setOpen, level = 0 }) => {
+// Count badges: a group shows the total of the badges inside it.
+const badgeTotal = (item) => (item.subItems?.length
+  ? item.subItems.reduce((s, sub) => s + badgeTotal(sub), 0)
+  : Number(item.badge) || 0);
+const withGroupBadges = (items) => items.map((item) => {
+  if (!item.subItems?.length) return item;
+  const subItems = withGroupBadges(item.subItems);
+  const total = badgeTotal({ subItems });
+  return { ...item, subItems, badge: total > 0 ? String(total) : null };
+});
+/** Shows the menu name with the searched words in bold. */
+const Highlight = ({ text, query }) => {
+  const words = wordsOf(query || '');
+  if (!words.length) return text;
+  const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'ig');
+  return text.split(re).map((part, i) => (i % 2 ? <mark key={i} className="bg-transparent text-primary font-bold">{part}</mark> : part));
+};
+
+const NavItem = ({ item, setOpen, level = 0, query = '' }) => {
   const location = useLocation();
   const hasSubItems = item.subItems && item.subItems.length > 0;
   
@@ -275,13 +355,17 @@ const NavItem = ({ item, setOpen, level = 0 }) => {
     isExactPathActive = true;
   }
 
-  const isPathActive = isExactPathActive || location.pathname === item.path || (hasSubItems && location.pathname.startsWith(item.path.split('?')[0]));
-  const [expanded, setExpanded] = useState(isPathActive);
+  // A group counts as active (and opens) when the page shown is inside it.
+  const isPathActive = isExactPathActive || location.pathname === item.path
+    || (hasSubItems && (location.pathname.startsWith(item.path.split('?')[0]) || holdsPath(item.subItems, location.pathname)));
+  const [ownExpanded, setExpanded] = useState(isPathActive);
+  // While searching, a parent with matching sub-items stays open.
+  const expanded = item.forceOpen || ownExpanded;
 
   const handleClick = (e) => {
     if (hasSubItems) {
       e.preventDefault();
-      setExpanded(!expanded);
+      setExpanded(!ownExpanded);
     } else {
       setOpen(false);
     }
@@ -300,7 +384,7 @@ const NavItem = ({ item, setOpen, level = 0 }) => {
         style={{ paddingLeft: `${12 + level * 16}px` }}
       >
         <item.icon className="h-4 w-4 shrink-0" />
-        <span className="flex-1">{item.title}</span>
+        <span className="flex-1"><Highlight text={item.title} query={query} /></span>
         
         {item.badge && (
           <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none">
@@ -316,7 +400,7 @@ const NavItem = ({ item, setOpen, level = 0 }) => {
       {hasSubItems && expanded && (
         <div className="mt-1 space-y-1 overflow-hidden animate-in slide-in-from-top-2 duration-200">
           {item.subItems.map(sub => (
-            <NavItem key={sub.path} item={sub} setOpen={setOpen} level={level + 1} />
+            <NavItem key={sub.path} item={sub} setOpen={setOpen} level={level + 1} query={query} />
           ))}
         </div>
       )}
@@ -327,12 +411,26 @@ const NavItem = ({ item, setOpen, level = 0 }) => {
 const Sidebar = ({ isOpen, setOpen }) => {
   const { user } = useAuth();
   const { profile } = useCompanyProfile();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const searchRef = useRef(null);
+  // Opening a menu item (or closing the drawer) also clears the search.
+  const pick = (v) => { setOpen(v); if (v === false) setQuery(''); };
   
+  // Design leads (designers trusted to assign work) get the Design Team page too.
+  const designRole = useDesignRole(0, user?.role === 'DESIGNER');
   const [prospectCount, setProspectCount] = useState(0);
   const [orderCount, setOrderCount] = useState(0);
   const [appointmentCount, setAppointmentCount] = useState(0);
   const [appointmentFollowupCount, setAppointmentFollowupCount] = useState(0);
   const [approvalCount, setApprovalCount] = useState(0);
+  const [issueCount, setIssueCount] = useState(0);
+  useEffect(() => {
+    if (!user?.token || !handlesIssues(user.role)) return undefined;
+    let live = true;
+    api.get('/issues/inbox/count', user.token).then((r) => { if (live) setIssueCount(r.data?.open || 0); }).catch(() => {});
+    return () => { live = false; };
+  }, [user?.token, user?.role]);
   const [paymentPendingCount, setPaymentPendingCount] = useState(0);
   const [orderVerificationCount, setOrderVerificationCount] = useState(0);
 
@@ -368,28 +466,27 @@ const Sidebar = ({ isOpen, setOpen }) => {
           appointmentApi.stats(token).then(res => {
             if (res.success) setAppointmentCount(res.pendingCount);
           }).catch(console.error);
-        } else {
-          // Appointments menu is strictly for 'createdBy: me' across all roles
-          appointmentApi.list({ createdBy: user._id }, token).then(res => {
-            if (res.success) setAppointmentCount(res.data.filter(a => !a.remark).length);
-          }).catch(console.error);
         }
       }
 
-      // ── Follow-ups (Sales/Field Exec only)
-      if (['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user.role)) {
-        prospectApi.list({}, token).then(res => {
-          if (res.success) setProspectCount(res.data.filter(p => p.nextFollowUpDate && p.stage !== 'Won' && p.stage !== 'Lost' && p.status !== 'Canceled' && p.status !== 'Order Confirmed' && p.status !== 'Sale Confirmed').length);
+      // ── Exec badges: counted on the server. These used to re-download the full
+      // prospect and appointment lists every 30 s just to count them in the browser.
+      const isExecBadgeRole = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user.role);
+      if (isExecBadgeRole || user.role === 'AGENT') {
+        analyticsApi.sidebarBadges(token).then(res => {
+          if (!res.success) return;
+          // Appointments menu is strictly for 'createdBy: me' across all roles
+          setAppointmentCount(res.data.myAppointmentsNoRemark);
+          if (isExecBadgeRole) {
+            setProspectCount(res.data.followUpsDue);
+            setAppointmentFollowupCount(res.data.activeAppointments);
+          }
         }).catch(console.error);
-        
+      }
+
+      if (isExecBadgeRole) {
         orderApi.list({ countOnly: 'true', hideCompleted: 'true' }, token).then(res => {
           if (res.success) setOrderCount(res.totalCount ?? res.count ?? res.data?.length ?? 0);
-        }).catch(console.error);
-
-        appointmentApi.list(token).then(res => {
-          if (res.success) {
-            setAppointmentFollowupCount(res.data.filter(a => a.status !== 'SALE_CONFIRMED' && a.status !== 'LOST' && a.status !== 'CANCELLED').length);
-          }
         }).catch(console.error);
       }
     };
@@ -453,6 +550,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Dashboard',     icon: LayoutDashboard, path: '/',           badge: null },
     { title: 'Orders',        icon: ShoppingCart,    path: '/orders',     badge: null },
     { title: 'Payments',      icon: IndianRupee,     path: '/approvals',  badge: paymentPendingCount > 0 ? paymentPendingCount.toString() : null },
+    { title: 'Vendor Payments', icon: Truck,       path: '/vendors/payments', badge: null },
+    { title: 'Bank Accounts', icon: Landmark,      path: '/finance/banks', badge: null },
     { title: 'Tasks',         icon: CheckSquare,     path: '/tasks',      badge: null },
     { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null },
 //     { title: 'Settings',      icon: Settings,        path: '/settings',   badge: null },
@@ -477,6 +576,9 @@ const Sidebar = ({ isOpen, setOpen }) => {
       icon: Target, 
       path: '/design/workflow'
     },
+    { title: 'Transfer Work', icon: ArrowRightLeft, path: '/design/transfer' },
+    { title: 'Leave Request', icon: Calendar, path: '/leaves' },
+    ...(designRole.data?.canManage ? [{ title: 'Design Team', icon: Crown, path: '/design/assign' }] : []),
     { 
       title: 'Design Assets', 
       icon: Palette, 
@@ -507,55 +609,35 @@ const Sidebar = ({ isOpen, setOpen }) => {
         { title: 'Productivity', path: '/design/reports/productivity', icon: BarChart2 }
       ]
     },
-    { title: 'Notifications', icon: Bell, path: '/design/notifications' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
   const dynamicProductionManagerMenu = [
-    { title: 'Dashboard', icon: LayoutDashboard, path: '/production/manager' },
-    { 
-      title: 'Production Management', 
-      icon: Target, 
-      path: '/production/manager/management',
+    { title: 'Overview', icon: LayoutDashboard, path: '/production/manager' },
+    {
+      title: 'Production Board',
+      icon: Target,
+      path: '/production/manager/queue',
       subItems: [
-        { title: 'Production Queue', path: '/production/manager/queue', icon: Target },
-        { title: 'Active (Printing)', path: '/production/manager/printing', icon: Clock },
-        { title: 'Quality Control', path: '/production/manager/qc', icon: ShieldCheck },
-        { title: 'Issues & Delayed', path: '/production/manager/issues', icon: AlertCircle }
+        { title: 'In Queue', path: '/production/manager/queue', icon: Target },
+        { title: 'Printing', path: '/production/manager/printing', icon: Clock },
+        { title: 'Quality Check', path: '/production/manager/qc', icon: ShieldCheck },
+        { title: 'Delayed', path: '/production/manager/issues', icon: AlertCircle }
       ]
     },
-    { title: 'Completed Jobs', path: '/production/manager/completed', icon: Briefcase },
-    { 
-      title: 'Design & Files', 
-      icon: Palette, 
-      path: '/production/manager/designs',
-      subItems: [
-        { title: 'Approved Designs', path: '/production/manager/designs/approved', icon: FileText },
-        { title: 'Production Assets', path: '/production/manager/assets', icon: Package }
-      ]
-    },
-    { title: 'Service Handover', icon: Truck, path: '/production/manager/handover' },
+    { title: 'Handover', icon: Truck, path: '/production/manager/handover' },
+    { title: 'Print Files', icon: FileText, path: '/production/manager/files' },
     { title: 'Reports', icon: BarChart2, path: '/production/manager/reports' },
-    { title: 'Notifications', icon: Bell, path: '/production/manager/notifications' },
+    { title: 'Leave Request', icon: Calendar, path: '/leaves' },
+    { title: 'Design Team', icon: Users, path: '/design/assign' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
   const dynamicProductionExecMenu = [
-    { title: 'Dashboard', icon: LayoutDashboard, path: '/production/executive' },
-    { 
-      title: 'My Production Work', 
-      icon: CheckSquare, 
-      path: '/production/executive/work',
-      subItems: [
-        { title: 'Assigned Jobs', path: '/production/executive/assigned', icon: FileText },
-        { title: 'Active Production', path: '/production/executive/active', icon: Clock },
-        { title: 'Completed Tasks', path: '/production/executive/completed', icon: CheckSquare }
-      ]
-    },
-    { title: 'Design & Files', icon: Palette, path: '/production/executive/designs' },
-    { title: 'Issue Reporting', icon: Megaphone, path: '/production/executive/issues' },
-    { title: 'Quantity Tracking', icon: BarChart2, path: '/production/executive/quantity' },
-    { title: 'Notifications', icon: Bell, path: '/production/executive/notifications' },
+    { title: 'My Jobs', icon: LayoutDashboard, path: '/production/executive' },
+    { title: 'Print Files', icon: FileText, path: '/production/executive/files' },
+    { title: 'Finished', icon: CheckSquare, path: '/production/executive/done' },
+    { title: 'Leave Request', icon: Calendar, path: '/leaves' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
@@ -634,7 +716,6 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Completed Services', icon: CheckCircle, path: '/service/executive/completed' },
     { title: 'Upload Proofs', icon: ImageIcon, path: '/service/executive/proofs' },
     { title: 'Client Confirmation', icon: CheckCircle, path: '/service/executive/confirmation' },
-    { title: 'Notifications', icon: Bell, path: '/service/executive/notifications' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
@@ -644,7 +725,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
     { title: 'Documents', path: '/hr/documents', icon: FileText },
     { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
-    { title: 'Attendance', path: '/hr/attendance', icon: Calendar },
+    { title: 'Attendance', path: '/attendance', icon: Clock },
+      { title: 'Branches', path: '/attendance/branches', icon: MapPin },
     { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
     { title: 'Performance', path: '/hr/performance', icon: BarChart2 },
     { title: 'Training', path: '/hr/training', icon: CheckSquare },
@@ -692,7 +774,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Catalog',       icon: FileText,        path: '/brochures',   badge: null },
     { title: 'Quotations',    icon: Quote,           path: '/quotations',  badge: null },
     { title: 'Leaves',        icon: Calendar,        path: '/leaves',    badge: null },
-    { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null }
+    { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null },
+    { title: 'Team Attendance', icon: Clock,         path: '/attendance',  badge: null }
   ];
 
   const smTeamMenu = [
@@ -716,6 +799,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Team Leaves',     icon: Calendar,      path: '/manager/team-leaves' },
     { title: 'Team Performance',icon: BarChart2,     path: '/manager/team-performance' },
     { title: 'Team Targets',    icon: Target,        path: '/manager/team-targets' },
+    { title: 'Assign Targets',  icon: Target,        path: '/operations/targets' },
     { title: 'Escalations',     icon: Eye,           path: '/manager/escalations' },
     { title: 'Team Tele CRM Logs', icon: PhoneCall, path: '/telecrm/call-history' },
     { title: 'Lead Allocation', icon: UserPlus,      path: '/manager/lead-allocation' },
@@ -772,30 +856,40 @@ const Sidebar = ({ isOpen, setOpen }) => {
     });
   }
 
+  // Help & notices: everyone can raise an issue; managers also see issues raised to them
+  // and can send notices.
+  const helpMenu = [
+    { title: 'Notifications', icon: Bell, path: '/notifications' },
+    ...(canSendNotices(user.role) ? [{ title: 'Send notice', icon: Megaphone, path: '/notifications?tab=send' }] : []),
+    { title: 'Raise an issue', icon: LifeBuoy, path: '/issues' },
+    ...(handlesIssues(user.role) ? [{ title: 'Issues to me', icon: Inbox, path: '/issues/inbox', badge: issueCount > 0 ? String(issueCount) : null }] : []),
+  ];
+  const shownHelp = filterMenu(helpMenu, query);
+  const helpSection = shownHelp.length > 0 && (
+    <>
+      <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-4 border-t pt-6">
+        Help &amp; notices
+      </p>
+      {shownHelp.map((item) => (
+        <NavItem key={'help_' + item.path} item={item} setOpen={pick} query={query} />
+      ))}
+    </>
+  );
+
   const filteredMenu = isAdminOrCeo 
-    ? adminMenuConfig.map(item => {
-        // Inject badges if needed
-        if (item.title === 'Finance') {
-          return {
-            ...item,
-            subItems: item.subItems.map(sub => {
-              if (sub.title === 'Payment Verification') return { ...sub, badge: paymentPendingCount > 0 ? paymentPendingCount.toString() : null };
-              if (sub.title === 'Advance Payment Approvals') return { ...sub, badge: approvalCount > 0 ? approvalCount.toString() : null };
-              return sub;
-            })
-          };
-        }
-        if (item.title === 'Operations') {
-          return {
-            ...item,
-            subItems: item.subItems.map(sub => {
-              if (sub.title === 'Order Verification') return { ...sub, badge: orderVerificationCount > 0 ? orderVerificationCount.toString() : null };
-              return sub;
-            })
-          };
-        }
-        return item;
-      })
+    ? (() => {
+        // Waiting-work counts on the pages that clear them; groups then show their total.
+        const counts = {
+          'Approvals': approvalCount,
+          'Payment Verification': paymentPendingCount,
+          'Advance Payment Approvals': approvalCount,
+          'Order Verification': orderVerificationCount,
+        };
+        const put = (items) => items.map((it) => (it.subItems?.length
+          ? { ...it, subItems: put(it.subItems) }
+          : counts[it.title] > 0 ? { ...it, badge: String(counts[it.title]) } : it));
+        return withGroupBadges(put(adminMenuConfig));
+      })()
     : isSalesOrFieldExec
     ? dynamicExecMenu
     : isAccountant
@@ -821,7 +915,35 @@ const Sidebar = ({ isOpen, setOpen }) => {
           return item;
         });
 
-  
+  // Menus narrowed to what was typed in the sidebar search.
+  const shownMain = filterMenu(filteredMenu, query);
+  const shownMyWork = filterMenu(smMyWorkMenu, query);
+  const shownTeam = filterMenu(smTeamMenu, query);
+  const shownPerms = filterMenu(dynamicPermissionsModules, query);
+  const searching = wordsOf(query).length > 0;
+  const noMatch = searching && !(isSalesManager ? shownMyWork.length + shownTeam.length : shownMain.length) && !shownHelp.length && !shownPerms.length;
+  const openFirst = () => {
+    const lists = isSalesManager ? [shownMyWork, shownTeam, shownHelp, shownPerms] : [shownMain, shownHelp, shownPerms];
+    const to = lists.map(firstLink).find(Boolean);
+    if (!to) return;
+    navigate(to);
+    setQuery('');
+    setOpen(false);
+  };
+
+  // Ctrl+K (or Cmd+K) jumps to the menu search from anywhere.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (window.innerWidth < 1280) setOpen(true); // the drawer only exists below xl
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setOpen]);
+
   // Add ESC key support for closing sidebar
   useEffect(() => {
     const handleEsc = (e) => {
@@ -844,7 +966,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   return (
     <>
       {isOpen && (
-        <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm xl:hidden" onClick={() => setOpen(false)} />
+        <div className="fixed inset-0 z-40 xl:hidden modal-backdrop" onClick={() => setOpen(false)} />
       )}
 
       <aside
@@ -854,61 +976,110 @@ const Sidebar = ({ isOpen, setOpen }) => {
           <Link to={getRoleDashboardPath(user?.role)} onClick={() => setOpen(false)} className="flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity">
             <img src={profile?.logoUrl || '/logo.png'} alt={profile?.companyName || 'CRM Logo'} className="h-18 pt-2.5 w-auto object-contain" />
           </Link>
-          <button onClick={() => setOpen(false)} className="xl:hidden absolute right-4 text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="xl:hidden absolute right-2 flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-paper-100 hover:text-foreground">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1 custom-scrollbar">
+        <div className="px-3 pt-3 pb-1 shrink-0">
+          <form role="search" onSubmit={(e) => { e.preventDefault(); openFirst(); }} className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }}
+              placeholder="Search menu"
+              aria-label="Search menu"
+              className="h-10 w-full rounded-xl border border-border bg-muted/50 pl-9 pr-12 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/40 focus:bg-card focus:ring-2 focus:ring-primary/15"
+            />
+            {!query && <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 hidden xl:block rounded-md border border-border bg-card px-1.5 text-[10px] font-medium text-muted-foreground">Ctrl K</kbd>}
+          </form>
+        </div>
+
+        <nav aria-label="Main menu" className="flex-1 overflow-y-auto py-3 px-3 space-y-1 custom-scrollbar">
+          {noMatch && (
+            <div className="px-3 py-6 text-center">
+              <p className="text-sm font-medium text-foreground">No menu called “{query.trim()}”</p>
+              <button type="button" onClick={() => setQuery('')} className="mt-2 text-xs font-semibold text-primary hover:underline">Clear search</button>
+            </div>
+          )}
           {isSalesManager ? (
             <>
-              <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-2">
-                My Work
-              </p>
-              {smMyWorkMenu.map((item) => (
-                <NavItem key={item.title} item={item} setOpen={setOpen} />
-              ))}
-              <div className="h-4"></div>
-              <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-4 border-t pt-6">
-                Team Data
-              </p>
-              {smTeamMenu.map((item) => (
-                <NavItem key={item.title} item={item} setOpen={setOpen} />
-              ))}
-              <div className="h-4"></div>
-              <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-4 border-t pt-6">
-                System
-              </p>
-//               <NavItem item={{ title: 'Settings', icon: Settings, path: '/settings' }} setOpen={setOpen} />
-              
-              {dynamicPermissionsModules.length > 0 && (
+              {shownMyWork.length > 0 && (
+                <>
+                  <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-2">
+                    My Work
+                  </p>
+                  {shownMyWork.map((item) => (
+                    <NavItem key={item.title} item={item} setOpen={pick} query={query} />
+                  ))}
+                </>
+              )}
+              {shownTeam.length > 0 && (
+                <>
+                  <div className="h-4"></div>
+                  <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-4 border-t pt-6">
+                    Team Data
+                  </p>
+                  {shownTeam.map((item) => (
+                    <NavItem key={item.title} item={item} setOpen={pick} query={query} />
+                  ))}
+                </>
+              )}
+              {!searching && (
+                <>
+                  <div className="h-4"></div>
+                  <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3 mt-4 border-t pt-6">
+                    System
+                  </p>
+                </>
+              )}
+              {helpSection}
+              {shownPerms.length > 0 && (
                 <>
                   <div className="h-4"></div>
                   <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-indigo-500 px-3 mb-3 mt-4 border-t pt-6">
                     Authorized Access
                   </p>
-                  {dynamicPermissionsModules.map((item) => (
-                    <NavItem key={'auth_'+(item.path || item.title)} item={item} setOpen={setOpen} />
+                  {shownPerms.map((item) => (
+                    <NavItem key={'auth_'+(item.path || item.title)} item={item} setOpen={pick} query={query} />
                   ))}
                 </>
               )}
             </>
           ) : (
             <>
-              <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3">
-                {isSalesOrFieldExec ? 'Execution' : isAccountant ? 'Accounts & Finance' : 'Menu'}
-              </p>
-              {filteredMenu.map((item) => (
-                <NavItem key={item.path || item.title} item={item} setOpen={setOpen} />
-              ))}
-              {dynamicPermissionsModules.length > 0 && (
+              {shownMain.length > 0 && (
+                <>
+                  {!isAdminOrCeo && (
+                    <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-3">
+                      {isSalesOrFieldExec ? 'Execution' : isAccountant ? 'Accounts & Finance' : 'Menu'}
+                    </p>
+                  )}
+                  {shownMain.map((item, i) => (
+                    <React.Fragment key={item.path || item.title}>
+                      {/* Admin menu: a heading where a new section (Overview, Departments, Company) starts */}
+                      {item.section && item.section !== shownMain[i - 1]?.section && (
+                        <p className={`text-[11px] font-bold tracking-[0.08em] uppercase text-muted-foreground px-3 mb-2 ${i ? 'mt-5 pt-4 border-t' : ''}`}>
+                          {item.section}
+                        </p>
+                      )}
+                      <NavItem item={item} setOpen={pick} query={query} />
+                    </React.Fragment>
+                  ))}
+                </>
+              )}
+              {helpSection}
+              {shownPerms.length > 0 && (
                 <>
                   <div className="h-4"></div>
                   <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-indigo-500 px-3 mb-3 mt-4 border-t pt-6">
                     Authorized Access
                   </p>
-                  {dynamicPermissionsModules.map((item) => (
-                    <NavItem key={'auth_'+(item.path || item.title)} item={item} setOpen={setOpen} />
+                  {shownPerms.map((item) => (
+                    <NavItem key={'auth_'+(item.path || item.title)} item={item} setOpen={pick} query={query} />
                   ))}
                 </>
               )}

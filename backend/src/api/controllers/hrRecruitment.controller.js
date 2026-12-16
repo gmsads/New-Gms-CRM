@@ -1,3 +1,4 @@
+const safeBody = require('../../utils/safeBody');
 const JobOpening = require('../../domains/hr/jobOpening.model');
 const Candidate = require('../../domains/hr/candidate.model');
 const Interview = require('../../domains/hr/interview.model');
@@ -24,7 +25,7 @@ exports.createJobOpening = async (req, res) => {
 
 exports.updateJobOpening = async (req, res) => {
   try {
-    const job = await JobOpening.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const job = await JobOpening.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
     if (!job) return res.status(404).json({ message: 'Job not found' });
     res.json(job);
   } catch (err) {
@@ -54,7 +55,7 @@ exports.getCandidates = async (req, res) => {
 
 exports.createCandidate = async (req, res) => {
   try {
-    const candidate = new Candidate(req.body);
+    const candidate = new Candidate(safeBody(req.body));
     await candidate.save();
     res.status(201).json(candidate);
   } catch (err) {
@@ -64,7 +65,7 @@ exports.createCandidate = async (req, res) => {
 
 exports.updateCandidate = async (req, res) => {
   try {
-    const candidate = await Candidate.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const candidate = await Candidate.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
     if (!candidate) return res.status(404).json({ message: 'Candidate not found' });
     res.json(candidate);
   } catch (err) {
@@ -104,7 +105,7 @@ exports.createInterview = async (req, res) => {
 
 exports.updateInterview = async (req, res) => {
   try {
-    const interview = await Interview.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const interview = await Interview.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
     if (!interview) return res.status(404).json({ message: 'Interview not found' });
     res.json(interview);
   } catch (err) {

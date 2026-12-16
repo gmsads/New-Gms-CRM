@@ -6,6 +6,14 @@ const performanceController = require('../controllers/performance.controller');
 // All performance configuration routes require ADMIN role (or HR for reviews)
 router.use(protect);
 
+// --- Monthly performance report (own, team, or anyone for full-access roles) ---
+const performanceReport = require('../controllers/performanceReport.controller');
+router.get('/report', performanceReport.getReport);
+router.get('/people', performanceReport.getPeople);
+router.get('/team', performanceReport.getTeam);
+router.get('/desk-time', performanceReport.getDeskTime);
+router.get('/desk-time/team', performanceReport.getDeskTimeTeam);
+
 // --- KPI Configuration Routes ---
 router.route('/admin/kpi-config')
   .get(authorize('ADMIN', 'HR', 'MD_CEO'), performanceController.getKpiConfigs)

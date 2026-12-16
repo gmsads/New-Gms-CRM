@@ -4,12 +4,16 @@
  */
 
 const whatsAppProvider = require('./whatsApp.provider');
+const emailProvider = require('./email.provider');
+const smsProvider = require('./sms.provider');
 
 class ProviderFactory {
   constructor() {
     this.providers = {
       WHATSAPP: whatsAppProvider,
-      // Future channels (EMAIL, SMS, PUSH, SLACK, TEAMS) plug in here seamlessly
+      EMAIL: emailProvider,
+      SMS: smsProvider,
+      // Future channels (PUSH, SLACK, TEAMS) plug in here
     };
   }
 

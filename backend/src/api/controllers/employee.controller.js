@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const User = require('../../domains/users/user.model');
 const Approval = require('../../domains/hr/approval.model');
@@ -24,9 +25,9 @@ exports.getEmployees = async (req, res) => {
     if (reportingManager) filter.reportingManager = reportingManager;
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { username: { $regex: search, $options: 'i' } },
+        { name: { $regex: escapeRegex(search), $options: 'i' } },
+        { email: { $regex: escapeRegex(search), $options: 'i' } },
+        { username: { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
     const skip = (page - 1) * limit;
@@ -37,7 +38,9 @@ exports.getEmployees = async (req, res) => {
     if (isSimple) {
       query = query.select('_id name email role department status').sort('name');
     } else {
-      query = query.select('-password -aadhaarNumber -currentSalary -passwordResetToken')
+      // Sales managers and branch heads get the directory, not HR files (ID documents, family contacts).
+      const hrFields = ['HR', 'ADMIN', 'MD_CEO'].includes(req.user.role) ? '' : ' -documents -parentGuardianName -parentGuardianContact -inactiveRemark -exitReason';
+      query = query.select('-password -aadhaarNumber -currentSalary -passwordResetToken' + hrFields)
         .populate('createdBy', 'name role')
         .populate('approvedBy', 'name role')
         .populate('reportingManager', 'name role')
@@ -74,6 +77,20 @@ exports.getEmployees = async (req, res) => {
   }
 };
 
+// Admin-level accounts (CEO/MD become ADMIN at runtime). Only admin-level users may change them;
+// otherwise HR could reset a CEO's password to the default and log in with admin rights.
+const PRIVILEGED_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'MD'];
+// e.g. GMS@k3Xq9vTz: random, shown once to HR, must be changed at first login.
+const newTempPassword = () => `GMS@${require('crypto').randomBytes(6).toString('base64url')}`;
+const isAdminLevel = (user) => ['ADMIN', 'MD_CEO'].includes(user?.role);
+const guardPrivilegedTarget = (req, res, target) => {
+  if (PRIVILEGED_ROLES.includes(target.role) && !isAdminLevel(req.user)) {
+    res.status(403).json({ message: 'Only an Admin or MD/CEO can change Admin, CEO or MD accounts.' });
+    return false;
+  }
+  return true;
+};
+
 // ── GET /api/employees/:id ───────────────────────────────────────
 exports.getEmployee = async (req, res) => {
   try {
@@ -106,8 +123,7 @@ exports.createEmployee = async (req, res) => {
     }
 
     // Role escalation check — only ADMIN/MD_CEO can assign ADMIN/MD_CEO roles
-    const restrictedRoles = ['ADMIN', 'MD_CEO'];
-    if (!['ADMIN', 'MD_CEO'].includes(req.user.role) && restrictedRoles.includes(role)) {
+    if (!isAdminLevel(req.user) && PRIVILEGED_ROLES.includes(role)) {
       return res.status(403).json({ message: `You cannot assign the '${role}' role.` });
     }
 
@@ -130,7 +146,8 @@ exports.createEmployee = async (req, res) => {
     }
 
     // Admin / HR / MD_CEO → create directly as ACTIVE (they have authority)
-    const DEFAULT_PASSWORD = 'GMS@1234';
+    // Random per-account temporary password (a shared default let anyone log in before the employee did).
+    const DEFAULT_PASSWORD = newTempPassword();
     const employee = await User.create({
       name, email, phone, role, department,
       dateOfJoining: dateOfJoining || undefined,
@@ -183,6 +200,7 @@ exports.updateEmployee = async (req, res) => {
   try {
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
+    if (!guardPrivilegedTarget(req, res, employee)) return;
 
     // 1. Process standard profile updates
     const allowedUpdates = [
@@ -199,6 +217,29 @@ exports.updateEmployee = async (req, res) => {
       }
     });
 
+    // Reporting manager: who this person reports to. Decides which managers see and
+    // set their targets, visits and team reports. 'none' clears it.
+    if (req.body.reportingManager !== undefined) {
+      const raw = String(req.body.reportingManager || '').trim();
+      const next = raw && raw !== 'none' ? raw : null;
+      if (String(next) !== String(employee.reportingManager || null)) {
+        if (next) {
+          if (!mongoose.isValidObjectId(next)) return res.status(400).json({ message: 'Pick a valid reporting manager.' });
+          if (next === String(employee._id)) return res.status(400).json({ message: 'A person cannot report to themselves.' });
+          const boss = await User.findById(next).select('reportingManager name').lean();
+          if (!boss) return res.status(400).json({ message: 'That reporting manager no longer exists.' });
+          // Walk up the chain: the new manager must not (directly or indirectly) report to this person.
+          let up = boss.reportingManager; let hops = 0;
+          while (up && hops < 20) {
+            if (String(up) === String(employee._id)) return res.status(400).json({ message: `${boss.name} already reports to ${employee.name}, so this would make a loop.` });
+            up = (await User.findById(up).select('reportingManager').lean())?.reportingManager; hops += 1;
+          }
+        }
+        previousValue.reportingManager = employee.reportingManager || null;
+        employee.reportingManager = next;
+        changedFields.push('reportingManager');
+      }
+    }
     if (req.files) {
       if (req.files.documents && req.files.documents.length > 0) {
         const newDocs = req.files.documents.map(f => `/uploads/employees/documents/${f.filename}`);
@@ -225,7 +266,7 @@ exports.updateEmployee = async (req, res) => {
     let roleMsg = '';
     // 2. Process role escalation / change
     if (req.body.role && req.body.role !== employee.role) {
-      const restricted = ['ADMIN', 'MD_CEO'];
+      const restricted = ['ADMIN', 'MD_CEO', 'CEO', 'MD']; // CEO/MD get ADMIN rights at runtime
       if (!['ADMIN', 'MD_CEO'].includes(req.user.role) && restricted.includes(req.body.role)) {
         return res.status(403).json({ message: 'Role escalation denied.' });
       }
@@ -259,6 +300,7 @@ exports.changeStatus = async (req, res) => {
     const { status, reason, inactiveReason, suspendFrom, suspendTo, resignationDate, inactiveRemark } = req.body;
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
+    if (!guardPrivilegedTarget(req, res, employee)) return;
 
     if (!['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PROBATION'].includes(status)) {
       return res.status(400).json({ message: 'Invalid status value.' });
@@ -344,18 +386,17 @@ exports.deleteEmployee = async (req, res) => {
 };
 
 // ── POST /api/employees/:id/reset-password ─────────────────────────────────
-// HR or Admin resets password back to GMS@1234, forces change on next login
+// HR or Admin resets to a new random temporary password, forces change on next login
 exports.resetEmployeePassword = async (req, res) => {
   try {
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found.' });
 
-    // Restrict HR from resetting Admin/MD_CEO passwords
-    if (['ADMIN', 'MD_CEO'].includes(employee.role) && !['ADMIN', 'MD_CEO'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'You cannot reset passwords for Admin or MD/CEO accounts.' });
-    }
+    // Restrict HR from resetting Admin/MD_CEO/CEO/MD passwords
+    if (!guardPrivilegedTarget(req, res, employee)) return;
 
-    employee.password           = 'GMS@1234';
+    const tempPassword          = newTempPassword();
+    employee.password           = tempPassword;
     employee.mustChangePassword = true;
     employee.lastModifiedBy     = req.user._id;
     await employee.save();
@@ -364,15 +405,15 @@ exports.resetEmployeePassword = async (req, res) => {
       action: 'PASSWORD_RESET',
       performedBy: req.user,
       targetEmployee: employee,
-      notes: `Password reset to default by ${req.user.role}: ${req.user.name}`,
+      notes: `Password reset to a temporary password by ${req.user.role}: ${req.user.name}`,
       req,
     });
 
     res.json({
       success: true,
-      message: `Password for ${employee.name} (${employee.username}) has been reset to the default.`,
+      message: `Password for ${employee.name} (${employee.username}) has been reset. Share the temporary password below.`,
       employeeId: employee.username,
-      tempPassword: 'GMS@1234',
+      tempPassword,
       note: 'Employee must change this password on their next login.',
     });
   } catch (err) {

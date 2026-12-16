@@ -1,28 +1,31 @@
-import React, { useState } from 'react';
-import { Bell, Search, Menu, LogOut } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Menu, LogOut, Camera } from 'lucide-react';
+import NotificationBell from './NotificationBell';
+import UserAvatar from '../common/UserAvatar';
+import ProfilePhotoDialog from '../profile/ProfilePhotoDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { getRoleDashboardPath } from './Sidebar';
 
 const ROLE_COLORS = {
-  MD_CEO:           '#7c3aed',
-  CEO:              '#7c3aed',
-  COO:              '#6366f1',
-  BRANCH_HEAD:      '#3b82f6',
-  ADMIN:            '#dc2626',
-  SALES_EXEC:       '#1d4ed8',
+  MD_CEO:           '#7A6FD0',
+  CEO:              '#7A6FD0',
+  COO:              '#2559A7',
+  BRANCH_HEAD:      '#2559A7',
+  ADMIN:            '#C42F2F',
+  SALES_EXEC:       '#393185',
   SALES_MANAGER:    '#0369a1',
   FIELD_EXEC:       '#15803d',
   HR:               '#b45309',
-  DESIGNER:         '#db2777',
+  DESIGNER:         '#C2544A',
   OPERATION_EXEC:   '#0f766e',
   OPERATION_MANAGER:'#0e7490',
-  PRODUCTION_EXEC:  '#ea580c',
+  PRODUCTION_EXEC:  '#f47230',
   PRODUCTION_MANAGER:'#c2410c',
   AGENT:            '#6d28d9',
   VENDOR:           '#92400e',
-  IT:               '#374151',
+  IT:               '#373D52',
   ACCOUNTS:         '#be185d',
 };
 
@@ -31,9 +34,21 @@ const Navbar = ({ onMenuClick }) => {
   const { profile } = useCompanyProfile();
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showPhoto, setShowPhoto] = useState(false);
+  const profileArea = useRef(null);
 
-  const initials = user.name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'U';
-  const roleColor = ROLE_COLORS[user.role] || '#1d4ed8';
+  // Close the profile menu on a click/tap anywhere outside it, or on Escape.
+  // (A backdrop div can't do this here: the header's blur makes fixed children cover only the header.)
+  useEffect(() => {
+    if (!showProfileMenu) return undefined;
+    const onDown = (e) => { if (!profileArea.current?.contains(e.target)) setShowProfileMenu(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setShowProfileMenu(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [showProfileMenu]);
+
+  const roleColor = ROLE_COLORS[user.role] || '#393185';
 
   const handleLogout = () => { 
     logout(); 
@@ -50,51 +65,29 @@ const Navbar = ({ onMenuClick }) => {
         <Link to={getRoleDashboardPath(user?.role)} className="xl:hidden flex items-center cursor-pointer ml-1 shrink-0">
           <img src={profile?.logoUrl || '/logo.png'} alt={profile?.companyName || 'CRM Logo'} className="h-8 sm:h-10 w-auto object-contain" />
         </Link>
-        <div className="relative hidden sm:flex flex-1 max-w-[200px] items-center">
-          <Search className="absolute left-3 w-3.5 h-3.5 text-muted-foreground" />
-          <input type="search" placeholder="Search..."
-            className="h-[34px] w-full pl-8 pr-3 rounded-lg border border-border bg-muted/50 text-[13px] outline-none text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary/20" />
-        </div>
       </div>
 
       {/* Right */}
-      <div className="flex items-center gap-1 sm:gap-3 md:gap-4 relative shrink-0">
-        {/* Search Mobile (Optional Icon) */}
-        <button className="sm:hidden relative text-muted-foreground p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted/50 transition-colors active:scale-95 shrink-0" aria-label="Search">
-          <Search className="w-5 h-5" />
-        </button>
-
-        {/* Bell */}
-        <button className="relative text-muted-foreground p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted/50 transition-colors active:scale-95 shrink-0" aria-label="Notifications">
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-red-500 border-[1.5px] border-white" />
-        </button>
+      <div ref={profileArea} className="flex items-center gap-1 sm:gap-3 md:gap-4 relative shrink-0">
+        <NotificationBell />
 
         <div className="w-[1px] h-5 bg-border hidden xl:block shrink-0" />
 
-        {/* Desktop Profile Info (hidden on mobile) */}
-        <div className="hidden xl:flex items-center gap-2 shrink-0">
-          {/* Avatar */}
-          <div className="w-[34px] h-[34px] rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0" style={{ background: roleColor, border: `2px solid ${roleColor}40` }}>
-            {initials}
-          </div>
-          {/* Name + role */}
-          <div className="leading-tight max-w-[120px]">
-            <div className="text-[13px] font-semibold truncate">{user.name}</div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.05em] truncate" style={{ color: roleColor }}>
-              {user.role?.replace(/_/g, ' ')}
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Profile Trigger (hidden on desktop) */}
-        <button 
-          className="xl:hidden w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white font-bold text-xs sm:text-sm shrink-0 active:scale-95 transition-transform ml-1" 
-          style={{ background: roleColor, border: `2px solid ${roleColor}40` }}
-          onClick={() => setShowProfileMenu(!showProfileMenu)}
+        {/* Profile: photo + name opens the profile menu */}
+        <button
+          type="button"
+          onClick={() => setShowProfileMenu((v) => !v)}
           aria-label="Profile menu"
+          aria-expanded={showProfileMenu}
+          className="flex items-center gap-2 shrink-0 rounded-full xl:rounded-xl xl:pr-2 xl:pl-1 xl:py-1 hover:bg-muted/50 active:scale-95 transition ml-1"
         >
-          {initials}
+          <UserAvatar name={user.name} photo={user.profileImage} color={roleColor} size={34} />
+          <span className="hidden xl:block text-left leading-tight max-w-[120px]">
+            <span className="block text-[13px] font-semibold truncate">{user.name}</span>
+            <span className="block text-[10px] font-bold uppercase tracking-[0.05em] truncate" style={{ color: roleColor }}>
+              {user.role?.replace(/_/g, ' ')}
+            </span>
+          </span>
         </button>
 
         {/* Desktop Logout Button (hidden on mobile) */}
@@ -106,35 +99,49 @@ const Navbar = ({ onMenuClick }) => {
           <LogOut className="w-[13px] h-[13px]" /> Logout
         </button>
 
-        {/* Mobile Dropdown Menu Overlay */}
+        {/* Profile menu */}
         {showProfileMenu && (
           <>
-            {/* Invisible backdrop to close the menu when clicking outside */}
-            <div className="fixed inset-0 z-[45] xl:hidden" onClick={() => setShowProfileMenu(false)} />
-            
-            <div className="absolute top-full right-0 mt-2 w-64 max-w-[90vw] sm:w-56 bg-white rounded-xl shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.1)] border border-slate-100 p-4 xl:hidden flex flex-col gap-3 z-[50] animate-in fade-in slide-in-from-top-2 duration-200">
-              <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-                <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-base shrink-0 shadow-sm" style={{ background: roleColor }}>
-                  {initials}
-                </div>
-                <div className="flex flex-col overflow-hidden min-w-0">
-                  <span className="text-sm font-bold text-slate-800 truncate">{user.name}</span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: roleColor }}>
-                    {user.role?.replace(/_/g, ' ')}
+            <div role="menu" className="absolute top-full right-0 mt-2 w-72 max-w-[92vw] bg-white rounded-2xl shadow-xl border border-paper-200 p-2 flex flex-col z-[50] animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="flex items-center gap-3 p-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowProfileMenu(false); setShowPhoto(true); }}
+                  aria-label="Change profile photo"
+                  className="relative shrink-0 rounded-full group"
+                >
+                  <UserAvatar name={user.name} photo={user.profileImage} color={roleColor} size={52} />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-full bg-ink-950 text-white ring-2 ring-white flex items-center justify-center group-hover:bg-ink-700">
+                    <Camera className="h-3 w-3" />
                   </span>
-                  <span className="text-xs text-slate-500 mt-0.5 font-medium truncate">{user.username}</span>
+                </button>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-sm font-semibold text-ink-950 truncate">{user.name}</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: roleColor }}>{user.role?.replace(/_/g, ' ')}</span>
+                  {(user.email || user.username) && <span className="text-xs text-paper-500 truncate">{user.email || user.username}</span>}
                 </div>
               </div>
-              
+              <div className="h-px bg-paper-100 my-1" />
               <button
-                onClick={handleLogout}
-                className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-600 rounded-lg text-sm font-bold transition-colors active:scale-95"
+                type="button"
+                role="menuitem"
+                onClick={() => { setShowProfileMenu(false); setShowPhoto(true); }}
+                className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-ink-900 hover:bg-paper-50"
               >
-                <LogOut className="w-4 h-4" /> Sign Out
+                <Camera className="w-4 h-4 text-paper-500" /> {user.profileImage ? 'Change profile photo' : 'Add profile photo'}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleLogout}
+                className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-stop-600 hover:bg-stop-50"
+              >
+                <LogOut className="w-4 h-4" /> Sign out
               </button>
             </div>
           </>
         )}
+        {showPhoto && <ProfilePhotoDialog color={roleColor} onClose={() => setShowPhoto(false)} />}
       </div>
     </header>
   );

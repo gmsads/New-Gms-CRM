@@ -146,7 +146,7 @@ export default function LeadImport() {
         <button
           type="button"
           onClick={downloadSampleTemplate}
-          className="flex items-center gap-2 bg-primary/10 hover:bg-primary/20 text-primary px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm"
+          className="btn-icon-sm flex items-center gap-2 bg-primary/10 hover:bg-primary/20 text-primary px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm"
         >
           <Download className="h-4 w-4" /> Download Sample Template (.xlsx)
         </button>

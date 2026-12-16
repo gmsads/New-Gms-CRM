@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const Quotation = require('../../domains/sales/quotations/quotation.model');
 const quotationWorkflow = require('../../services/workflows/quotationWorkflow.service');
 
@@ -32,7 +33,7 @@ exports.list = async (req, res) => {
     
     // Search filter across related collections (Prospect & User)
     if (search) {
-      const regex = new RegExp(search, 'i');
+      const regex = new RegExp(escapeRegex(search), 'i');
       
       // Find prospect IDs matching name or company
       const Prospect = require('../../domains/sales/prospects/prospect.model');

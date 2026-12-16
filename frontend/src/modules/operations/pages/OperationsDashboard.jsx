@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useRef, useEffect } from 'react';
 import { MapPin, CheckCircle2, Clock, Plus, Truck, AlertCircle, RefreshCw, Filter, X, Search, Camera, User, Phone as PhoneIcon, Building, Calendar as CalendarIcon, FileText, MessageCircle, MoreVertical, Navigation, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
@@ -385,7 +386,7 @@ const OperationsDashboard = () => {
           </div>
           <button
             onClick={checkAndStartLocationTracking}
-            className="px-4 py-2.5 rounded-xl bg-white text-red-700 hover:bg-red-50 font-extrabold text-xs sm:text-sm transition-all shadow-md active:scale-95 shrink-0 flex items-center gap-1.5"
+            className="btn-icon-sm px-4 py-2.5 rounded-xl bg-white text-red-700 hover:bg-red-50 font-extrabold text-xs sm:text-sm transition-all shadow-md active:scale-95 shrink-0 flex items-center gap-1.5"
           >
             <Navigation className="h-4 w-4" /> Turn ON Location Access
           </button>
@@ -402,11 +403,11 @@ const OperationsDashboard = () => {
           </p>
         </div>
         <div className="flex flex-wrap sm:flex-nowrap gap-2 sm:gap-3 w-full md:w-auto shrink-0">
-           <button onClick={() => refetch()} className="flex-1 sm:flex-none h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs sm:text-sm font-bold shadow-sm hover:bg-slate-50 transition-all flex items-center justify-center gap-2">
+           <button onClick={() => refetch()} className="btn-icon-sm flex-1 sm:flex-none h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs sm:text-sm font-bold shadow-sm hover:bg-slate-50 transition-all flex items-center justify-center gap-2">
              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
              Sync
            </button>
-           <button onClick={() => { setSearchPhone(''); setSearchCompany(''); setSearchModalOpen(true); }} className="flex-1 sm:flex-none h-10 px-4 sm:px-6 rounded-xl text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-900/20 hover:opacity-90 transition-all active:scale-95 flex items-center justify-center gap-2" style={{ background: "linear-gradient(135deg, #003366 0%, #004080 100%)" }}>
+           <button onClick={() => { setSearchPhone(''); setSearchCompany(''); setSearchModalOpen(true); }} className="btn-icon-sm flex-1 sm:flex-none h-10 px-4 sm:px-6 rounded-xl text-white text-xs sm:text-sm font-bold shadow-lg shadow-blue-900/20 hover:opacity-90 transition-all active:scale-95 flex items-center justify-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
              <Plus className="h-4 w-4 shrink-0" /> Add Visit
            </button>
         </div>
@@ -534,7 +535,7 @@ const OperationsDashboard = () => {
 
       {/* --- Search Visit Modal --- */}
       {searchModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
           <div className="w-full max-w-md rounded-xl border bg-white shadow-2xl overflow-hidden p-8 relative">
             <button onClick={() => setSearchModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-900">
               <X className="h-5 w-5" />
@@ -584,7 +585,7 @@ const OperationsDashboard = () => {
 
       {/* --- Visit Details Modal (Found Visit) --- */}
       {detailsModalOpen && foundVisit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(8px)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
           <div className="w-full max-w-lg rounded-3xl border border-white/20 bg-white shadow-2xl overflow-hidden p-8 relative animate-in zoom-in-95 duration-200">
             <button onClick={() => setDetailsModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 transition-colors bg-slate-100 hover:bg-slate-200 rounded-full p-1.5">
               <X className="h-5 w-5" />
@@ -632,12 +633,12 @@ const OperationsDashboard = () => {
 
       {/* --- New Visit Modal --- */}
       {newVisitModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(8px)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
           <div className="w-full max-w-3xl rounded-[2rem] border border-white/20 bg-white shadow-2xl overflow-hidden flex flex-col max-h-[95vh] animate-in slide-in-from-bottom-4 duration-300">
             <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 bg-slate-50 shrink-0">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-3 tracking-tight">
-                  <div className="h-10 w-10 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0" style={{ background: "linear-gradient(135deg, #003366 0%, #004080 100%)" }}>
+                  <div className="h-10 w-10 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
                     <Plus className="h-5 w-5" />
                   </div>
                   Schedule New Visit
@@ -683,7 +684,7 @@ const OperationsDashboard = () => {
                     </label>
                     <div className="relative group">
                       <CalendarIcon className="absolute left-4 top-3.5 h-4 w-4 text-slate-400 group-focus-within:text-[#003366] transition-colors" />
-                      <input type="date" required value={newVisitForm.date} onChange={e => setNewVisitForm({...newVisitForm, date: e.target.value})} className="h-12 w-full rounded-xl border-2 border-slate-100 bg-white pl-11 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#003366] transition-all hover:border-slate-200" />
+                      <DateInput required value={newVisitForm.date} onChange={e => setNewVisitForm({...newVisitForm, date: e.target.value})} className="h-12 w-full rounded-xl border-2 border-slate-100 bg-white pl-11 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#003366] transition-all hover:border-slate-200" />
                     </div>
                   </div>
                   <div>
@@ -702,7 +703,7 @@ const OperationsDashboard = () => {
                           {newVisitForm.location || 'Click Get to fetch location'}
                         </span>
                       </div>
-                      <button type="button" onClick={handleGetLocation} className="h-12 w-full sm:w-auto px-5 rounded-xl border-2 border-[#003366]/20 bg-[#003366]/5 text-[#003366] font-bold text-sm hover:border-[#003366] hover:text-[#003366] transition-all flex justify-center items-center gap-2 shrink-0">
+                      <button type="button" onClick={handleGetLocation} className="btn-icon-sm h-12 w-full sm:w-auto px-5 rounded-xl border-2 border-[#003366]/20 bg-[#003366]/5 text-[#003366] font-bold text-sm hover:border-[#003366] hover:text-[#003366] transition-all flex justify-center items-center gap-2 shrink-0">
                         <MapPin className="h-4 w-4" /> Get
                       </button>
                     </div>
@@ -722,7 +723,7 @@ const OperationsDashboard = () => {
                         <button type="button" onClick={capturePhoto} title="Capture Photo" className="absolute bottom-4 h-14 w-14 bg-white rounded-full border-4 border-slate-300 shadow-xl active:scale-95 transition-transform flex items-center justify-center" />
                         
                         {/* Toggle / Switch Camera Button (Front <-> Back) */}
-                        <button type="button" onClick={toggleCameraFacingMode} title="Switch Front/Back Camera" className="absolute bottom-4 right-4 z-30 text-white bg-black/60 hover:bg-black/80 backdrop-blur-md px-3.5 py-2 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg transition-all active:scale-95 border border-white/20">
+                        <button type="button" onClick={toggleCameraFacingMode} title="Switch Front/Back Camera" className="btn-icon-sm absolute bottom-4 right-4 z-30 text-white bg-black/60 hover:bg-black/80 backdrop-blur-md px-3.5 py-2 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg transition-all active:scale-95 border border-white/20">
                           <RefreshCw className="h-4 w-4 animate-spin-once" />
                           <span>{cameraFacingMode === 'environment' ? 'Selfie / Front' : 'Back Camera'}</span>
                         </button>
@@ -748,7 +749,7 @@ const OperationsDashboard = () => {
                       ) : (
                         <>
                           <div className="flex items-center justify-center gap-4 mb-3">
-                            <button type="button" onClick={() => startCamera("environment")} title="Take Back Camera Photo" className="h-16 px-4 rounded-2xl shadow-sm flex flex-col items-center justify-center bg-white text-[#003366] border border-slate-200 hover:bg-[#003366]/5 transition-all group-hover:scale-105 active:scale-95">
+                            <button type="button" onClick={() => startCamera("environment")} title="Take Back Camera Photo" className="btn-icon-sm h-16 px-4 rounded-2xl shadow-sm flex flex-col items-center justify-center bg-white text-[#003366] border border-slate-200 hover:bg-[#003366]/5 transition-all group-hover:scale-105 active:scale-95">
                               <Camera className="h-6 w-6 mb-1 text-[#003366]" />
                               <span className="text-[11px] font-black tracking-wide">Back Camera</span>
                             </button>
@@ -784,7 +785,7 @@ const OperationsDashboard = () => {
                         </label>
                         <div className="relative group">
                           <CalendarIcon className="absolute left-4 top-3.5 h-4 w-4 text-slate-400 group-focus-within:text-[#003366] transition-colors" />
-                          <input type="date" required value={newVisitForm.followUpDate} onChange={e => setNewVisitForm({...newVisitForm, followUpDate: e.target.value})} className="h-12 w-full rounded-[1rem] border-2 border-slate-100 bg-white pl-11 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#003366] transition-all hover:border-slate-200" />
+                          <DateInput required value={newVisitForm.followUpDate} onChange={e => setNewVisitForm({...newVisitForm, followUpDate: e.target.value})} className="h-12 w-full rounded-[1rem] border-2 border-slate-100 bg-white pl-11 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#003366] transition-all hover:border-slate-200" />
                         </div>
                       </div>
                     )}
@@ -802,7 +803,7 @@ const OperationsDashboard = () => {
               <button type="button" onClick={() => setNewVisitModalOpen(false)} className="h-12 w-full sm:w-auto px-8 rounded-xl border-2 border-slate-200 bg-white text-slate-600 font-bold text-sm hover:bg-slate-100 transition-colors">
                 Cancel
               </button>
-              <button type="submit" onClick={handleScheduleVisit} className="h-12 w-full sm:w-auto px-10 rounded-xl text-white font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md shadow-blue-900/20 flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #003366 0%, #004080 100%)" }}>
+              <button type="submit" onClick={handleScheduleVisit} className="h-12 w-full sm:w-auto px-10 rounded-xl text-white font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md shadow-blue-900/20 flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
                 <CheckCircle2 className="h-5 w-5" /> Schedule Visit
               </button>
             </div>
@@ -812,7 +813,7 @@ const OperationsDashboard = () => {
 
       {/* Location Access Required Modal */}
       {showLocationWarningModal && (
-        <div className="fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-100 text-center relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-red-600 via-amber-600 to-[#003366]" />
             
@@ -850,7 +851,7 @@ const OperationsDashboard = () => {
                 type="button"
                 onClick={checkAndStartLocationTracking}
                 className="flex-1 py-3 px-4 rounded-xl text-white font-extrabold text-xs shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 active:scale-95"
-                style={{ background: 'linear-gradient(135deg, #003366 0%, #004080 100%)' }}
+                style={{ background: 'linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)' }}
               >
                 <RefreshCw className="h-4 w-4" /> Retest Location Access
               </button>

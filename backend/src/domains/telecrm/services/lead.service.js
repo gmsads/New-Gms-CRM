@@ -1,3 +1,4 @@
+const escapeRegex = require('../../../utils/escapeRegex');
 const Lead = require('../models/lead.model');
 const LeadActivity = require('../models/leadActivity.model');
 const LeadCall = require('../models/leadCall.model');
@@ -10,6 +11,10 @@ const customerMatchingService = require('../../../services/customerMatching.serv
  * LeadService
  * Core domain service for Lead Management & Tele Sales.
  */
+// Lead sources use their own names; map them onto the prospect's list so the source isn't lost.
+const PROSPECT_SOURCE = { website: 'Website', referral: 'Referral', indiamart: 'India mart', 'india mart': 'India mart', justdial: 'Just dial', 'just dial': 'Just dial', 'google ads': 'Google ads', googleads: 'Google ads', facebook: 'Meta (Facebook/Instagram)', instagram: 'Meta (Facebook/Instagram)', meta: 'Meta (Facebook/Instagram)', 'walk-in': 'Walk-in', walkin: 'Walk-in' };
+const prospectSource = (s) => PROSPECT_SOURCE[String(s || '').trim().toLowerCase()] || 'Other';
+
 class LeadService {
   /**
    * getNextLeadSequence
@@ -112,15 +117,15 @@ class LeadService {
 
     if (search) {
       const User = require('../../users/user.model');
-      const matchedEmployees = await User.find({ name: { $regex: search, $options: 'i' } }).select('_id').lean();
+      const matchedEmployees = await User.find({ name: { $regex: escapeRegex(search), $options: 'i' } }).select('_id').lean();
       const employeeIds = matchedEmployees.map(e => e._id);
       
       query.$or = [
-        { contactPerson: { $regex: search, $options: 'i' } },
-        { companyName: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { city: { $regex: search, $options: 'i' } }
+        { contactPerson: { $regex: escapeRegex(search), $options: 'i' } },
+        { companyName: { $regex: escapeRegex(search), $options: 'i' } },
+        { phone: { $regex: escapeRegex(search), $options: 'i' } },
+        { email: { $regex: escapeRegex(search), $options: 'i' } },
+        { city: { $regex: escapeRegex(search), $options: 'i' } }
       ];
 
       if (employeeIds.length > 0) {
@@ -495,7 +500,7 @@ class LeadService {
         email: lead.email || undefined,
         company: lead.companyName || undefined,
         relatedClient: matchResult.client._id,
-        source: 'Other',
+        source: prospectSource(lead.source),
         stage: 'Prospect',
         priority: lead.priority === 'Urgent' ? 'Hot' : (lead.priority === 'High' ? 'Warm' : 'Cold'),
         status: 'In-progress',
@@ -507,13 +512,32 @@ class LeadService {
 
     if (matchResult.isNew && prospect) {
        // It's already created by ensureUniqueCustomer, but let's update some fields
-       prospect.source = 'Other';
+       prospect.source = prospectSource(lead.source);
        prospect.stage = 'Prospect';
        prospect.priority = lead.priority === 'Urgent' ? 'Hot' : (lead.priority === 'High' ? 'Warm' : 'Cold');
        prospect.status = 'In-progress';
        prospect.assignedTo = lead.assignedEmployee || actor._id;
        prospect.remarks = lead.lastRemark || `Converted from Lead ${lead.leadNumber}`;
        await prospect.save();
+    }
+
+    // Carry what the client needs (captured on the call outcome pop-up) into the prospect.
+    const req = lead.requirement || {};
+    if (prospect && (req.type || req.budget || req.quantity) && !prospect.requirement?.service) {
+      const PROSPECT_TYPES = ['Boards', 'Banners', 'Digital Marketing', 'Hoarding', 'Standees', 'Brochures', 'Social Media', 'Video Ads', 'Other'];
+      const qty = parseInt(req.quantity, 10);
+      prospect.requirement = {
+        ...(prospect.requirement?.toObject ? prospect.requirement.toObject() : prospect.requirement || {}),
+        service: req.type || undefined,
+        type: PROSPECT_TYPES.includes(req.type) ? req.type : 'Other',
+        quantity: Number.isFinite(qty) ? qty : undefined,
+        location: req.location || undefined,
+        budget: req.budget || undefined,
+        timeline: req.timeline || undefined,
+        hasDesign: Boolean(req.hasDesign),
+        notes: lead.lastRemark || undefined,
+      };
+      await prospect.save();
     }
 
     lead.currentStatus = 'Converted';

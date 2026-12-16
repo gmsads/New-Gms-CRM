@@ -72,14 +72,14 @@ const HRPerformance = () => {
               <div className="h-[250px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={performanceData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8', fontWeight: 700 }} dy={10} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8', fontWeight: 700 }} dx={-10} />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#858CA3', fontWeight: 700 }} dy={10} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#858CA3', fontWeight: 700 }} dx={-10} />
                     <Tooltip 
-                      contentStyle={{ borderRadius: '1rem', border: '1px solid #e2e8f0', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                      cursor={{ stroke: '#cbd5e1', strokeWidth: 2, strokeDasharray: '4 4' }}
+                      contentStyle={{ borderRadius: '1rem', border: '1px solid #E2E5EE', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                      cursor={{ stroke: '#CBD0DD', strokeWidth: 2, strokeDasharray: '4 4' }}
                     />
-                    <Line type="monotone" dataKey="tasks" stroke="#4f46e5" strokeWidth={4} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 8, strokeWidth: 0, fill: '#4f46e5' }} />
+                    <Line type="monotone" dataKey="tasks" stroke="#2559A7" strokeWidth={4} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 8, strokeWidth: 0, fill: '#2559A7' }} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -90,14 +90,14 @@ const HRPerformance = () => {
               <div className="h-[250px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={performanceData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8', fontWeight: 700 }} dy={10} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8', fontWeight: 700 }} dx={-10} />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#858CA3', fontWeight: 700 }} dy={10} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#858CA3', fontWeight: 700 }} dx={-10} />
                     <Tooltip 
-                      contentStyle={{ borderRadius: '1rem', border: '1px solid #e2e8f0', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                      cursor={{ fill: '#f8fafc' }}
+                      contentStyle={{ borderRadius: '1rem', border: '1px solid #E2E5EE', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                      cursor={{ fill: '#F7F8FB' }}
                     />
-                    <Bar dataKey="sales" fill="#10b981" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="sales" fill="#23935F" radius={[8, 8, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

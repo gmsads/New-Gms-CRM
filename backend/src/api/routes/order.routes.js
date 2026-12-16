@@ -1,7 +1,7 @@
 const express = require('express');
 const router  = express.Router();
 
-const { protect }                   = require('../../guards/auth.guard');
+const { protect, authorize }        = require('../../guards/auth.guard');
 const { can }                       = require('../../guards/role.guard');
 const { enforceAdvanceThreshold }   = require('../../guards/payment.guard');
 const {
@@ -12,22 +12,27 @@ const {
 } = require('../../guards/delivery.guard');
 const { validateOrderStatusMiddleware } = require('../../workflows/order.workflow');
 const ctrl = require('../controllers/order.controller');
+// Sales people reach only their own (or their team's) orders.
+const { ownSalesOrder } = require('../../guards/ownRecord.guard');
 
 router.use(protect);
 
 router.get('/',        can('orders:read'),   ctrl.list);
 router.get('/search',  can('orders:read'),   ctrl.searchClient);
 router.get('/stats',   can('orders:read'),   ctrl.stats);
-router.get('/:id',     can('orders:read'),   ctrl.getOne);
+router.get('/:id',     can('orders:read'),   ownSalesOrder, ctrl.getOne);
 
 const idempotency = require('../middlewares/idempotency');
 
-router.post('/bulk', can('orders:create'), ctrl.bulkImport);
+// Bulk import makes orders that arrive already verified, paid and completed, so only Admin
+// (MD, CEO and MD_CEO count as ADMIN after protect) and Accounts may use it. Owner's decision, H5.
+router.post('/bulk', authorize('ADMIN', 'ACCOUNTS'), ctrl.bulkImport);
 router.post('/', idempotency, can('orders:create'), ctrl.create);
 
 router.post('/:id/confirm',
   idempotency,
   can('orders:create'),
+  ownSalesOrder,
   ctrl.confirm
 );
 
@@ -38,6 +43,7 @@ router.post('/:id/approve-advance',
 
 router.patch('/:id/status',
   can('orders:update'),
+  ownSalesOrder,
   validateOrderStatusMiddleware,
   requireVerifiedPayment,
   requireDesignApproval,
@@ -72,11 +78,11 @@ const loadAndVerifyOrderAccess = async (req, res, next) => {
   }
 };
 
-router.patch('/:id/line-items/:itemIndex', can('orders:update'), ctrl.updateLineItem);
-router.delete('/:id/line-items/:itemIndex', can('orders:update'), ctrl.deleteLineItem);
+router.patch('/:id/line-items/:itemIndex', can('orders:update'), ownSalesOrder, ctrl.updateLineItem);
+router.delete('/:id/line-items/:itemIndex', can('orders:update'), ownSalesOrder, ctrl.deleteLineItem);
 router.patch('/:id', can('orders:update'), loadAndVerifyOrderAccess, ctrl.update);
 router.delete('/:id', can('orders:delete'), loadAndVerifyOrderAccess, ctrl.deleteOrder);
-router.post('/:id/payments', can('orders:update'), ctrl.addPayment);
-router.post('/:id/verify', can('orders:update'), ctrl.verifyOrder);
+router.post('/:id/payments', can('orders:update'), ownSalesOrder, ctrl.addPayment);
+router.post('/:id/verify', can('orders:update'), ownSalesOrder, ctrl.verifyOrder);
 
 module.exports = router;

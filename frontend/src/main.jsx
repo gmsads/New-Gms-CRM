@@ -2,6 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import { installOutsideClickClose } from './utils/outsideClickClose'
+
+installOutsideClickClose()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -10,7 +13,8 @@ createRoot(document.getElementById('root')).render(
 )
 
 // Register PWA Service Worker for app installability and offline support
-if ('serviceWorker' in navigator) {
+// Production only: in dev the SW cached Vite modules and turned aborted requests into fake 503s.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
       .then((registration) => {

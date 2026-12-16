@@ -194,7 +194,7 @@ const HRRecruitment = () => {
           <button onClick={() => setModal('ADD_JOB')} className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-sm">
             <Briefcase className="h-4 w-4" /> Post Job
           </button>
-          <button onClick={() => setModal('ADD_CANDIDATE')} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-600 transition-colors shadow-sm">
+          <button onClick={() => setModal('ADD_CANDIDATE')} className="btn-icon-sm inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-600 transition-colors shadow-sm">
             <Plus className="h-4 w-4" /> Add Candidate
           </button>
         </div>

@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const mongoose       = require('mongoose');
 const Order          = require('../../domains/orders/order.model');
 const Prospect       = require('../../domains/sales/prospects/prospect.model');
@@ -9,6 +10,11 @@ const documentNumberingService = require('../../services/documentNumbering.servi
 const customerMatchingService = require('../../services/customerMatching.service');
 const { getAccessibleUserIds } = require('../../utils/team.helper');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
+const lineStage = require('../../services/lineStage');
+const safeBody = require('../../utils/safeBody');
+const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
+const attention = require('../../services/orderAttention');
+const orderGroups = require('../../services/orderGroups');
 
 const getReqContext = (req) => ({
   ipAddress: req.ip,
@@ -26,7 +32,7 @@ exports.list = async (req, res) => {
     if (paymentStatus && paymentStatus !== 'All')      filter.paymentStatus      = paymentStatus;
     if (designStatus && designStatus !== 'All')       filter.designStatus       = designStatus;
     if (verificationStatus && verificationStatus !== 'All') filter.verificationStatus = verificationStatus;
-    if (orderType && orderType !== 'All')            filter.orderType          = { $regex: new RegExp(`^${orderType}$`, 'i') };
+    if (orderType && orderType !== 'All')            filter.orderType          = { $regex: new RegExp(`^${escapeRegex(orderType)}$`, 'i') };
 
     // Role-based visibility
     const accessibleIds = await getAccessibleUserIds(req.user);
@@ -103,12 +109,45 @@ exports.list = async (req, res) => {
       };
     }
 
+    // Filters a dashboard click can carry: an exact period, a product, a job stage, a
+    // client group, and received / still-due money.
+    const and = [];
+    const fromD = req.query.from ? new Date(req.query.from) : null;
+    const toD = req.query.to ? new Date(req.query.to) : null;
+    if ((fromD && !isNaN(fromD)) || (toD && !isNaN(toD))) {
+      const r = {};
+      if (fromD && !isNaN(fromD)) r.$gte = fromD;
+      if (toD && !isNaN(toD)) r.$lt = toD;
+      filter.createdAt = r;
+    }
+    if (req.query.product) and.push({ 'lineItems.description': { $regex: `^${escapeRegex(String(req.query.product))}$`, $options: 'i' } });
+    if (lineStage.STAGES.includes(req.query.stage)) {
+      and.push(lineStage.LIVE_ORDER);
+      and.push({ $expr: lineStage.orderHasStage(req.query.stage) });
+    }
+    const group = orderGroups.groupConditions(req.query.clientGroup);
+    if (group) and.push(...group);
+    if (req.query.pay === 'received') filter.paymentStatus = { $in: ['Paid', 'Partial'] };
+    if (req.query.pay === 'due') filter.paymentStatus = { $in: ['Unpaid', 'Partial', null] };
+    if (req.query.live === 'true' && !filter.status) filter.status = { $nin: ['Cancelled', 'Canceled'] };
+    // "Needs attention" rows: money owed by order age, late deliveries, one client's dues.
+    const now = new Date();
+    const owed = attention.ageFilter(String(req.query.age || ''), now);
+    if (owed) and.push(owed);
+    if (req.query.owed === 'true') and.push({ balanceDue: { $gt: 0 }, status: { $nin: attention.CANCELLED } });
+    if (req.query.late === 'true') and.push(attention.LATE_MATCH(now));
+    if (req.query.client) {
+      const c = String(req.query.client);
+      and.push({ $or: [{ 'clientSnapshot.phone': c }, { 'clientSnapshot.phone': null, 'clientSnapshot.name': c }] });
+    }
+    if (and.length) filter.$and = [...(filter.$and || []), ...and];
+
     if (search) {
       filter.$or = [
-        { orderNumber: { $regex: search, $options: 'i' } },
-        { 'clientSnapshot.name': { $regex: search, $options: 'i' } },
-        { 'clientSnapshot.company': { $regex: search, $options: 'i' } },
-        { 'clientSnapshot.phone': { $regex: search, $options: 'i' } },
+        { orderNumber: { $regex: escapeRegex(search), $options: 'i' } },
+        { 'clientSnapshot.name': { $regex: escapeRegex(search), $options: 'i' } },
+        { 'clientSnapshot.company': { $regex: escapeRegex(search), $options: 'i' } },
+        { 'clientSnapshot.phone': { $regex: escapeRegex(search), $options: 'i' } },
       ];
     }
 
@@ -128,6 +167,7 @@ exports.list = async (req, res) => {
     if (req.query.minimal !== 'true') {
       query = query
         .populate('salesExec', 'name email role')
+        .populate('fieldExec', 'name')
         .populate('salesManager', 'name email')
         .populate('designAssignedTo', 'name email');
     }
@@ -177,7 +217,7 @@ exports.searchClient = async (req, res) => {
 
     const conditions = [];
     if (phone) conditions.push({ 'clientSnapshot.phone': phone });
-    if (company) conditions.push({ 'clientSnapshot.company': { $regex: new RegExp(`^${company}$`, 'i') } });
+    if (company) conditions.push({ 'clientSnapshot.company': { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
 
     const filter = { $or: conditions };
 
@@ -202,6 +242,7 @@ exports.getOne = async (req, res) => {
   try {
     const order = await Order.findById(req.params.id)
       .populate('salesExec', 'name email role phone')
+      .populate('fieldExec', 'name phone')
       .populate('salesManager', 'name email phone')
       .populate('operationsExec', 'name email')
       .populate('designAssignedTo', 'name email')
@@ -664,7 +705,8 @@ exports.bulkImport = async (req, res) => {
 // ── POST /api/orders ──────────────────────────────────────────────────────────
 exports.create = async (req, res) => {
   try {
-    const body = req.body;
+    // Server-owned fields (payments, approvals, owner, status...) are never taken from the client.
+    const body = safeBody(req.body, { deny: ORDER_SERVER_FIELDS });
 
     if (body.clientSnapshot) {
       if (typeof body.clientSnapshot.billingAddress === 'string') {
@@ -787,6 +829,10 @@ exports.create = async (req, res) => {
 
       order.addTimelineEvent('Order Created', `Draft created by ${req.user.name}`, req.user);
 
+      // Validate before taking a number: the counter is outside the transaction, so an order
+      // rejected at save time used to burn its number and leave gaps (e.g. 1001, 1003).
+      await order.validate({ pathsToSkip: ['orderNumber'] });
+
       // Initial save to compute totals (via pre-save hook) and generate orderNumber
       if (!order.orderNumber) {
         order.orderNumber = await documentNumberingService.generateNextNumber('order');
@@ -874,16 +920,15 @@ exports.verifyOrder = async (req, res) => {
 
     // After Order Verification, trigger the next phase
     if (order.designRequired) {
-      const { assignRoundRobin } = require('../../domains/hr/assignment.service');
       order.status = 'Design_Pending';
       order.designStatus = 'Pending';
       order.designRequestedAt = new Date();
       order.addTimelineEvent('Design Request Created', 'Order Verified. Design required. Pending assignment to designer.', req.user);
 
+      // Design rules decide who gets it: auto-assign on/off, same client same designer, skip designers away today.
       try {
-        const assignment = await assignRoundRobin('DESIGNER', order._id, null, req.user._id);
-        order.designAssignedTo = assignment.assignedTo;
-        order.addTimelineEvent('Designer Assigned', 'Automatically assigned designer via Round Robin', req.user);
+        const { autoAssignOrder } = require('../../services/designAssign.service');
+        await autoAssignOrder(order, req.user);
       } catch (err) {
         console.error('Failed to assign designer automatically:', err);
       }
@@ -985,6 +1030,20 @@ exports.updateLineItem = async (req, res) => {
     }
     const { id, itemIndex } = req.params;
     let { designerStatus, designFileUrl, operationStatus, operationFileUrl, serviceStatus, serviceFileUrl } = req.body;
+
+    // Marking every line "completed" closes the order as a system admin, skipping the delivery,
+    // payment and client-review checks of the normal status route. Only operations and admin
+    // may set operation/service progress here (the service team uses /api/service).
+    const OPS_ROLES = ['ADMIN', 'MD_CEO', 'OPERATION_MANAGER', 'OPERATION_EXEC'];
+    if ((serviceStatus || serviceFileUrl || operationStatus || operationFileUrl) && !OPS_ROLES.includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Only operations can update operation or service progress on a line.' });
+    }
+    // Same for design progress: finishing every line's design moves the order to production.
+    // Matches the 'design:update' permission (designers, sales managers, admin).
+    const DESIGN_ROLES = ['DESIGNER', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ADMIN', 'MD_CEO'];
+    if ((designerStatus || designFileUrl) && !DESIGN_ROLES.includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Only the design team can update design progress on a line.' });
+    }
     
     if (designFileUrl) designFileUrl = await saveBase64ToFileIfDataUrl(designFileUrl, 'orders/designs', req);
     if (operationFileUrl) operationFileUrl = await saveBase64ToFileIfDataUrl(operationFileUrl, 'orders/operations', req);
@@ -1022,7 +1081,9 @@ exports.updateLineItem = async (req, res) => {
       (!li.designerStatus) // Fallback for very old records
     );
     
-    if (allDesignCompleted && ['Design_Pending', 'Design_InProgress', 'Design_Review'].includes(order.status)) {
+    // Only a request that actually changed design progress may close the design stage
+    // (lines with no designerStatus count as done, so an empty PATCH used to push orders on).
+    if (designerStatus && allDesignCompleted && ['Design_Pending', 'Design_InProgress', 'Design_Review'].includes(order.status)) {
       order.designStatus = 'Completed';
       await order.save();
       await orderWorkflow.updateOrderStatus(order._id, 'In_Production', forceAdminUser, {}, getReqContext(req));
@@ -1030,7 +1091,7 @@ exports.updateLineItem = async (req, res) => {
 
     // Check if all line items are completed by the service team
     const allCompleted = order.lineItems.every(li => li.serviceStatus === 'completed');
-    if (allCompleted && order.status !== 'Completed') {
+    if (serviceStatus && allCompleted && order.status !== 'Completed') {
       await orderWorkflow.updateOrderStatus(order._id, 'Completed', forceAdminUser, {}, getReqContext(req));
     }
 

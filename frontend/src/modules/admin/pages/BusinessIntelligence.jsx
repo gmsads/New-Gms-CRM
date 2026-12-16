@@ -1,117 +1,66 @@
 import React from 'react';
-import { TrendingUp, Users, Target, DollarSign, RefreshCw } from 'lucide-react';
+import { IndianRupee, ShoppingBag, Clock, ShieldCheck, RefreshCw } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
 import { formatINRConcise } from '../../../utils/numberFormatters';
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  LineChart, Line, PieChart, Pie, Cell, Legend, AreaChart, Area
-} from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+import { ChartCard, ChartTooltip, RankedBars, FigureStrip } from '../../../components/ui/viz';
+import { SERIES, INK, axisTick, gridProps } from '../../../components/ui/vizTokens';
 
-const COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b'];
+const inr = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 
 const BusinessIntelligence = () => {
-  const { data: apiData, loading, error, refetch } = useApi('/analytics/stats');
+  const { data: apiData, loading, refetch } = useApi('/analytics/stats');
   const stats = apiData?.data || {};
+  const f = stats.financials || {};
 
-  const kpis = [
-    { label: 'Cumulative Revenue', value: formatINRConcise(stats.financials?.totalSales || 0), change: '+18%', up: true, icon: DollarSign, color: 'emerald' },
-    { label: 'Total Orders', value: (stats.financials?.orderCount || 0).toString(), change: '+12%', up: true, icon: TrendingUp, color: 'blue' },
-    { label: 'Pending Collections', value: formatINRConcise(stats.financials?.totalPending || 0), change: '-5%', up: false, icon: Target, color: 'amber' },
-    { label: 'Pending Approvals', value: (stats.pendingApprovals || 0).toString(), change: 'Action Req', up: false, icon: Users, color: 'indigo' },
-  ];
+  if (loading && !apiData) return <div className="flex h-96 items-center justify-center"><RefreshCw className="h-6 w-6 animate-spin text-ink-600" /></div>;
 
-  if (loading && !apiData) return <div className="flex h-96 items-center justify-center"><RefreshCw className="h-8 w-8 animate-spin text-blue-600" /></div>;
+  const clients = (stats.clients || []).map((c) => ({ key: c._id, label: c._id || 'Unnamed client', value: c.revenue || 0, display: formatINRConcise(c.revenue || 0), sub: c.orders != null ? `${c.orders} ${c.orders === 1 ? 'order' : 'orders'}` : undefined }));
+  const channels = (stats.platformBreakdown || []).map((r) => ({ key: r.platform, label: r.platform || 'Unknown', value: r.leads || 0 })).sort((a, b) => b.value - a.value);
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">Business Intelligence</h1>
-          <p className="text-sm font-semibold text-slate-500">Holistic performance metrics and growth projection models.</p>
+    <div className="space-y-5 sm:space-y-6">
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] sm:text-[32px] leading-tight text-paper-900">Business intelligence</h1>
+          <p className="text-sm text-paper-500 mt-1">Sales, collections and where leads come from, across all time.</p>
         </div>
-        <button onClick={refetch} className="h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-600 shadow-lg shadow-slate-200 transition-all flex items-center gap-2">
+        <button onClick={refetch} className="btn-icon-sm h-10 px-4 rounded-xl border border-paper-200 bg-white text-sm font-medium text-paper-800 hover:bg-paper-50 flex items-center gap-2 shrink-0">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          Recalculate Stats
+          Refresh
         </button>
-      </div>
+      </header>
 
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map(({ label, value, change, up, icon: Icon, color }) => (
-          <div key={label} className="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm hover:shadow-md transition-all">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p>
-              <div className={`h-10 w-10 rounded-xl flex items-center justify-center bg-${color}-50 text-${color}-600 border border-${color}-100 shadow-inner`}>
-                <Icon className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="text-3xl font-black text-slate-900">{value}</p>
-            <div className="flex items-center gap-1.5 mt-2">
-              <TrendingUp className={`h-3 w-3 ${up ? 'text-emerald-500' : 'text-rose-500 rotate-180'}`} />
-              <span className={`text-[10px] font-black uppercase ${up ? 'text-emerald-600' : 'text-rose-600'}`}>{change} vs period</span>
-            </div>
+      <FigureStrip items={[
+        { label: 'Total sales', icon: IndianRupee, value: formatINRConcise(f.totalSales || 0), note: 'order value booked' },
+        { label: 'Orders', icon: ShoppingBag, value: (f.orderCount || 0).toLocaleString('en-IN'), note: 'all orders' },
+        { label: 'Still to collect', icon: Clock, value: formatINRConcise(f.totalPending || 0), note: 'balance due on orders' },
+        { label: 'Waiting for approval', icon: ShieldCheck, value: (stats.pendingApprovals || 0).toLocaleString('en-IN'), note: 'need a decision' },
+      ]} />
+
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-5">
+        <ChartCard className="lg:col-span-3" title="Revenue by month" subtitle="Order value booked in each of the last months">
+          <div className="h-64 -ml-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.monthlyTrends || []} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid {...gridProps} />
+                <XAxis dataKey="name" axisLine={{ stroke: INK.axis }} tickLine={false} tick={axisTick} />
+                <YAxis axisLine={false} tickLine={false} width={52} tick={axisTick} tickFormatter={(v) => formatINRConcise(v)} />
+                <Tooltip cursor={{ fill: '#F2F3FB' }} content={<ChartTooltip format={inr} extra={(d) => d?.orders != null && <div className="mt-1 text-paper-500">{d.orders} orders</div>} />} />
+                <Bar dataKey="revenue" name="Revenue" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={40} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
-        ))}
+        </ChartCard>
+
+        <ChartCard className="lg:col-span-2" title="Top clients" subtitle="Revenue by client, highest first">
+          <RankedBars rows={clients} empty="No client revenue yet." />
+        </ChartCard>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2">
-        <div className="rounded-[2.5rem] border border-slate-100 bg-white p-8 shadow-sm">
-           <h3 className="text-xl font-black text-slate-900 mb-2">Revenue Trends</h3>
-           <p className="text-sm font-semibold text-slate-400 mb-8">Quarterly analysis of gross revenue over the last 3 months.</p>
-           <div className="h-[300px]">
-             <ResponsiveContainer width="100%" height="100%">
-               <BarChart data={stats.monthlyTrends || []}>
-                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 900}} />
-                 <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 900}} tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`} />
-                 <Tooltip contentStyle={{borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'}} />
-                 <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[6, 6, 0, 0]} />
-                 <Bar dataKey="orders" name="Orders" fill="#e2e8f0" radius={[6, 6, 0, 0]} yAxisId="right" />
-               </BarChart>
-             </ResponsiveContainer>
-           </div>
-        </div>
-
-        <div className="rounded-[2.5rem] border border-slate-100 bg-white p-8 shadow-sm">
-           <h3 className="text-xl font-black text-slate-900 mb-2">Top Client Contributions</h3>
-           <p className="text-sm font-semibold text-slate-400 mb-8">Revenue distribution among the top converting companies.</p>
-           <div className="h-[300px]">
-             <ResponsiveContainer width="100%" height="100%">
-               <PieChart>
-                 <Pie data={stats.clients || []} cx="50%" cy="50%" innerRadius={80} outerRadius={110} paddingAngle={8} dataKey="revenue" nameKey="_id">
-                   {(stats.clients || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                 </Pie>
-                 <Tooltip contentStyle={{borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)'}} formatter={(value) => `₹${value.toLocaleString('en-IN')}`} />
-                 <Legend verticalAlign="bottom" height={36}/>
-               </PieChart>
-             </ResponsiveContainer>
-           </div>
-        </div>
-      </div>
-
-      <div className="rounded-[2rem] border border-slate-100 bg-white shadow-sm overflow-hidden">
-        <div className="p-8 border-b border-slate-50 flex items-center justify-between">
-           <h3 className="text-xl font-black text-slate-900">Strategic Performance Matrix</h3>
-           <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-        </div>
-        <table className="w-full text-left">
-           <thead className="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
-              <tr>{['Acquisition Channel', 'Net Leads Generated', 'Conversion Weighted Yield'].map(h => <th key={h} className="px-8 py-5">{h}</th>)}</tr>
-           </thead>
-           <tbody className="divide-y divide-slate-50">
-              {(stats.platformBreakdown || []).map((row, i) => (
-                <tr key={i} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="px-8 py-6 font-black text-slate-900">{row.platform}</td>
-                  <td className="px-8 py-6 font-black text-blue-600">{row.leads}</td>
-                  <td className="px-8 py-6">
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                       <div className="h-full bg-blue-500" style={{width: `${Math.min(100, (row.leads / 100) * 100)}%`}} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-           </tbody>
-        </table>
-      </div>
+      <ChartCard title="Leads by channel" subtitle="Where new leads were captured">
+        <RankedBars rows={channels} color={SERIES[2]} empty="No leads captured yet." />
+      </ChartCard>
     </div>
   );
 };

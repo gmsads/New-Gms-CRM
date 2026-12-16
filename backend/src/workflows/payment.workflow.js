@@ -17,6 +17,11 @@ const Order    = require('../domains/orders/order.model');
 const eventBus = require('../core/events/eventBus.service');
 const domainEvents = require('../core/events/domainEvents');
 const { saveBase64ToFileIfDataUrl } = require('../utils/fileStorage.helper');
+const { getAccessibleUserIds } = require('../utils/team.helper');
+
+const SALES_SCOPED = ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
+// http(s) links and server paths (/uploads/...) only: no javascript:, data: or other schemes.
+const isSafeLink = (url) => typeof url === 'string' && (/^https?:\/\//i.test(url) || /^\/(?!\/)/.test(url));
 
 // ─── Step 1: Record a payment ─────────────────────────────────────────────────
 /**
@@ -27,16 +32,35 @@ const { saveBase64ToFileIfDataUrl } = require('../utils/fileStorage.helper');
  * @param {Object} user - req.user
  */
 const recordPayment = async (data, user, session = null) => {
-  const { orderId, amount, method, proofUrl, proofType, reference, paymentType, notes } = data;
+  const { orderId, method, proofUrl, proofType, reference, paymentType, notes } = data;
+  // A payment is a positive, finite amount. Negative or text amounts used to be stored as-is.
+  const amount = Number(data.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw Object.assign(new Error('Enter a payment amount greater than zero.'), { statusCode: 400 });
+  }
   const cleanProofUrl = await saveBase64ToFileIfDataUrl(proofUrl, 'payments/proofs');
+  // Managers open the proof link with window.open(); only web links and uploaded files are allowed.
+  if (cleanProofUrl && !isSafeLink(cleanProofUrl)) {
+    throw Object.assign(new Error('The payment proof must be an uploaded file or a web link.'), { statusCode: 400 });
+  }
 
   // Load order
+  if (!require('mongoose').isValidObjectId(orderId)) throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
   const order = await Order.findById(orderId).session(session);
   if (!order) throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
 
-  // Business rule: cannot record on cancelled/completed
-  const blockedStatuses = ['Cancelled', 'Completed'];
-  if (blockedStatuses.includes(order.status)) {
+  // Sales people may only record payments on their own (or their team's) orders.
+  if (SALES_SCOPED.includes(user.role)) {
+    const allowed = await getAccessibleUserIds(user);
+    if (allowed && order.salesExec && !allowed.includes(String(order.salesExec))) {
+      throw Object.assign(new Error('This order belongs to someone outside your team.'), { statusCode: 403 });
+    }
+  }
+
+  // Business rule: no payments on cancelled orders, or on completed orders that are fully paid.
+  // A completed job can still collect its balance (clients often pay on installation).
+  const balanceLeft = (order.grandTotal || 0) - (order.totalPaid || 0);
+  if (order.status === 'Cancelled' || (order.status === 'Completed' && balanceLeft <= 0)) {
     throw Object.assign(
       new Error(`Cannot record payment. Order status is: ${order.status}`),
       { statusCode: 422 }
@@ -111,11 +135,19 @@ const verifyPayment = async (paymentId, user) => {
     );
   }
 
-  // Mark payment as verified
+  // Mark payment as verified. Atomic Pending -> Verified switch, so two people clicking
+  // Verify at the same moment cannot both succeed.
+  const verifiedAt = new Date();
+  const claimed = await Payment.updateOne(
+    { _id: payment._id, status: 'Pending' },
+    { $set: { status: 'Verified', verifiedBy: user._id, verifiedAt } }
+  );
+  if (claimed.modifiedCount !== 1) {
+    throw Object.assign(new Error('Payment was already handled by someone else.'), { statusCode: 409 });
+  }
   payment.status     = 'Verified';
   payment.verifiedBy = user._id;
-  payment.verifiedAt = new Date();
-  await payment.save();
+  payment.verifiedAt = verifiedAt;
 
   const order = await Order.findById(payment.order._id || payment.order);
   if (order) {
@@ -178,11 +210,19 @@ const rejectPayment = async (paymentId, rejectionNote, user) => {
     throw Object.assign(new Error(`Payment is already ${payment.status}.`), { statusCode: 422 });
   }
 
+  const rejectedAt = new Date();
+  const note = typeof rejectionNote === 'string' && rejectionNote.trim() ? rejectionNote.trim() : 'Proof invalid or unclear.';
+  const claimed = await Payment.updateOne(
+    { _id: payment._id, status: 'Pending' },
+    { $set: { status: 'Rejected', verifiedBy: user._id, verifiedAt: rejectedAt, rejectionNote: note } }
+  );
+  if (claimed.modifiedCount !== 1) {
+    throw Object.assign(new Error('Payment was already handled by someone else.'), { statusCode: 409 });
+  }
   payment.status        = 'Rejected';
   payment.verifiedBy    = user._id;
-  payment.verifiedAt    = new Date();
-  payment.rejectionNote = rejectionNote || 'Proof invalid or unclear.';
-  await payment.save();
+  payment.verifiedAt    = rejectedAt;
+  payment.rejectionNote = note;
 
   // Update embedded record in order
   const order = await Order.findById(payment.order._id || payment.order);

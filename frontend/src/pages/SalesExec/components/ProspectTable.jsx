@@ -178,7 +178,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
         {/* Buttons */}
         <div className="flex gap-3">
-          <button onClick={handleExportToExcel} className="flex items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm" style={{ background: '#4caf50' }}>
+          <button onClick={handleExportToExcel} className="btn-icon-sm flex items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm" style={{ background: '#18794D' }}>
             <FileText className="h-4 w-4" /> Export to Excel
           </button>
           <input 
@@ -188,10 +188,10 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
             accept=".xlsx, .xls, .csv" 
             className="hidden" 
           />
-          <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm" style={{ background: '#1976d2' }}>
+          <button onClick={() => fileInputRef.current?.click()} className="btn-icon-sm flex items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm" style={{ background: '#3F45A8' }}>
             <FileText className="h-4 w-4" /> Import from Excel
           </button>
-          <button onClick={handlePrint} className="flex items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm" style={{ background: '#00acc1' }}>
+          <button onClick={handlePrint} className="btn-icon-sm flex items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm" style={{ background: '#4B5168' }}>
             <Printer className="h-4 w-4" /> Print Report
           </button>
         </div>
@@ -254,7 +254,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                 <td className="px-4 py-3 whitespace-nowrap sticky left-0 z-10 bg-inherit shadow-[4px_0_10px_-4px_rgba(0,0,0,0.1)]" style={{ minWidth: 220, maxWidth: 220 }}>
                   <div className="flex items-center gap-2.5">
                     <div className="relative h-8 w-8 shrink-0">
-                      <div className="h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style={{ background: '#1e3a8a' }}>
+                      <div className="h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style={{ background: '#304294' }}>
                         {p.name.charAt(0)}
                       </div>
                       <div className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${dotColor}`} title="Follow-up Urgency" />
@@ -370,7 +370,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                     
                     {/* Brochure */}
                     <div className="relative group">
-                      <button onClick={() => onBrochure && onBrochure(p)} title="Send Brochure" className={`h-7 px-2 rounded border flex items-center gap-1 text-xs font-semibold transition-colors shadow-sm ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'bg-green-50 border-green-200 text-green-700' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}>
+                      <button onClick={() => onBrochure && onBrochure(p)} title="Send Brochure" className={`btn-icon-sm h-7 px-2 rounded border flex items-center gap-1 text-xs font-semibold transition-colors shadow-sm ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'bg-green-50 border-green-200 text-green-700' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}>
                         <FileText className="h-3.5 w-3.5" /> 
                         {p.whatsappActions?.some(a => a.action === 'Brochure') ? 'Sent ✓' : 'Brochure'}
                       </button>
@@ -378,7 +378,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
                     {/* Quotation */}
                     <div className="relative group">
-                      <button onClick={() => onQuotation && onQuotation(p)} title="Send Quotation" className={`h-7 px-2 rounded border flex items-center gap-1 text-xs font-semibold transition-colors shadow-sm ${p.whatsappActions?.some(a => a.action === 'Quotation') ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}>
+                      <button onClick={() => onQuotation && onQuotation(p)} title="Send Quotation" className={`btn-icon-sm h-7 px-2 rounded border flex items-center gap-1 text-xs font-semibold transition-colors shadow-sm ${p.whatsappActions?.some(a => a.action === 'Quotation') ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}>
                         <IndianRupee className="h-3.5 w-3.5" /> 
                         {p.whatsappActions?.some(a => a.action === 'Quotation') ? 'Quoted ✓' : 'Quote'}
                       </button>
@@ -390,7 +390,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                     </button>
 
                     {/* Create Order */}
-                    <button onClick={() => onCreateOrder && onCreateOrder(p)} title="Create Order" className="h-7 px-2 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1 text-xs font-bold text-emerald-700 transition-colors shadow-sm ml-1">
+                    <button onClick={() => onCreateOrder && onCreateOrder(p)} title="Create Order" className="btn-icon-sm h-7 px-2 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1 text-xs font-bold text-emerald-700 transition-colors shadow-sm ml-1">
                       <Plus className="h-3.5 w-3.5" /> Order
                     </button>
 
@@ -428,7 +428,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                 <div className="p-4 border-b border-slate-100 flex justify-between items-start gap-3">
                   <div className="flex gap-3 min-w-0">
                     <div className="relative h-10 w-10 shrink-0">
-                      <div className="h-10 w-10 rounded-full flex items-center justify-center text-white text-sm font-bold bg-slate-800 shadow-sm" style={{ background: '#1e3a8a' }}>
+                      <div className="h-10 w-10 rounded-full flex items-center justify-center text-white text-sm font-bold bg-slate-800 shadow-sm" style={{ background: '#304294' }}>
                         {p.name.charAt(0)}
                       </div>
                       <div className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${dotColor}`} />
@@ -523,14 +523,14 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                   <div className="flex gap-1.5">
                     <button 
                       onClick={() => onBrochure && onBrochure(p)} 
-                      className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-semibold transition-all ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
+                      className={`btn-icon-sm h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-semibold transition-all ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
                     >
                       <FileText className="h-3 w-3" /> {p.whatsappActions?.some(a => a.action === 'Brochure') ? 'Sent' : 'Brochure'}
                     </button>
 
                     <button 
                       onClick={() => onQuotation && onQuotation(p)} 
-                      className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-semibold transition-all ${p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
+                      className={`btn-icon-sm h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-semibold transition-all ${p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
                     >
                       <IndianRupee className="h-3 w-3" /> {p.whatsappActions?.some(a => a.action === 'Quotation') ? 'Quoted' : 'Quote'}
                     </button>

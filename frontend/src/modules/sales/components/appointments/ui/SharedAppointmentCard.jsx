@@ -1,5 +1,6 @@
 import React from 'react';
 import { CalendarIcon, UserPlus, Phone, MapPin, Clock } from 'lucide-react';
+import { formatTime12 } from '../../../../../utils/timeFormat';
 
 export const SharedAppointmentCard = ({ appointment: apt, renderActions, showAssignee = true, showCreator = true }) => {
   return (
@@ -24,7 +25,7 @@ export const SharedAppointmentCard = ({ appointment: apt, renderActions, showAss
       <div className="text-sm space-y-2">
         <div className="flex items-center gap-2 text-slate-500">
           <CalendarIcon className="h-4 w-4 shrink-0" />
-          <span className="font-bold text-slate-700">{apt.date ? new Date(apt.date).toLocaleDateString() : 'N/A'}</span> at <span className="font-bold text-slate-700">{apt.time || 'N/A'}</span>
+          <span className="font-bold text-slate-700">{apt.date ? new Date(apt.date).toLocaleDateString() : 'N/A'}</span> at <span className="font-bold text-slate-700">{formatTime12(apt.time) || 'N/A'}</span>
         </div>
         <div className="flex items-center gap-2 text-slate-500">
           <UserPlus className="h-4 w-4 shrink-0" />
@@ -66,7 +67,7 @@ export const SharedAppointmentCard = ({ appointment: apt, renderActions, showAss
          <div className="space-y-1">
            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Executive Remark</span>
            <div className="bg-slate-50 text-slate-700 text-xs p-2.5 rounded-xl border border-slate-100 italic">
-             "{apt.executiveRemark || apt.remark || '-'}"
+             "{String(apt.executiveRemark || apt.remark || '-').replace('Automated: Sale confirmed, appointment canceled.', 'Sale confirmed, so this meeting was closed automatically.')}"
            </div>
          </div>
 

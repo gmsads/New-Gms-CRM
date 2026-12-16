@@ -2,41 +2,45 @@ import React, { useState, useEffect } from 'react';
 import { Users, UserCheck, UserPlus, TrendingDown, Briefcase, RefreshCw, Zap, Award, DollarSign, Activity, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 
-const fallbackData = {
-  workforce: { total: 156, active: 148, attrition: '4.2%' },
-  recruitment: { openRoles: 12, newJoinees: 8 },
-  compensation: { payroll: '$1.2M', incentives: '$45K' },
-  alerts: [
-    { type: 'danger', title: 'Engagement Warning', message: 'Retention risks detected in Sales sector. 3 key performers show engagement decline.' },
-    { type: 'success', title: 'Efficiency Milestone', message: 'Acquisition velocity increased by 14%. Design roles filling at record speeds.' },
-    { type: 'warning', title: 'Optimization Alert', message: 'Operational bandwidth suggests a 12% capacity gap in Engineering.' },
-  ]
-};
-
 const HRDashboard = ({ employees = [] }) => {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const response = await fetch('/api/hr-dashboard/stats');
-        if (!response.ok) throw new Error('API not available');
+        // Previously sent without the auth header, so it always 401'd and the page
+        // silently showed the hard-coded demo numbers as if they were real.
+        const response = await fetch('/api/hr-dashboard/stats', {
+          headers: { Authorization: `Bearer ${user?.token}` },
+        });
+        if (!response.ok) throw new Error(`HR stats request failed (${response.status})`);
         const data = await response.json();
         setStats(data);
       } catch (err) {
-        console.warn('Failed to fetch stats, using fallback data.', err);
-        setStats(fallbackData);
+        console.error('Failed to fetch HR stats', err);
+        setError(err.message);
       } finally {
         setLoading(false);
       }
     };
     fetchStats();
-  }, []);
+  }, [user?.token]);
 
   const deptCount = {};
   employees.forEach(e => { if (e.department) deptCount[e.department] = (deptCount[e.department] || 0) + 1; });
+
+  if (!loading && error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96 gap-2 text-center px-4">
+        <AlertTriangle className="w-10 h-10 text-amber-500" />
+        <p className="font-semibold text-slate-700">Couldn't load HR dashboard stats.</p>
+        <p className="text-sm text-slate-500">{error}</p>
+      </div>
+    );
+  }
 
   if (loading || !stats) {
     return (
@@ -118,11 +122,11 @@ const HRDashboard = ({ employees = [] }) => {
             <div className="space-y-4">
               <div className="flex justify-between items-center border-b border-white/20 pb-4 text-xs sm:text-sm">
                 <span className="font-medium text-amber-50">Monthly Payroll</span>
-                <span className="text-xl sm:text-2xl font-black">{stats.compensation.payroll}</span>
+                <span className="text-xl sm:text-2xl font-black">{stats.compensation?.payroll ?? '—'}</span>
               </div>
               <div className="flex justify-between items-center border-b border-white/20 pb-4 text-xs sm:text-sm">
                 <span className="font-medium text-amber-50">Active Incentives</span>
-                <span className="text-xl sm:text-2xl font-black">{stats.compensation.incentives}</span>
+                <span className="text-xl sm:text-2xl font-black">{stats.compensation?.incentives ?? '—'}</span>
               </div>
               <div className="flex justify-between items-center text-xs sm:text-sm">
                 <span className="font-medium text-amber-50">Pending Claims</span>
@@ -177,7 +181,7 @@ const HRDashboard = ({ employees = [] }) => {
               </div>
            </div>
            <div className="space-y-4 flex-1">
-              {stats.alerts.map((insight, i) => (
+              {(stats.alerts || []).map((insight, i) => (
                 <div key={i} className={`p-5 rounded-[1.5rem] border flex gap-4 items-start transition-all hover:scale-[1.02] ${insight.type === 'danger' ? 'bg-rose-50 border-rose-100' : insight.type === 'success' ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
                   <Award className={`h-5 w-5 mt-0.5 ${insight.type === 'danger' ? 'text-rose-600' : insight.type === 'success' ? 'text-emerald-600' : 'text-amber-600'}`} />
                   <div>

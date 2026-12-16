@@ -21,6 +21,15 @@ const compensationSchema = new mongoose.Schema(
     achievement: { type: Number }, // for commissions
     managerApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     hrApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    rejectionReason: { type: String },
+    // Every review step: who did what, when (set only by the review endpoint).
+    reviewLog: [{
+      _id: false,
+      action: { type: String, enum: ['MANAGER_APPROVED', 'HR_APPROVED', 'COMPLETED', 'REJECTED'] },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      at: { type: Date, default: Date.now },
+      note: { type: String },
+    }],
   },
   { timestamps: true }
 );

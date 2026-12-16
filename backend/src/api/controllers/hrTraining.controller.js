@@ -1,3 +1,4 @@
+const safeBody = require('../../utils/safeBody');
 const Training = require('../../domains/hr/training.model');
 
 exports.getTrainings = async (req, res) => {
@@ -21,7 +22,7 @@ exports.createTraining = async (req, res) => {
 
 exports.updateTraining = async (req, res) => {
   try {
-    const training = await Training.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const training = await Training.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
     if (!training) return res.status(404).json({ message: 'Training not found' });
     res.json(training);
   } catch (err) {

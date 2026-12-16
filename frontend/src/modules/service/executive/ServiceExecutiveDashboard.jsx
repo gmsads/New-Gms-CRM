@@ -12,7 +12,7 @@ const ServiceExecutiveDashboard = () => {
   const fetchTasks = async () => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const res = await fetch(`${apiUrl}/api/service/my-tasks`, {
         headers: { Authorization: `Bearer ${user.token}` }
       });
@@ -61,7 +61,7 @@ const ServiceExecutiveDashboard = () => {
         }
       }
 
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const payload = { status: newStatus };
       if (quantityUpdate) {
         payload.installedQuantity = quantityUpdate;
@@ -193,7 +193,7 @@ const ServiceExecutiveDashboard = () => {
                       <button 
                         key={stage}
                         onClick={() => handleLocalPhoto(task._id, stage)}
-                        className={`flex-1 py-2 rounded flex flex-col items-center justify-center gap-1 border transition-colors ${
+                        className={`btn-icon-sm flex-1 py-2 rounded flex flex-col items-center justify-center gap-1 border transition-colors ${
                           hasProof ? 'bg-emerald-100 border-emerald-200 text-emerald-700' : 'bg-white border-dashed border-slate-300 text-slate-500 hover:border-slate-400'
                         }`}
                       >

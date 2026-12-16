@@ -5,9 +5,12 @@ import { Lock, IdCard, Eye, EyeOff, AlertCircle, Loader2, KeyRound, CheckCircle2
 import { getRoleDashboardPath } from '../components/layout/Sidebar';
 
 // ─── First Login — Force Password Change ─────────────────────────────────────
-const ForcePasswordChange = ({ onDone }) => {
-  const { changePassword } = useAuth();
-  const [form, setForm]   = useState({ current: 'GMS@1234', newPwd: '', confirm: '' });
+// Also shown by ProtectedRoute when the server says the password is still temporary;
+// then the temporary password is not known here, so the person types it.
+export const ForcePasswordChange = ({ onDone, currentPassword }) => {
+  const { changePassword, logout } = useAuth();
+  const askCurrent = !currentPassword;
+  const [form, setForm]   = useState({ current: currentPassword || '', newPwd: '', confirm: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [done, setDone]   = useState(false);
@@ -15,9 +18,9 @@ const ForcePasswordChange = ({ onDone }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (form.newPwd.length < 6) return setError('Password must be at least 6 characters.');
+    if (form.newPwd.length < 8) return setError('Password must be at least 8 characters.');
     if (form.newPwd !== form.confirm) return setError('Passwords do not match.');
-    if (form.newPwd === 'GMS@1234') return setError('Please choose a different password from the default.');
+    if (form.newPwd === form.current || form.newPwd === 'GMS@1234') return setError('Please choose a different password from your temporary one.');
 
     setLoading(true);
     const result = await changePassword(form.current, form.newPwd);
@@ -40,7 +43,7 @@ const ForcePasswordChange = ({ onDone }) => {
   return (
     <div className="p-8">
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 h-12 w-12 rounded-xl flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #1e3a8a, #2563eb)' }}>
+        <div className="mx-auto mb-3 h-12 w-12 rounded-xl flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #304294, #2559A7)' }}>
           <KeyRound className="h-6 w-6 text-white" />
         </div>
         <h2 className="text-xl font-bold">Set Your Password</h2>
@@ -49,12 +52,13 @@ const ForcePasswordChange = ({ onDone }) => {
 
       <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 flex gap-2 text-sm text-amber-800">
         <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-        <span>Your default password is <strong>GMS@1234</strong>. You must change it to continue.</span>
+        <span>You signed in with a temporary password. You must set your own to continue.</span>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {[
-          { label: 'New Password', key: 'newPwd', placeholder: 'Min 6 characters' },
+          ...(askCurrent ? [{ label: 'Temporary Password', key: 'current', placeholder: 'The password HR or admin gave you' }] : []),
+          { label: 'New Password', key: 'newPwd', placeholder: 'Min 8 characters' },
           { label: 'Confirm Password', key: 'confirm', placeholder: 'Repeat new password' },
         ].map(field => (
           <div key={field.key}>
@@ -77,9 +81,12 @@ const ForcePasswordChange = ({ onDone }) => {
         <button
           type="submit" disabled={loading}
           className="h-10 w-full rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg, #1e3a8a, #2563eb)' }}
+          style={{ background: 'linear-gradient(135deg, #304294, #2559A7)' }}
         >
           {loading ? <><Loader2 className="h-4 w-4 animate-spin" />Setting…</> : 'Set My Password'}
+        </button>
+        <button type="button" onClick={() => { logout(); window.location.href = '/login'; }} className="w-full text-center text-xs font-semibold text-muted-foreground hover:underline">
+          Log out
         </button>
       </form>
     </div>
@@ -110,7 +117,7 @@ const Login = () => {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4"
-      style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #0f172a 100%)' }}>
+      style={{ background: 'linear-gradient(135deg, #19164A 0%, #304294 50%, #19164A 100%)' }}>
 
       {/* Background grid */}
       <div className="absolute inset-0 opacity-5" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px)', backgroundSize: '48px 48px' }} />
@@ -122,7 +129,7 @@ const Login = () => {
 
           {mustChange ? (
             <div style={{ background: 'white' }}>
-              <ForcePasswordChange onDone={() => {
+              <ForcePasswordChange currentPassword={form.password} onDone={() => {
                 const userRole = JSON.parse(localStorage.getItem('gms_user') || '{}')?.role;
                 navigate(getRoleDashboardPath(userRole));
               }} />
@@ -190,7 +197,7 @@ const Login = () => {
                 <button
                   type="submit" disabled={loading}
                   className="h-11 w-full rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 transition-all hover:opacity-90 active:scale-95 disabled:opacity-50 mt-2"
-                  style={{ background: 'linear-gradient(135deg, #1d4ed8, #7c3aed)' }}
+                  style={{ background: 'linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)' }}
                 >
                   {loading ? <><Loader2 className="h-4 w-4 animate-spin" />Signing in…</> : 'Sign In →'}
                 </button>
@@ -198,7 +205,7 @@ const Login = () => {
                 {/* Info */}
                 <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-blue-200 space-y-1">
                   <p className="font-semibold">🔐 Login with your Employee ID</p>
-                  <p>Your Employee ID (e.g. <span className="font-mono text-white">EMP-0001</span>) and default password <span className="font-mono text-white">GMS@1234</span> were shared by HR.</p>
+                  <p>Your Employee ID (e.g. <span className="font-mono text-white">EMP-0001</span>) and temporary password were shared by HR.</p>
                   <p>You'll be asked to set a new password on first login.</p>
                 </div>
               </form>

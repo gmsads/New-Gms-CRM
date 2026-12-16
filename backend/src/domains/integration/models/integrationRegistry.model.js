@@ -26,7 +26,14 @@ const integrationRegistrySchema = new mongoose.Schema({
       'JUSTDIAL',
       'SULEKHA',
       'TRADEINDIA',
-      'EXOTEL'
+      'EXOTEL',
+      // Listed in integration.controller's defaults; missing here made GET /api/integrations 500.
+      'WHATSAPP',
+      'GOOGLE_ADS',
+      'GOOGLE_BUSINESS',
+      // Communication Center channels (see communicationChannel.controller)
+      'EMAIL_SMTP',
+      'SMS'
     ]
   },
   status: {

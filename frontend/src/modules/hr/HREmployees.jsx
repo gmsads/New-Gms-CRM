@@ -1,3 +1,4 @@
+import DateInput from '../../components/ui/DateInput';
 import React, { useState } from 'react';
 import { Search, Plus, KeyRound, ShieldAlert, CheckCircle, Clock, FileText, Trash2, Settings, RefreshCw } from 'lucide-react';
 import useApi from '../../hooks/useApi';
@@ -50,7 +51,7 @@ const ResetPasswordModal = ({ emp, onClose }) => {
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="text-sm">Reset password for <strong>{emp.name}</strong> to the default <code className="bg-muted px-1 rounded">GMS@1234</code>?</p>
+            <p className="text-sm">Reset password for <strong>{emp.name}</strong>? A new temporary password will be shown once.</p>
             <div className="flex gap-3">
               <button onClick={handleReset} disabled={loading} className="flex-1 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
                 {loading ? 'Wait...' : 'Reset'}
@@ -197,7 +198,7 @@ const ChangeStatusModal = ({ emp, onClose, onSubmit }) => {
         {reason === 'RESIGNED' && (
           <div className="animate-in fade-in slide-in-from-top-2">
             <label className="block text-sm font-bold text-slate-700 mb-2">Resignation Date</label>
-            <input type="date" required value={resignDate} onChange={(e) => setResignDate(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
+            <DateInput required value={resignDate} onChange={(e) => setResignDate(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
           </div>
         )}
 
@@ -206,11 +207,11 @@ const ChangeStatusModal = ({ emp, onClose, onSubmit }) => {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-2">From Date</label>
-                <input type="date" required value={suspendFrom} onChange={(e) => setSuspendFrom(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
+                <DateInput required value={suspendFrom} onChange={(e) => setSuspendFrom(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
               </div>
               <div>
                 <label className="block text-sm font-bold text-slate-700 mb-2">End Date</label>
-                <input type="date" required value={suspendTo} onChange={(e) => setSuspendTo(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
+                <DateInput required value={suspendTo} onChange={(e) => setSuspendTo(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
               </div>
             </div>
             <p className="text-xs text-indigo-600 bg-indigo-50 p-3 rounded-lg border border-indigo-100 font-semibold">
@@ -275,8 +276,10 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
     try {
       const formData = new FormData();
       Object.entries(form).forEach(([key, val]) => {
-        if (val) formData.append(key, val);
+        if (val && key !== 'reportingManager') formData.append(key, val);
       });
+      // Always send it, so choosing "No one" clears it.
+      formData.append('reportingManager', form.reportingManager || 'none');
       files.forEach(file => {
         formData.append('documents', file);
       });
@@ -354,7 +357,7 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
           <div className="grid gap-5 sm:grid-cols-2">
             <CustomSelect required label="Role" options={uniqueRoles} value={form.role} onChange={v=>set('role',v)} heightClass="h-11" />
             <CustomSelect required label="Department" options={uniqueDepts} value={form.department} onChange={v=>set('department',v)} heightClass="h-11" />
-            <div><label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">Date of Joining</label><input type="date" value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-colors" /></div>
+            <div><label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">Date of Joining</label><DateInput value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-colors" /></div>
             <div><label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">Past Experience (Years)</label><input type="number" step="0.5" value={form.experience} onChange={e=>set('experience',e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-colors" /></div>
           </div>
         </div>
@@ -406,7 +409,7 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
   );
 };
 
-const EditEmployeeModal = ({ emp, onClose, onRefresh, uniqueRoles, uniqueDepts }) => {
+const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRoles, uniqueDepts }) => {
   const { request } = useApi();
   const [form, setForm] = useState({
     name: emp.name || '',
@@ -421,7 +424,8 @@ const EditEmployeeModal = ({ emp, onClose, onRefresh, uniqueRoles, uniqueDepts }
     experience: emp.experience || '',
     role: emp.role || '',
     department: emp.department || '',
-    status: emp.status || 'ACTIVE'
+    status: emp.status || 'ACTIVE',
+    reportingManager: emp.reportingManager?._id || emp.reportingManager || ''
   });
   const [files, setFiles] = useState([]);
   const [profilePic, setProfilePic] = useState(null);
@@ -445,8 +449,10 @@ const EditEmployeeModal = ({ emp, onClose, onRefresh, uniqueRoles, uniqueDepts }
     try {
       const formData = new FormData();
       Object.entries(form).forEach(([key, val]) => {
-        if (val) formData.append(key, val);
+        if (val && key !== 'reportingManager') formData.append(key, val);
       });
+      // Always send it, so choosing "No one" clears it.
+      formData.append('reportingManager', form.reportingManager || 'none');
       files.forEach(f => formData.append('documents', f));
       if (profilePic) formData.append('profileImage', profilePic);
 
@@ -531,7 +537,18 @@ const EditEmployeeModal = ({ emp, onClose, onRefresh, uniqueRoles, uniqueDepts }
                 <div className="grid grid-cols-2 gap-4">
                   <CustomSelect label="Role" options={uniqueRoles} value={form.role} onChange={v=>set('role',v)} heightClass="h-10" />
                   <CustomSelect label="Department" options={uniqueDepts} value={form.department} onChange={v=>set('department',v)} heightClass="h-10" />
-                  <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Date of Joining</label><input type="date" value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
+                  <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Date of Joining</label><DateInput value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
+                  <div className="col-span-2">
+                    <label htmlFor="emp-reports-to" className="block text-xs font-bold text-slate-500 mb-1 uppercase">Reports to</label>
+                    <select id="emp-reports-to" value={form.reportingManager} onChange={e=>set('reportingManager',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
+                      <option value="">No one</option>
+                      {employees
+                        .filter(x => x._id !== emp._id && (x.status === 'ACTIVE' || x._id === form.reportingManager))
+                        .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+                        .map(x => <option key={x._id} value={x._id}>{x.name} ({(x.role || '').replace(/_/g, ' ').toLowerCase()})</option>)}
+                    </select>
+                    <p className="mt-1 text-xs text-slate-500">This manager sees their visits and targets, and can set targets for them.</p>
+                  </div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Experience (Yrs)</label><input type="number" step="0.5" value={form.experience} onChange={e=>set('experience',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                 </div>
               </div>
@@ -767,10 +784,10 @@ const HREmployees = ({ employees = [], onRefresh }) => {
           </div>
 
           <div className="flex gap-2">
-            <button onClick={() => setSettingsModal('role')} className="bg-white text-indigo-600 border border-indigo-100 px-4 py-2 rounded-md font-bold text-sm hover:bg-indigo-50 transition-colors shadow-sm flex items-center gap-2">
+            <button onClick={() => setSettingsModal('role')} className="btn-icon-sm bg-white text-indigo-600 border border-indigo-100 px-4 py-2 rounded-md font-bold text-sm hover:bg-indigo-50 transition-colors shadow-sm flex items-center gap-2">
               <Settings className="w-4 h-4" /> Roles
             </button>
-            <button onClick={() => setSettingsModal('department')} className="bg-white text-indigo-600 border border-indigo-100 px-4 py-2 rounded-md font-bold text-sm hover:bg-indigo-50 transition-colors shadow-sm flex items-center gap-2">
+            <button onClick={() => setSettingsModal('department')} className="btn-icon-sm bg-white text-indigo-600 border border-indigo-100 px-4 py-2 rounded-md font-bold text-sm hover:bg-indigo-50 transition-colors shadow-sm flex items-center gap-2">
               <Settings className="w-4 h-4" /> Departments
             </button>
           </div>
@@ -778,7 +795,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
           <button className="bg-emerald-500 text-white px-5 py-2 rounded-md font-bold text-sm hover:bg-emerald-600 transition-colors shadow-sm">
             Download Data
           </button>
-          <button onClick={() => setView('add')} className="bg-blue-600 text-white px-5 py-2 rounded-md font-bold text-sm hover:bg-blue-700 transition-colors shadow-sm flex items-center gap-2">
+          <button onClick={() => setView('add')} className="btn-icon-sm bg-blue-600 text-white px-5 py-2 rounded-md font-bold text-sm hover:bg-blue-700 transition-colors shadow-sm flex items-center gap-2">
             <Plus className="w-4 h-4" /> Add Employee
           </button>
         </div>
@@ -804,7 +821,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
       </div>
 
       {resetEmp && <ResetPasswordModal emp={resetEmp} onClose={() => setResetEmp(null)} />}
-      {editEmp && <EditEmployeeModal emp={editEmp} onClose={() => setEditEmp(null)} onRefresh={onRefresh} uniqueRoles={uniqueRoles} uniqueDepts={uniqueDepts} />}
+      {editEmp && <EditEmployeeModal emp={editEmp} employees={employees} onClose={() => setEditEmp(null)} onRefresh={onRefresh} uniqueRoles={uniqueRoles} uniqueDepts={uniqueDepts} />}
       {statusChangeEmp && <ChangeStatusModal emp={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onSubmit={(payload) => executeStatusChange(statusChangeEmp, payload)} />}
       {settingsModal && <SettingsModal open={true} onClose={() => setSettingsModal(null)} type={settingsModal} />}
     </div>

@@ -3,7 +3,7 @@ const Order = require('../src/domains/orders/order.model');
 const User = require('../src/domains/users/user.model');
 
 async function inspect() {
-  const MONGO_URI = 'mongodb+srv://prasadd313:Prasad123@cluster0.bv44x16.mongodb.net/gms_crm?retryWrites=true&w=majority&appName=Cluster0';
+  const MONGO_URI = process.env.MONGO_URI; // was a hard-coded Atlas URI with credentials (removed in security audit)
   await mongoose.connect(MONGO_URI);
   console.log('Connected to Atlas DB');
 

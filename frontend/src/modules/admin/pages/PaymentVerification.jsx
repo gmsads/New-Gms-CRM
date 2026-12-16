@@ -109,7 +109,7 @@ const PaymentVerification = () => {
               <div className="ml-auto shrink-0">
                 {canVerifyPayments && p.status === 'Pending' ? (
                   <button onClick={() => { setSelectedPayment(p); setRejectNote(''); }}
-                    className="h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-amber-500 shadow-lg shadow-slate-200 transition-all active:scale-95 animate-pulse flex items-center gap-2">
+                    className="btn-icon-sm h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-amber-500 shadow-lg shadow-slate-200 transition-all active:scale-95 animate-pulse flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4" /> Verify Payment
                   </button>
                 ) : (
@@ -130,7 +130,7 @@ const PaymentVerification = () => {
 
       {/* Verification Modal */}
       {selectedPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95">
             <div className="p-8 bg-gradient-to-br from-amber-50 to-orange-50 border-b flex justify-between items-center">
               <div>

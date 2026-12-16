@@ -135,7 +135,7 @@ const AdvancePaymentApprovals = () => {
         const pmtRecord = selected.order?.paymentRecords?.[0] || null;
         const balanceDue = (selected.grandTotal || 0) - (selected.advancePaid || 0);
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
             <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95">
               <div className="p-6 bg-slate-50 border-b flex justify-between items-center">
                 <div>

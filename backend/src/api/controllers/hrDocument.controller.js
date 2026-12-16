@@ -1,3 +1,4 @@
+const safeBody = require('../../utils/safeBody');
 const HRDocument = require('../../domains/hr/hrDocument.model');
 
 exports.getDocuments = async (req, res) => {
@@ -21,7 +22,7 @@ exports.createDocument = async (req, res) => {
 
 exports.updateDocument = async (req, res) => {
   try {
-    const document = await HRDocument.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const document = await HRDocument.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
     if (!document) return res.status(404).json({ message: 'Document not found' });
     res.json(document);
   } catch (err) {

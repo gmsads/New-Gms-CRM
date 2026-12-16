@@ -3,6 +3,10 @@ const cors    = require('cors'); // refreshed
 
 const app = express();
 
+// Behind nginx (docker-compose): trust the first proxy so req.ip is the real client,
+// otherwise every user shares nginx's IP and rate limits apply to the whole company.
+app.set('trust proxy', 1);
+
 // ── CORS ──────────────────────────────────────────────────────────────────────
 const envOrigins = process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : [];
 const allowedOrigins = [
@@ -29,8 +33,15 @@ app.use(cors({
 // Handle preflight for all routes
 app.options(/.*/, cors());
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  // Keep the raw bytes for webhook signature verification (X-Hub-Signature-256)
+  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/webhooks')) req.rawBody = buf; },
+}));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+// Strip Mongo operators ($ne, $gt, $where...) and prototype keys from every JSON/form body.
+app.use(require('./api/middlewares/sanitize').sanitizeBody);
 
 // Security Middlewares
 try {
@@ -61,8 +72,20 @@ app.use((req, res, next) => {
 });
 
 // Serve static files (like uploaded brochures)
-app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
-app.use('/api/uploads', express.static(path.join(__dirname, '../public/uploads')));
+// Uploaded files are user content: never let one run script on this origin.
+// SVG/HTML/XML get a sandboxing CSP; everything else keeps helmet's CSP and nosniff.
+const ACTIVE_TYPES = /\.(svg|svgz|html?|xhtml|xml|xsl)$/i;
+const uploadsStatic = express.static(path.join(__dirname, '../public/uploads'), {
+  dotfiles: 'deny',
+  setHeaders: (res, filePath) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (ACTIVE_TYPES.test(filePath)) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    }
+  },
+});
+app.use('/uploads', uploadsStatic);
+app.use('/api/uploads', uploadsStatic);
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get('/', (req, res) => res.json({ status: 'GMS CRM API running', time: new Date() }));
@@ -176,6 +199,7 @@ mountModule('/api/analytics', './api/routes/analytics.routes');
 
 // ── Operations Module ─────────────────────────────────────────────────────────
 mountModule('/api/vendors', './api/routes/vendor.routes');
+mountModule('/api/bank-accounts', './api/routes/bankAccount.routes');
 
 mountModule('/api/design', './api/routes/design.routes');
 mountModule('/api/production', './api/routes/production.routes');
@@ -190,9 +214,16 @@ mountModule('/api/telecrm', './domains/telecrm/routes/telecrm.routes');
 
 // ── Enterprise Communication Center Webhooks ──────────────────────────────────
 mountModule('/api/webhooks', './api/routes/notificationWebhook.routes');
+mountModule('/api/whatsapp', './api/routes/whatsapp.routes');
+mountModule('/api/communications', './api/routes/communicationChannel.routes');
+mountModule('/api/documents', './api/routes/documentSend.routes');
+mountModule('/api/public', './api/routes/publicDocument.routes');
 
 // ── Enterprise Workforce Intelligence & Timeline Engine ───────────────────────
 mountModule('/api/timeline', './api/routes/timeline.routes');
+mountModule('/api/notifications', './api/routes/notification.routes');
+mountModule('/api/issues', './api/routes/issue.routes');
+mountModule('/api/branches', './api/routes/branch.routes');
 
 // ── 404 catch ────────────────────────────────────────────────────────────────
 app.use((req, res) => res.status(404).json({ message: `Route ${req.method} ${req.path} not found` }));

@@ -18,18 +18,16 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('react') || id.includes('react-dom') || id.includes('react-router-dom')) {
+            // Match exact package dirs: the old `includes('react')` also swallowed unrelated
+            // packages (e.g. recharts' react-* deps), and forcing jspdf/recharts into named
+            // chunks pulled shared deps into them so both got preloaded on the login page.
+            if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
               return 'vendor';
             }
-            if (id.includes('lucide-react') || id.includes('framer-motion')) {
+            if (/[\\/]node_modules[\\/](lucide-react|framer-motion)[\\/]/.test(id)) {
               return 'ui';
             }
-            if (id.includes('recharts')) {
-              return 'charts';
-            }
-            if (id.includes('jspdf') || id.includes('jspdf-autotable') || id.includes('html2canvas')) {
-              return 'pdf';
-            }
+            // recharts, jspdf, xlsx: left to Rollup so they load only with the pages that use them
           }
         }
       }

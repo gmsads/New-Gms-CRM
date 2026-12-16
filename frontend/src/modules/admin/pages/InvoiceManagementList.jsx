@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { 
   Search, Calendar, Filter, FileText, CheckCircle, Clock, 
@@ -334,15 +335,13 @@ Regards,
           </select>
         </div>
         <div className="relative flex gap-2">
-          <input 
-            type="date" 
+          <DateInput 
             value={startDate}
             onChange={(e) => { setPage(1); setStartDate(e.target.value); }}
             className="w-full h-11 px-3 bg-white border border-slate-200 rounded-xl outline-none text-xs font-semibold"
             placeholder="Start Date"
           />
-          <input 
-            type="date" 
+          <DateInput 
             value={endDate}
             onChange={(e) => { setPage(1); setEndDate(e.target.value); }}
             className="w-full h-11 px-3 bg-white border border-slate-200 rounded-xl outline-none text-xs font-semibold"
@@ -456,7 +455,7 @@ Regards,
                             <button 
                               onClick={() => handleOpenRecordPayment(ord)}
                               title="Record Payment / Settle Balance"
-                              className="p-2 bg-emerald-50 hover:bg-emerald-600 hover:text-white rounded-lg transition-colors border border-emerald-100 shadow-sm text-emerald-600 font-bold flex items-center gap-1 px-2.5"
+                              className="btn-icon-sm p-2 bg-emerald-50 hover:bg-emerald-600 hover:text-white rounded-lg transition-colors border border-emerald-100 shadow-sm text-emerald-600 font-bold flex items-center gap-1 px-2.5"
                             >
                               <IndianRupee className="h-3.5 w-3.5" /> Pay
                             </button>
@@ -505,7 +504,7 @@ Regards,
 
       {/* Timeline / Audit Modal */}
       {selectedTimelineOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
           <div className="bg-white max-w-lg w-full rounded-3xl shadow-2xl p-6 overflow-hidden flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center pb-4 border-b">
               <div>
@@ -564,7 +563,7 @@ Regards,
 
       {/* Record Payment Modal */}
       {recordingPaymentFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
           <div className="bg-white max-w-md w-full rounded-3xl shadow-2xl p-6 overflow-hidden flex flex-col">
             <div className="flex justify-between items-center pb-4 border-b">
               <div className="flex items-center gap-2.5">

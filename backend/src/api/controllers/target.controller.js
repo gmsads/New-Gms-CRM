@@ -1,7 +1,25 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const Target = require('../../domains/targets/target.model');
 const User = require('../../domains/users/user.model');
 const Order = require('../../domains/orders/order.model');
+const Visit = require('../../domains/field/visits/visit.model');
+const { creditedSales } = require('../../services/fieldCredit.service');
+const Appointment = require('../../domains/sales/appointments/appointment.model');
+const { getManagedUserIds } = require('../../utils/team.helper');
+
+// Who sees and manages whose targets. Executives see only their own. Everyone else
+// gets the same team as orders and the dashboard (Team model, via getAccessibleUserIds),
+// plus anyone who reports to them directly; full-access roles get null (everyone).
+// Sales managers, branch heads and the admin-level heads set targets.
+const ASSIGNERS = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'BRANCH_HEAD'];
+// Fields an edit may change; ownership and the audit trail are never taken from the body.
+const EDITABLE = ['title', 'branch', 'department', 'employee', 'role', 'targetType', 'category', 'difficultyLevel',
+  'period', 'startDate', 'endDate', 'targetValue', 'achievedValue', 'weightage', 'notes', 'status'];
+
+const targetScope = getManagedUserIds;
+const inScope = (scope, employeeId) => !scope || scope.includes(String(employeeId));
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]));
 
 // Create a new target
 exports.assignTarget = async (req, res) => {
@@ -9,12 +27,31 @@ exports.assignTarget = async (req, res) => {
     const data = req.body;
     
     // Authorization check
-    if (!['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'BRANCH_HEAD'].includes(req.user.role)) {
+    if (!ASSIGNERS.includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'You are not authorized to assign targets.' });
+    }
+    if (!data?.employee || !inScope(await targetScope(req.user), data.employee)) {
+      return res.status(403).json({ success: false, message: 'You can only assign targets to people on your team.' });
+    }
+
+    // One live target per person, type and period. If another head already set it,
+    // show theirs instead of quietly adding a second, conflicting one.
+    if (data.startDate && data.endDate) {
+      const existing = await Target.findOne({
+        employee: data.employee, targetType: data.targetType,
+        status: { $nin: ['Expired', 'Missed'] },
+        startDate: { $lte: new Date(data.endDate) }, endDate: { $gte: new Date(data.startDate) },
+      }).populate('assignedBy', 'name role').lean();
+      if (existing) {
+        return res.status(409).json({
+          success: false, code: 'TARGET_EXISTS', data: existing,
+          message: `${existing.assignedBy?.name || 'Another head'} already set a ${existing.targetType.replace(' Target', '').toLowerCase()} target of ${existing.targetValue} for these dates.`,
+        });
+      }
     }
 
     const target = new Target({
-      ...data,
+      ...pick(data, EDITABLE),
       assignedBy: req.user._id,
       history: [{
         action: 'CREATED',
@@ -42,13 +79,17 @@ exports.updateTarget = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Target not found' });
     }
 
-    if (!['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'BRANCH_HEAD'].includes(req.user.role)) {
+    if (!ASSIGNERS.includes(req.user.role)) {
        return res.status(403).json({ success: false, message: 'You are not authorized to update targets.' });
+    }
+    const scope = await targetScope(req.user);
+    if (!inScope(scope, target.employee) || (updateData?.employee && !inScope(scope, updateData.employee))) {
+      return res.status(403).json({ success: false, message: 'You can only change targets for people on your team.' });
     }
 
     const previousValue = target.toObject();
 
-    Object.assign(target, updateData);
+    Object.assign(target, pick(updateData, EDITABLE));
     
     target.history.push({
       action: 'UPDATED',
@@ -75,7 +116,8 @@ exports.updateProgress = async (req, res) => {
     if (!target) return res.status(404).json({ success: false, message: 'Target not found' });
 
     // Allow employee to update their own target, or managers
-    if (target.employee.toString() !== req.user._id.toString() && !['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'BRANCH_HEAD'].includes(req.user.role)) {
+    const isOwn = target.employee.toString() === req.user._id.toString();
+    if (!isOwn && !(ASSIGNERS.includes(req.user.role) && inScope(await targetScope(req.user), target.employee))) {
       return res.status(403).json({ success: false, message: 'Not authorized to update this target progress.' });
     }
 
@@ -98,6 +140,28 @@ exports.updateProgress = async (req, res) => {
   }
 };
 
+// Visits and appointments that count as done for a target.
+const APPT_DONE = ['SALE_CONFIRMED', 'LOST', 'FOLLOWUP_REQUIRED', 'CLIENT_NOT_AVAILABLE'];
+
+// Work out what the person has actually done in the target's dates, so nobody has to
+// type progress in by hand. A manual figure still wins if it is higher.
+async function withLiveProgress(target) {
+  const emp = target.employee?._id || target.employee;
+  if (!emp) return target;
+  const range = { $gte: target.startDate, $lte: target.endDate };
+  let actual = null;
+  if (target.targetType === 'Revenue Target') {
+    // Orders closed with a field executive are shared (see fieldCredit.service).
+    actual = await creditedSales(emp, target.startDate, target.endDate);
+  } else if (target.targetType === 'Client Visits Target') {
+    actual = await Visit.countDocuments({ assignedTo: emp, status: 'Completed', $or: [{ 'checkOut.time': range }, { 'checkOut.time': null, scheduledDate: range }] });
+  } else if (target.targetType === 'Appointments Target') {
+    actual = await Appointment.countDocuments({ assignedTo: emp, status: { $in: APPT_DONE }, updatedAt: range });
+  }
+  if (actual !== null) target.achievedValue = Math.max(target.achievedValue || 0, actual);
+  return target;
+}
+
 // List targets with advanced filtering and RBAC
 exports.listTargets = async (req, res) => {
   try {
@@ -109,31 +173,15 @@ exports.listTargets = async (req, res) => {
 
     const filter = {};
 
-    // Strict RBAC Logic
-    if (['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC'].includes(req.user.role)) {
-      filter.employee = req.user._id; // Only see own targets
-    } else if (req.user.role === 'SALES_MANAGER') {
-      // Find all employees reporting to this manager (mock logic, adjust based on actual schema)
-      const teamMembers = await User.find({ reportingManager: req.user._id }).select('_id');
-      const teamIds = teamMembers.map(m => m._id);
-      teamIds.push(req.user._id); // include manager's own targets
-      filter.employee = { $in: teamIds };
-    } else if (req.user.role === 'BRANCH_HEAD') {
-      filter.branch = req.user.department; // Mock logic for branch
+    // Visibility: the shared team scope (see targetScope). An employee filter narrows
+    // within it and never widens it.
+    const scope = await targetScope(req.user);
+    if (employee && !inScope(scope, employee)) {
+      return res.json({ success: true, data: [], pagination: { total: 0, page: Number(page), pages: 0, hasMore: false } });
     }
-
-    // Apply URL filters
+    if (employee) filter.employee = employee;
+    else if (scope) filter.employee = { $in: scope };
     if (branch) filter.branch = branch;
-    if (employee && !['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC'].includes(req.user.role)) {
-      if (req.user.role === 'SALES_MANAGER') {
-        // If they provided an employee filter, ensure it's within their team (mocking this as a simple overwrite, but could add strict validation)
-        // Let's just use $and to ensure both conditions are met.
-        filter.$and = [{ employee: { $in: filter.employee.$in } }, { employee }];
-        delete filter.employee;
-      } else {
-        filter.employee = employee;
-      }
-    }
     if (department) filter.department = department;
     if (role) filter.role = role;
     if (period) filter.period = period;
@@ -142,7 +190,7 @@ exports.listTargets = async (req, res) => {
     if (status) filter.status = status;
 
     if (search) {
-      filter.title = { $regex: search, $options: 'i' };
+      filter.title = { $regex: escapeRegex(search), $options: 'i' };
     }
 
     const skip = (page - 1) * limit;
@@ -158,18 +206,7 @@ exports.listTargets = async (req, res) => {
       Target.countDocuments(filter)
     ]);
 
-    const targetsWithProgress = await Promise.all(targets.map(async (target) => {
-      if (target.targetType === 'Revenue Target' && target.employee) {
-        const orders = await Order.find({
-          salesExec: target.employee._id,
-          createdAt: { $gte: target.startDate, $lte: target.endDate },
-          status: { $nin: ['Cancelled'] }
-        }).select('grandTotal').lean();
-        const actualRevenue = orders.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
-        target.achievedValue = Math.max(target.achievedValue || 0, actualRevenue);
-      }
-      return target;
-    }));
+    const targetsWithProgress = await Promise.all(targets.map(withLiveProgress));
 
     res.json({
       success: true,
@@ -192,21 +229,13 @@ exports.getAnalytics = async (req, res) => {
     const { branch, employee, period } = req.query;
     const match = {};
 
-    // Basic RBAC
-    if (['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC'].includes(req.user.role)) {
-      match.employee = new mongoose.Types.ObjectId(req.user._id);
-    } else if (req.user.role === 'SALES_MANAGER') {
-      const teamMembers = await User.find({ reportingManager: req.user._id }).select('_id');
-      const teamIds = teamMembers.map(m => m._id);
-      teamIds.push(req.user._id);
-      match.employee = { $in: teamIds };
-    } else if (req.user.role === 'BRANCH_HEAD') {
-      match.branch = req.user.department;
+    const scope = await targetScope(req.user);
+    if (employee && (!inScope(scope, employee) || !mongoose.isValidObjectId(employee))) {
+      return res.json({ success: true, data: { overview: { totalAssigned: 0, achieved: 0, pending: 0, inProgress: 0, missed: 0 }, branchPerformance: [], topPerformers: [] } });
     }
-
-    // URL Filters
-    if (branch) match.branch = branch;
     if (employee) match.employee = new mongoose.Types.ObjectId(employee);
+    else if (scope) match.employee = { $in: scope.map((id) => new mongoose.Types.ObjectId(id)) };
+    if (branch) match.branch = branch;
     if (period) match.period = period;
 
     // Run aggregations
@@ -232,6 +261,8 @@ exports.getAnalytics = async (req, res) => {
       }},
       { $project: {
           branch: '$_id',
+          totalTargets: 1,
+          achievedTargets: 1,
           achievementRate: { $multiply: [{ $divide: ['$achievedTargets', { $cond: [{ $eq: ['$totalTargets', 0] }, 1, '$totalTargets'] }] }, 100] }
       }},
       { $sort: { achievementRate: -1 } }
@@ -274,3 +305,5 @@ exports.getAnalytics = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+exports.withLiveProgress = withLiveProgress;

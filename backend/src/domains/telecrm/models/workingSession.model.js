@@ -21,6 +21,7 @@ const workingSessionSchema = new mongoose.Schema(
       Lunch: { type: Number, default: 0 },
       Meeting: { type: Number, default: 0 },
       AfterCallWork: { type: Number, default: 0 },
+      Offline: { type: Number, default: 0 },
       Idle: { type: Number, default: 0 }
     },
     

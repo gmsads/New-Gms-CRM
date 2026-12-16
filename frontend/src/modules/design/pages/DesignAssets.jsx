@@ -28,7 +28,7 @@ const DesignAssets = () => {
       if (categoryParam !== 'All') q.append('category', categoryParam);
       if (searchQuery) q.append('search', searchQuery);
       
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const res = await fetch(`${apiUrl}/api/design/assets?${q.toString()}`, {
         headers: { Authorization: `Bearer ${user.token}` }
       });
@@ -49,34 +49,35 @@ const DesignAssets = () => {
   }, [categoryParam, searchQuery]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex justify-between items-center">
-        <div>
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:space-y-6 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-slate-900">Design Assets</h1>
           <p className="text-slate-500 text-sm mt-1">Centralized hub for all brand kits, templates, and archives.</p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium text-sm shadow-sm">
+        <button type="button" className="flex h-11 items-center gap-2 self-start px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium text-sm shadow-sm">
           <UploadCloud className="w-4 h-4" />
           Upload Asset
         </button>
       </div>
 
-      <div className="flex gap-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
         {/* Sidebar for Categories */}
-        <div className="w-64 shrink-0 bg-white border rounded-xl shadow-sm p-4 h-max">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 px-2">Categories</h3>
-          <nav className="space-y-1">
+        <div className="-mx-4 px-4 lg:mx-0 lg:h-max lg:w-64 lg:shrink-0 lg:rounded-xl lg:border lg:bg-white lg:p-4 lg:shadow-sm">
+          <h3 className="mb-3 hidden px-2 text-xs font-semibold text-slate-400 lg:block">Categories</h3>
+          <nav aria-label="Asset categories" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:block lg:space-y-1 lg:overflow-visible lg:pb-0">
             {ASSET_CATEGORIES.map(cat => (
               <button
                 key={cat.id}
                 onClick={() => setSearchParams({ category: cat.id })}
-                className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg transition-colors ${
+                aria-current={categoryParam === cat.id ? 'page' : undefined}
+                className={`flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm transition-colors lg:h-auto lg:w-full lg:gap-3 lg:rounded-lg lg:px-3 lg:py-2 ${
                   categoryParam === cat.id
-                    ? 'bg-indigo-50 text-indigo-700 font-medium'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-indigo-600 text-white font-semibold lg:bg-indigo-50 lg:text-indigo-700'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900 lg:bg-transparent lg:ring-0 lg:hover:bg-slate-50'
                 }`}
               >
-                <cat.icon className={`w-4 h-4 ${categoryParam === cat.id ? 'text-indigo-600' : 'text-slate-400'}`} />
+                <cat.icon className={`w-4 h-4 ${categoryParam === cat.id ? 'text-white lg:text-indigo-600' : 'text-slate-400'}`} />
                 {cat.label}
               </button>
             ))}
@@ -84,16 +85,16 @@ const DesignAssets = () => {
         </div>
 
         {/* Main Content */}
-        <div className="flex-1 space-y-4">
-          <div className="bg-white border rounded-xl shadow-sm p-4 flex justify-between items-center">
-            <div className="relative w-96">
+        <div className="min-w-0 flex-1 space-y-4">
+          <div className="flex flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
+            <div className="relative w-full sm:w-96">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input 
                 type="text" 
                 placeholder="Search tags, brand, or keywords..." 
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all bg-slate-50"
+                className="h-11 w-full pl-9 pr-4 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all bg-slate-50"
               />
             </div>
             <div className="text-sm text-slate-500">
@@ -115,9 +116,9 @@ const DesignAssets = () => {
               <p className="text-sm">Try adjusting your filters or upload a new asset to this category.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
               {assets.map(asset => (
-                <div key={asset._id} className="bg-white border rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow group relative flex flex-col">
+                <div key={asset._id} className="min-w-0 bg-white border rounded-xl p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow group relative flex flex-col">
                   <div className="w-full aspect-square bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-center mb-3 overflow-hidden">
                     {/* Placeholder for image preview */}
                     {asset.fileType?.startsWith('image/') ? (

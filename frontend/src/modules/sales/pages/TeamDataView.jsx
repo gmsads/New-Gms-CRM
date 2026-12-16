@@ -5,8 +5,9 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import { orderApi } from '../../../services/api';
 import ImportExcelModal from '../../../components/ui/ImportExcelModal';
-import { downloadOrderTemplate as downloadTemplateHelper } from '../../../utils/orderExcel';
+import { downloadOrderTemplate as downloadTemplateHelper, BULK_IMPORT_ROLES } from '../../../utils/orderExcel';
 import { SalesProspects, SalesOrders, SalesFollowups, SalesAppointments, SalesQuotations } from './ExecDashboard';
+import { TeamPerformance, TeamTargets } from './TeamInsights';
 
 const EmptyState = ({ title, desc }) => (
   <div className="flex flex-col items-center justify-center p-12 border-2 border-dashed border-slate-200 rounded-3xl bg-slate-50">
@@ -78,6 +79,10 @@ export const TeamDataView = ({ viewType = 'orders' }) => {
     }
   };
 
+  // These two pages carry their own header and period controls.
+  if (viewType === 'performance') return <TeamPerformance />;
+  if (viewType === 'targets') return <TeamTargets />;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -93,15 +98,15 @@ export const TeamDataView = ({ viewType = 'orders' }) => {
           </div>
         </div>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-          {viewType === 'orders' && ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user?.role) && (
+          {viewType === 'orders' && BULK_IMPORT_ROLES.includes(user?.role) && (
             <button
               onClick={() => setShowImportModal(true)}
-              className="w-full sm:w-auto bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex justify-center items-center gap-2 hover:bg-blue-700 transition-colors shadow-sm"
+              className="btn-icon-sm w-full sm:w-auto bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-bold flex justify-center items-center gap-2 hover:bg-blue-700 transition-colors shadow-sm"
             >
               <FileSpreadsheet className="h-4 w-4" /> Import from Excel
             </button>
           )}
-          <button onClick={() => setRefreshKey(prev => prev + 1)} className="w-full sm:w-auto px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 shadow-sm flex justify-center items-center gap-2 hover:bg-slate-50 transition-colors">
+          <button onClick={() => setRefreshKey(prev => prev + 1)} className="btn-icon-sm w-full sm:w-auto px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 shadow-sm flex justify-center items-center gap-2 hover:bg-slate-50 transition-colors">
             <RefreshCw className="h-4 w-4" /> Sync
           </button>
         </div>

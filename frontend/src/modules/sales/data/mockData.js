@@ -41,12 +41,12 @@ export const whatsappTemplates = [
 ];
 
 export const STAGE_COLORS = {
-  Lead:        { bg: 'bg-gray-100',    text: 'text-gray-700',   hex: '#94a3b8' },
-  Prospect:    { bg: 'bg-blue-100',    text: 'text-blue-700',   hex: '#60a5fa' },
-  'Follow-up': { bg: 'bg-amber-100',   text: 'text-amber-700',  hex: '#f59e0b' },
-  Appointment: { bg: 'bg-purple-100',  text: 'text-purple-700', hex: '#a78bfa' },
-  Won:         { bg: 'bg-green-100',   text: 'text-green-700',  hex: '#10b981' },
-  Lost:        { bg: 'bg-red-100',     text: 'text-red-700',    hex: '#ef4444' },
+  Lead:        { bg: 'bg-gray-100',    text: 'text-gray-700',   hex: '#858CA3' },
+  Prospect:    { bg: 'bg-blue-100',    text: 'text-blue-700',   hex: '#7C81D1' },
+  'Follow-up': { bg: 'bg-amber-100',   text: 'text-amber-700',  hex: '#D99A1E' },
+  Appointment: { bg: 'bg-purple-100',  text: 'text-purple-700', hex: '#A5A9E2' },
+  Won:         { bg: 'bg-green-100',   text: 'text-green-700',  hex: '#23935F' },
+  Lost:        { bg: 'bg-red-100',     text: 'text-red-700',    hex: '#DC4545' },
 };
 
 export const PRIORITY_COLORS = {

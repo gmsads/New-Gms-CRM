@@ -5,10 +5,22 @@ import { useAuth } from '../../../../../context/AuthContext';
 import { AssignAppointmentModal, UpdateAppointmentRemarkModal, CreateOrderModal } from '../../Panels';
 import { orderApi } from '../../../../../services/api';
 import { appointmentApi } from '../../../../../services/api';
+import { useLocation } from 'react-router-dom';
+import DashFilterNote from '../../../../../components/ui/DashFilterNote';
+import { readDash, inDashPeriod, APPT_GROUPS } from '../../../../../utils/dashLink';
 
 export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
   const { user } = useAuth();
-  const { appointments, loading, fetchAppointments } = useAppointments();
+  const { appointments: allAppointments, loading, fetchAppointments } = useAppointments();
+  const location = useLocation();
+  const dash = readDash(location.search);
+  // Narrowed by a dashboard chart click: period and status group.
+  const appointments = (allAppointments || []).filter((a) => {
+    if (!inDashPeriod(a.date || a.createdAt || a.startTime, dash)) return false;
+    const g = APPT_GROUPS[dash.appt];
+    if (g && !(g.includes(a.status) || (dash.appt === 'pending' && !a.status))) return false;
+    return true;
+  });
   const [showAssign, setShowAssign] = useState(null);
   const [showCreateOrder, setShowCreateOrder] = useState(null);
 
@@ -24,21 +36,32 @@ export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
   const handleAssign = (apt) => setShowAssign(apt);
   const handleCreateOrder = (apt) => setShowCreateOrder(apt);
 
+  const [savingOrder, setSavingOrder] = useState(false);
   const handleOrderSubmit = async (orderData) => {
+    if (savingOrder) return; // a second tap while saving would create a duplicate order
+    setSavingOrder(true);
     try {
       const res = await orderApi.create(orderData, user.token);
-      if (res.success && res.order) {
-        await appointmentApi.linkOrder(showCreateOrder._id, { orderId: res.order._id }, user.token);
+      // The server returns the new order as `data` (older code read `order`).
+      const order = res.data || res.order;
+      if (res.success) {
+        if (order?._id) {
+          await appointmentApi.linkOrder(showCreateOrder._id, { orderId: order._id }, user.token)
+            .catch((e) => alert(`Order ${order.orderNumber || ''} was created, but linking it to this appointment failed: ${e.message}`));
+        }
         setShowCreateOrder(null);
         fetchAppointments();
       }
     } catch (err) {
       alert(err.message || 'Failed to create order');
+    } finally {
+      setSavingOrder(false);
     }
   };
 
   return (
     <>
+      <div className="mb-4 empty:hidden"><DashFilterNote count={appointments.length} /></div>
       <AppointmentsPage 
         appointments={appointments} 
         loading={loading} 

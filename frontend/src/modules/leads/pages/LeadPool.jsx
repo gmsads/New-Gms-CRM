@@ -167,10 +167,10 @@ export default function LeadPool() {
           <p className="text-xs text-muted-foreground">Universal master repository storing acquisition data across all 12 channels.</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={handleExportCSV} className="px-3.5 py-2 border rounded-xl text-xs font-semibold hover:bg-muted flex items-center gap-1.5">
+          <button onClick={handleExportCSV} className="btn-icon-sm px-3.5 py-2 border rounded-xl text-xs font-semibold hover:bg-muted flex items-center gap-1.5">
             <Download className="h-4 w-4" /> Export CSV
           </button>
-          <button onClick={() => setShowNewModal(true)} className="px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl shadow hover:bg-primary/90 text-xs flex items-center gap-1.5">
+          <button onClick={() => setShowNewModal(true)} className="btn-icon-sm px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl shadow hover:bg-primary/90 text-xs flex items-center gap-1.5">
             <Plus className="h-4 w-4" /> Manual Entry
           </button>
         </div>
@@ -371,7 +371,7 @@ export default function LeadPool() {
 
       {/* Manual Entry Modal */}
       {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-card border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <h3 className="font-bold text-base">Create Manual Lead</h3>
             <form onSubmit={handleCreateLead} className="space-y-3 text-xs">

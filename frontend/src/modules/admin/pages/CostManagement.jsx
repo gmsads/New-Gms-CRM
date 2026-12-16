@@ -159,14 +159,14 @@ const CostManagement = () => {
           <button 
             onClick={handleSavePrices}
             disabled={loading}
-            className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-all shadow-md disabled:opacity-50"
+            className="btn-icon-sm flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-all shadow-md disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             Save Pricing
           </button>
           <button 
             onClick={() => setShowManageModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all shadow-md shadow-indigo-100"
+            className="btn-icon-sm flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all shadow-md shadow-indigo-100"
           >
             <Settings2 className="h-4 w-4" />
             Manage Categories
@@ -295,7 +295,7 @@ const CostManagement = () => {
 
       {/* Manage Client Categories Popup Modal */}
       {showManageModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl flex flex-col max-h-[85vh] border animate-in fade-in zoom-in-95 duration-200">
             <div className="flex justify-between items-center pb-4 border-b">
               <div>
@@ -357,7 +357,7 @@ const CostManagement = () => {
                       type="button"
                       disabled={deletingId === ct._id}
                       onClick={() => handleDeleteCategory(ct._id)}
-                      className="text-rose-600 hover:bg-rose-50 p-2 rounded-xl text-xs font-bold transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 flex items-center gap-1"
+                      className="btn-icon-sm text-rose-600 hover:bg-rose-50 p-2 rounded-xl text-xs font-bold transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 flex items-center gap-1"
                     >
                       <Trash2 className="h-4 w-4" />
                       {deletingId === ct._id ? '...' : 'Delete'}

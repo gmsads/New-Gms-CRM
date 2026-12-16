@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../../context/AuthContext';
 import { invoiceApi } from '../../../../services/api';
-import { FileText, Search, Loader2, AlertCircle, XCircle, ChevronLeft, ChevronRight, Eye, ShieldCheck, CheckCircle2, TrendingUp, XOctagon, Edit3, Trash2 } from 'lucide-react';
+import { FileText, Search, Loader2, AlertCircle, XCircle, ChevronLeft, ChevronRight, Eye, ShieldCheck, CheckCircle2, TrendingUp, XOctagon, Edit3, Trash2, Send } from 'lucide-react';
 import { ViewInvoiceModal } from '../../../../components/common/DocumentPreviews';
+import SendDocumentDialog from '../../../../components/common/SendDocumentDialog';
 
 const InvoiceManagementList = () => {
   const { user } = useAuth();
@@ -17,6 +18,7 @@ const InvoiceManagementList = () => {
   
   // Viewer state
   const [viewingInvoice, setViewingInvoice] = useState(null);
+  const [sendingInvoice, setSendingInvoice] = useState(null);
   const [tab, setTab] = useState('All'); // All, GST, NON_GST
   const [gstType, setGstType] = useState('All'); // All, INTRA_STATE, INTER_STATE
   const [search, setSearch] = useState('');
@@ -302,7 +304,7 @@ const InvoiceManagementList = () => {
                             onClick={() => {
                               if (invoice.order?._id) navigate(`/orders/${invoice.order._id}`);
                             }}
-                            className="h-8 px-3 rounded-lg bg-indigo-50 text-indigo-600 flex items-center gap-1.5 text-xs font-bold hover:bg-indigo-600 hover:text-white transition-colors shadow-sm"
+                            className="btn-icon-sm h-8 px-3 rounded-lg bg-indigo-50 text-indigo-600 flex items-center gap-1.5 text-xs font-bold hover:bg-indigo-600 hover:text-white transition-colors shadow-sm"
                           >
                             <Eye className="h-3.5 w-3.5" /> View Details
                           </button>
@@ -316,6 +318,17 @@ const InvoiceManagementList = () => {
                           >
                             <Edit3 className="h-4 w-4" />
                           </button>
+
+                          {invoice.status === 'ISSUED' && (
+                            <button
+                              onClick={() => setSendingInvoice(invoice)}
+                              className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center hover:bg-emerald-600 hover:text-white transition-colors shadow-sm"
+                              title="Send to client (Email / WhatsApp / SMS)"
+                              aria-label={`Send invoice ${invoice.invoiceNumber} to client`}
+                            >
+                              <Send className="h-4 w-4" />
+                            </button>
+                          )}
 
                           {invoice.status === 'ISSUED' && ['MD_CEO', 'CEO', 'ADMIN', 'ACCOUNTS'].includes(user?.role) && (
                             <button 
@@ -363,7 +376,10 @@ const InvoiceManagementList = () => {
       </div>
 
       {viewingInvoice && (
-        <ViewInvoiceModal order={viewingInvoice.order || viewingInvoice} onClose={() => setViewingInvoice(null)} />
+        <ViewInvoiceModal order={viewingInvoice.order || viewingInvoice} invoiceId={viewingInvoice.status === 'ISSUED' ? viewingInvoice._id : undefined} onClose={() => setViewingInvoice(null)} />
+      )}
+      {sendingInvoice && (
+        <SendDocumentDialog type="invoice" id={sendingInvoice._id} onClose={() => setSendingInvoice(null)} />
       )}
     </div>
   );

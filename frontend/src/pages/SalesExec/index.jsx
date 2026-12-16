@@ -1,3 +1,4 @@
+import DateInput from '../../components/ui/DateInput';
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -7,6 +8,7 @@ import { ProspectTable } from './components/ProspectTable';
 import { OrderList, PaymentUploadModal, OrderDetailsModal, PhoneSearchModal, ProspectDetailsModal, CreateProspectModal, UpdateStatusModal, ScheduleAppointmentModal, OrderSearchModal, OrderClientDetailsModal, CreateOrderModal, AssignAppointmentModal, UpdateAppointmentRemarkModal } from './components/Panels';
 import QuotationBuilder from './components/QuotationBuilder';
 import { ImportExcelModal } from '../../components/ui/ImportExcelModal';
+import { BULK_IMPORT_ROLES } from '../../utils/orderExcel';
 import { prospectApi, orderApi, appointmentApi, paymentApi, approvalApi, leaveApi } from '../../services/api';
 
 const useProspectFlow = (user, onSaved) => {
@@ -305,10 +307,10 @@ const SalesExecDashboard = () => {
     appointments: 0,
     pendingPayments: { amount: 0, count: 0 },
     analysis: [
-      { name: 'Active Sales', value: 0, color: '#3b82f6' },
-      { name: 'Cancelled', value: 0, color: '#1e293b' },
-      { name: 'Pending', value: 0, color: '#f97316' },
-      { name: 'Delivered', value: 0, color: '#e2e8f0' },
+      { name: 'Active Sales', value: 0, color: '#2559A7' },
+      { name: 'Cancelled', value: 0, color: '#252A3C' },
+      { name: 'Pending', value: 0, color: '#f47230' },
+      { name: 'Delivered', value: 0, color: '#E2E5EE' },
     ],
     clientOverview: [],
     recentOrders: []
@@ -366,7 +368,7 @@ const SalesExecDashboard = () => {
       const clientMap = {};
       ords.forEach(o => {
         const name = o.clientSnapshot?.company || o.clientSnapshot?.name || 'Unknown';
-        if (!clientMap[name]) clientMap[name] = { name, orders: 0, amount: 0, fill: '#3b82f6' };
+        if (!clientMap[name]) clientMap[name] = { name, orders: 0, amount: 0, fill: '#2559A7' };
         clientMap[name].orders += 1;
         clientMap[name].amount += o.grandTotal;
       });
@@ -384,10 +386,10 @@ const SalesExecDashboard = () => {
         appointments: apps.filter(a => a.status !== 'SALE_CONFIRMED' && a.status !== 'LOST' && a.status !== 'CANCELLED').length,
         pendingPayments: { amount: pendingAmount, count: pendingOrders.length },
         analysis: [
-          { name: 'Confirmed', value: oStats.confirmed || 0, color: '#3b82f6' },
-          { name: 'Cancelled', value: oStats.cancelled || 0, color: '#ef4444' },
-          { name: 'In Prod', value: oStats.inProduction || 0, color: '#f97316' },
-          { name: 'Completed', value: oStats.completed || 0, color: '#10b981' },
+          { name: 'Confirmed', value: oStats.confirmed || 0, color: '#2559A7' },
+          { name: 'Cancelled', value: oStats.cancelled || 0, color: '#DC4545' },
+          { name: 'In Prod', value: oStats.inProduction || 0, color: '#f47230' },
+          { name: 'Completed', value: oStats.completed || 0, color: '#23935F' },
         ],
         clientOverview,
         recentOrders: ords.slice(0, 5)
@@ -453,7 +455,7 @@ const SalesExecDashboard = () => {
             <div className="flex flex-wrap gap-4">
               <button 
                 onClick={() => setShowPhoneSearch(true)}
-                className="flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3.5 font-bold transition-all hover:bg-blue-500 hover:shadow-lg active:scale-95"
+                className="btn-icon-sm flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3.5 font-bold transition-all hover:bg-blue-500 hover:shadow-lg active:scale-95"
               >
                 <UserPlus className="h-5 w-5" />
                 <span>New Prospect</span>
@@ -972,8 +974,8 @@ export const SalesProspects = () => {
         </div>
         <button 
           onClick={() => setShowPhoneSearch(true)}
-          className="flex items-center gap-2 h-10 px-4 rounded-xl text-white text-sm font-semibold transition-opacity hover:opacity-90 shadow-sm shrink-0"
-          style={{ background: 'linear-gradient(135deg, #2563eb, #1d4ed8)' }}
+          className="btn-icon-sm flex items-center gap-2 h-10 px-4 rounded-xl text-white text-sm font-semibold transition-opacity hover:opacity-90 shadow-sm shrink-0"
+          style={{ background: 'linear-gradient(135deg, #2559A7, #393185)' }}
         >
           <UserPlus className="h-4 w-4" /> Create Prospect
         </button>
@@ -1039,8 +1041,8 @@ export const SalesOrders = () => {
         </div>
         <button 
           onClick={() => setShowOrderSearch(true)}
-          className="flex items-center gap-2 h-10 px-4 rounded-xl text-white text-sm font-semibold transition-opacity hover:opacity-90 shadow-sm shrink-0"
-          style={{ background: 'linear-gradient(135deg, #10b981, #059669)' }}
+          className="btn-icon-sm flex items-center gap-2 h-10 px-4 rounded-xl text-white text-sm font-semibold transition-opacity hover:opacity-90 shadow-sm shrink-0"
+          style={{ background: 'linear-gradient(135deg, #23935F, #18794D)' }}
         >
           <Plus className="h-4 w-4" /> Create Order
         </button>
@@ -1051,7 +1053,7 @@ export const SalesOrders = () => {
         onUploadPayment={(o) => setPaymentOrder(o)} 
         onViewDetails={(o) => setSelectedOrder(o)}
         onLineItemUpdated={fetchOrders}
-        onBulkImport={() => setShowImportModal(true)}
+        onBulkImport={BULK_IMPORT_ROLES.includes(user?.role) ? () => setShowImportModal(true) : undefined}
       />
       {renderOrderModals()}
       {showImportModal && (
@@ -1114,7 +1116,7 @@ export const SalesPayments = () => {
         <div className="flex items-center gap-3">
           <button 
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-2xl font-bold hover:bg-blue-700 transition-colors shadow-sm"
+            className="btn-icon-sm flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-2xl font-bold hover:bg-blue-700 transition-colors shadow-sm"
           >
             <Plus className="h-4 w-4" /> Request Leave
           </button>
@@ -1131,7 +1133,7 @@ export const SalesPayments = () => {
 
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setIsModalOpen(false)} />
+          <div className="absolute inset-0 modal-backdrop" onClick={() => setIsModalOpen(false)} />
           <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl p-6">
             <div className="flex items-center justify-between border-b pb-4 mb-4 border-slate-100">
               <h2 className="text-xl font-bold text-slate-800">Request Leave</h2>
@@ -1150,11 +1152,11 @@ export const SalesPayments = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">From Date</label>
-                  <input type="date" required value={form.fromDate} onChange={e => setForm({...form, fromDate: e.target.value})} className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm focus:border-blue-500 outline-none" />
+                  <DateInput required value={form.fromDate} onChange={e => setForm({...form, fromDate: e.target.value})} className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm focus:border-blue-500 outline-none" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">To Date</label>
-                  <input type="date" required value={form.toDate} onChange={e => setForm({...form, toDate: e.target.value})} className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm focus:border-blue-500 outline-none" />
+                  <DateInput required value={form.toDate} onChange={e => setForm({...form, toDate: e.target.value})} className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm focus:border-blue-500 outline-none" />
                 </div>
               </div>
               <div>

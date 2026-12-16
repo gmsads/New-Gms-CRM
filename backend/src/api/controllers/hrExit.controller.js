@@ -1,3 +1,4 @@
+const safeBody = require('../../utils/safeBody');
 const ExitProcess = require('../../domains/hr/exitProcess.model');
 
 exports.getExitProcesses = async (req, res) => {
@@ -21,7 +22,7 @@ exports.createExitProcess = async (req, res) => {
 
 exports.updateExitProcess = async (req, res) => {
   try {
-    const exit = await ExitProcess.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const exit = await ExitProcess.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
     if (!exit) return res.status(404).json({ message: 'Exit process not found' });
     res.json(exit);
   } catch (err) {

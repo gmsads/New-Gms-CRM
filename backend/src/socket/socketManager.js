@@ -6,6 +6,13 @@ try {
 }
 
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../config/jwt');
+
+const DEFAULT_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://crm.globalmarketingsolutions.in',
+];
 
 let io;
 
@@ -17,20 +24,36 @@ const initSocket = (server) => {
 
   io = new Server(server, {
     cors: {
-      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      // Same allow-list as the HTTP API (was hard-coded to localhost, breaking production sockets)
+      origin: [...DEFAULT_ORIGINS, ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()) : [])],
       methods: ['GET', 'POST'],
       credentials: true
     }
   });
 
   // Authentication Middleware
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
       if (!token) return next(new Error('Authentication error: Token missing'));
 
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-      socket.user = decoded; // { id, role, ... }
+      const decoded = jwt.verify(token, getJwtSecret());
+      // The JWT only carries { id }; load role/status so role rooms actually work
+      // and deactivated users cannot hold a live socket.
+      const User = require('../domains/users/user.model');
+      const user = await User.findById(decoded.id).select('role status mustChangePassword passwordChangedAt').lean();
+      if (!user || !['ACTIVE', 'PROBATION'].includes(user.status)) {
+        return next(new Error('Authentication error: Account not allowed'));
+      }
+      // Same rules as protect(): revoked tokens and temporary passwords get no live socket.
+      if (user.passwordChangedAt && decoded.iat * 1000 < new Date(user.passwordChangedAt).getTime()) {
+        return next(new Error('Authentication error: Password was changed'));
+      }
+      if (user.mustChangePassword) {
+        return next(new Error('Authentication error: Password change required'));
+      }
+      const role = ['CEO', 'MD', 'MD_CEO'].includes(user.role) ? 'ADMIN' : user.role;
+      socket.user = { id: String(decoded.id), role };
       next();
     } catch (err) {
       next(new Error('Authentication error: Invalid token'));
@@ -63,6 +86,9 @@ const initSocket = (server) => {
 
     // 3. Handle explicit room joins (e.g. for specific records)
     socket.on('join_room', (roomName) => {
+      // Personal and role rooms are assigned by the server only; letting clients join them
+      // allowed any user to receive another user's (or the ADMIN role's) events.
+      if (typeof roomName !== 'string' || /^(user|role)_/.test(roomName)) return;
       socket.join(roomName);
     });
 

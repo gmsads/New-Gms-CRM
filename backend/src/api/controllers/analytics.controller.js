@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const Order = require('../../domains/orders/order.model');
 const Prospect = require('../../domains/sales/prospects/prospect.model');
 const User = require('../../domains/users/user.model');
@@ -31,7 +32,7 @@ exports.getDashboardStats = async (req, res) => {
 
     // ── Apply Area Filter ─────────────────────────────────────────────────────
     if (area) {
-      filter.deliveryAddress = { $regex: area, $options: 'i' };
+      filter.deliveryAddress = { $regex: escapeRegex(area), $options: 'i' };
     }
 
     // ── Trend Data Calculation (Weekly & Monthly) ─────────────────────────────
@@ -73,8 +74,11 @@ exports.getDashboardStats = async (req, res) => {
                   revenue: { $sum: { $ifNull: ['$lineItems.amount', { $multiply: ['$lineItems.quantity', '$lineItems.unitPrice'] }] } }
                 }
               },
-              { $sort: { quantity: -1 } },
-              { $limit: 10 }
+              // Tie-breakers make the order deterministic: sorting on quantity alone returned
+              // tied products in a different order on every request. No top-10 cut here, or
+              // "least" would just be ranks 6-10 instead of the lowest sellers.
+              { $sort: { quantity: -1, revenue: -1, _id: 1 } },
+              { $limit: 500 }
             ],
             clientStats: [
               {
@@ -84,7 +88,7 @@ exports.getDashboardStats = async (req, res) => {
                   revenue: { $sum: '$grandTotal' }
                 }
               },
-              { $sort: { revenue: -1 } },
+              { $sort: { revenue: -1, _id: 1 } },
               { $limit: 10 }
             ],
             execStats: [
@@ -111,7 +115,7 @@ exports.getDashboardStats = async (req, res) => {
                   orders: 1
                 }
               },
-              { $sort: { revenue: -1 } }
+              { $sort: { revenue: -1, _id: 1 } }
             ]
           }
         }
@@ -151,8 +155,9 @@ exports.getDashboardStats = async (req, res) => {
     const stats = mainStats[0] || { totalSales: 0, totalPaid: 0, totalPending: 0, count: 0 };
 
     // Sort products for top/least
+    // Non-overlapping: top is the first 5, least comes from what remains (lowest first).
     const topProducts = productStats.slice(0, 5);
-    const leastProducts = productStats.length > 5 ? productStats.slice(-5).reverse() : [];
+    const leastProducts = productStats.slice(5).slice(-5).reverse();
 
     // Process Weekly Data
     const weeklyTrends = [
@@ -218,6 +223,39 @@ exports.getDashboardStats = async (req, res) => {
     });
   } catch (err) {
     console.error('[ANALYTICS_ERROR]', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── GET /api/analytics/dashboard-summary ─────────────────────────────────────
+// Grouped totals for the main dashboard (see services/dashboardSummary.service.js).
+const dashboardSummary = require('../../services/dashboardSummary.service');
+
+exports.getDashboardSummary = async (req, res) => {
+  try {
+    const data = await dashboardSummary.getDashboardSummary(req.user, req.query);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── GET /api/analytics/sidebar-badges ────────────────────────────────────────
+exports.getSidebarBadges = async (req, res) => {
+  try {
+    const data = await dashboardSummary.getSidebarBadges(req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// GET /api/analytics/team-performance: per-person totals and targets for a period.
+exports.getTeamPerformance = async (req, res) => {
+  try {
+    const data = await dashboardSummary.getTeamPerformance(req.user, req.query);
+    res.json({ success: true, data });
+  } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 };

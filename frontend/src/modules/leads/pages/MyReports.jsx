@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
@@ -192,15 +193,13 @@ export default function MyReports() {
       {dateFilter === 'custom' && (
         <div className="flex items-center gap-3 bg-muted/30 p-4 rounded-2xl border border-border animate-in slide-in-from-top-2">
           <span className="text-xs font-bold text-muted-foreground uppercase">Select Range:</span>
-          <input
-            type="date"
+          <DateInput
             value={customStart}
             onChange={(e) => setCustomStart(e.target.value)}
             className="bg-background border rounded-xl px-3 py-1.5 text-xs font-semibold text-foreground"
           />
           <span className="text-muted-foreground text-xs">to</span>
-          <input
-            type="date"
+          <DateInput
             value={customEnd}
             onChange={(e) => setCustomEnd(e.target.value)}
             className="bg-background border rounded-xl px-3 py-1.5 text-xs font-semibold text-foreground"
@@ -260,7 +259,7 @@ export default function MyReports() {
               <h2 className="text-base font-bold text-foreground">Call Activity Report</h2>
               <button 
                 onClick={handleExport}
-                className="flex items-center gap-2 bg-muted/50 hover:bg-muted px-3 py-1.5 rounded-lg text-sm font-semibold transition-all border border-border"
+                className="btn-icon-sm flex items-center gap-2 bg-muted/50 hover:bg-muted px-3 py-1.5 rounded-lg text-sm font-semibold transition-all border border-border"
               >
                 <Download className="h-4 w-4" /> Export CSV
               </button>

@@ -6,15 +6,38 @@
 const phoneService = require('../../../utils/phone.service');
 const configService = require('../../../core/config/config.service');
 const communicationRegistryService = require('./communicationRegistry.service');
+const whatsappOptIn = require('./whatsappOptIn.service');
+
+const OPT_IN_REASON = 'Recipient has not opted in to WhatsApp messages';
 
 class PolicyResolverService {
   /**
-   * Resolves target channels and validates recipient contacts for a domain event.
-   * @param {string} eventName 
-   * @param {Object} payload 
-   * @returns {Promise<{ allowed: boolean, channels: Array<string>, recipientPhone: string|null, reason?: string, plan?: Object }>}
+   * Resolves target channels and validates recipient contacts for a domain event,
+   * then removes WHATSAPP when the recipient has not opted in.
+   * @param {string} eventName
+   * @param {Object} payload
+   * @returns {Promise<{ allowed: boolean, channels: Array<string>, recipientPhone: string|null, reason?: string, plan?: Object, optInSkipped?: boolean }>}
    */
   async resolve(eventName, payload = {}) {
+    const result = await this._resolveChannels(eventName, payload);
+    if (!result.allowed || !result.channels.includes('WHATSAPP')) return result;
+
+    const rawPhone = payload?.clientSnapshot?.phone || payload?.client?.phone || payload?.prospect?.phone || payload?.phone || null;
+    if (await whatsappOptIn.isOptedIn(payload, rawPhone)) return result;
+
+    console.log(`[PolicyResolver] ${eventName}: WhatsApp skipped — ${OPT_IN_REASON}.`);
+    const channels = result.channels.filter((c) => c !== 'WHATSAPP');
+    const plan = result.plan
+      ? { ...result.plan, channels: result.plan.channels.filter((c) => c.channel !== 'WHATSAPP') }
+      : result.plan;
+
+    if (!channels.length) {
+      return { ...result, allowed: false, channels: [], plan, reason: OPT_IN_REASON, optInSkipped: true };
+    }
+    return { ...result, channels, plan, optInSkipped: true, reason: OPT_IN_REASON };
+  }
+
+  async _resolveChannels(eventName, payload = {}) {
     // Extract raw phone number from payload (Order/Payment clientSnapshot or prospect)
     const rawPhone = payload?.clientSnapshot?.phone 
                   || payload?.client?.phone 

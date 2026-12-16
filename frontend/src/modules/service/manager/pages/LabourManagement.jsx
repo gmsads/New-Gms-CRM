@@ -19,7 +19,7 @@ const LabourManagement = () => {
   const fetchLabour = async () => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const res = await fetch(`${apiUrl}/api/labour`, {
         headers: { Authorization: `Bearer ${user.token}` }
       });
@@ -41,7 +41,7 @@ const LabourManagement = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const url = editingId ? `${apiUrl}/api/labour/${editingId}` : `${apiUrl}/api/labour`;
       const method = editingId ? 'PUT' : 'POST';
 
@@ -71,7 +71,7 @@ const LabourManagement = () => {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this labour record?')) return;
     try {
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
       const res = await fetch(`${apiUrl}/api/labour/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${user.token}` }
@@ -114,7 +114,7 @@ const LabourManagement = () => {
           <button onClick={fetchLabour} className="p-2 border rounded-lg hover:bg-slate-50">
             <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <button onClick={() => { setEditingId(null); setFormData({name:'', mobile:'', skill:'', status:'Available'}); setIsModalOpen(true); }} className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700">
+          <button onClick={() => { setEditingId(null); setFormData({name:'', mobile:'', skill:'', status:'Available'}); setIsModalOpen(true); }} className="btn-icon-sm flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700">
             <Plus className="w-5 h-5" /> Add Labour
           </button>
         </div>
@@ -173,7 +173,7 @@ const LabourManagement = () => {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 flex items-center justify-center z-50 p-4 modal-backdrop">
           <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95">
             <div className="px-6 py-4 border-b flex justify-between items-center">
               <h2 className="text-lg font-bold">{editingId ? 'Edit Labour' : 'Add Labour'}</h2>

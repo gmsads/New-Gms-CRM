@@ -6,7 +6,7 @@
  * 1. Proof is mandatory — no proof URL = block
  * 2. Advance must be ≥ 50% of grand total (or admin approval required)
  * 3. Cannot verify own payment (conflict of interest)
- * 4. Cannot record payment on cancelled / completed orders
+ * 4. Cannot record payment on cancelled orders, or on completed orders with nothing left to pay
  */
 
 const Order = require('../domains/orders/order.model');
@@ -19,10 +19,10 @@ const Order = require('../domains/orders/order.model');
  */
 const requireProof = (req, res, next) => {
   if (req.file && req.file.filename) {
-    const hostUrl = `${req.protocol}://${req.get('host')}`;
+    const hostUrl = (process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, ''); // prefer configured URL over the Host header
     req.body.proofUrl = `${hostUrl}/uploads/payments/proofs/${req.file.filename}`;
   } else if (req.files && req.files.length > 0 && req.files[0].filename) {
-    const hostUrl = `${req.protocol}://${req.get('host')}`;
+    const hostUrl = (process.env.BACKEND_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, ''); // prefer configured URL over the Host header
     req.body.proofUrl = `${hostUrl}/uploads/payments/proofs/${req.files[0].filename}`;
   }
 
@@ -51,12 +51,13 @@ const enforceAdvanceThreshold = async (req, res, next) => {
     const orderId = req.body.order || req.params.orderId;
     if (!orderId) return next(); // no order context, skip
 
-    const order = await Order.findById(orderId).select('grandTotal advancePaid advanceApproved status');
+    const order = await Order.findById(orderId).select('grandTotal advancePaid advanceApproved status totalPaid');
     if (!order) return res.status(404).json({ message: 'Order not found.' });
 
     // ── Gate: Order must be in a payable status
-    const nonPayableStatuses = ['Cancelled', 'Completed'];
-    if (nonPayableStatuses.includes(order.status)) {
+    // A completed job can still collect its balance (clients often pay on installation).
+    const balanceLeft = (order.grandTotal || 0) - (order.totalPaid || 0);
+    if (order.status === 'Cancelled' || (order.status === 'Completed' && balanceLeft <= 0)) {
       return res.status(422).json({
         message: `Cannot record payment on an order with status: ${order.status}.`,
       });

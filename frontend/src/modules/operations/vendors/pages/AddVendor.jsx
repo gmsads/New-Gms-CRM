@@ -106,7 +106,7 @@ const AddVendor = () => {
           <button type="button" onClick={() => navigate('/vendors/list')} className="px-6 py-3 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center gap-2">
             <X className="h-4 w-4" /> Cancel
           </button>
-          <button type="button" onClick={handleSubmit} disabled={loading} className="px-6 py-3 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2">
+          <button type="button" onClick={handleSubmit} disabled={loading} className="btn-icon-sm px-6 py-3 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2">
             <Save className="h-4 w-4" /> {loading ? 'Saving...' : 'Save Vendor'}
           </button>
         </div>

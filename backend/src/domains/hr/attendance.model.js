@@ -45,6 +45,28 @@ const attendanceSchema = new mongoose.Schema(
     adminApprovalId: { type: mongoose.Schema.Types.ObjectId, ref: 'Approval' },
 
     notes: { type: String },
+
+    // ── Self check-in from the app (login) ──────────────────────
+    // OFFICE: checked in inside their branch fence. FIELD: field role, checked in from anywhere.
+    mode: { type: String, enum: ['OFFICE', 'FIELD', 'MANUAL'], default: 'MANUAL' },
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
+    checkIn: {
+      at: Date,
+      lat: Number,
+      lng: Number,
+      accuracy: Number,      // metres, as reported by the device
+      distanceM: Number,     // from the branch centre
+    },
+    checkOut: {
+      at: Date,
+      lat: Number,
+      lng: Number,
+      accuracy: Number,
+      distanceM: Number,
+    },
+    // Only login time counts for punctuality: late = after branch start + grace.
+    lateMinutes: { type: Number, default: 0 },
+    onTime: { type: Boolean },
   },
   { timestamps: true }
 );

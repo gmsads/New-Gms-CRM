@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState } from 'react';
 import { BookOpen, Award, BarChart2, Plus, Star, Users, Calendar, ArrowRight } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
@@ -44,7 +45,7 @@ const AddTrainingModal = ({ onClose, onRefresh }) => {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Start Date</label>
-            <input type="date" required value={form.date} onChange={e => setForm({...form, date: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
+            <DateInput required value={form.date} onChange={e => setForm({...form, date: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Capacity</label>
@@ -79,7 +80,7 @@ const HRTraining = () => {
           <h1 className="text-4xl font-black text-slate-900 tracking-tight">Training & Development</h1>
           <p className="text-slate-500 font-medium mt-2">Manage employee upskilling, skill matrices, and certifications.</p>
         </div>
-        <button onClick={() => setIsModalOpen(true)} className="bg-gradient-to-br from-indigo-500 to-blue-600 text-white px-6 py-3 rounded-xl font-bold hover:from-indigo-600 hover:to-blue-700 transition-colors shadow-lg shadow-blue-200 flex items-center gap-2">
+        <button onClick={() => setIsModalOpen(true)} className="btn-icon-sm bg-gradient-to-br from-indigo-500 to-blue-600 text-white px-6 py-3 rounded-xl font-bold hover:from-indigo-600 hover:to-blue-700 transition-colors shadow-lg shadow-blue-200 flex items-center gap-2">
           <Plus className="w-5 h-5" /> Schedule Training
         </button>
       </div>

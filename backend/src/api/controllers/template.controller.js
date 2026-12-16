@@ -19,6 +19,7 @@ exports.getTemplate = async (req, res) => {
           ifscCode: 'HDFC0001234',
           branch: 'Main Branch'
         },
+
         taxSettings: {
           enableGst: true,
           defaultGstRate: 18,
@@ -57,7 +58,8 @@ exports.updateTemplate = async (req, res) => {
     const existing = await Template.findOne({ isDefault: true });
     
     // Manual deep merge logic for documentNumbering and taxSettings
-    const updatePayload = { ...req.body, updatedBy: req.user._id };
+    const { _id, __v, createdAt, updatedAt, isDefault, ...body } = req.body || {};
+    const updatePayload = { ...body, isDefault: true, updatedBy: req.user._id };
     
     if (existing) {
       if (req.body.documentNumbering) {
@@ -71,7 +73,7 @@ exports.updateTemplate = async (req, res) => {
     const template = await Template.findOneAndUpdate(
       { isDefault: true },
       updatePayload,
-      { new: true, upsert: true }
+      { new: true, upsert: true, runValidators: true }
     );
     res.json({ success: true, data: template });
   } catch (err) {

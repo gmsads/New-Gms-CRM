@@ -19,6 +19,20 @@ const processDomainEvent = async (job) => {
   try {
     // 1. Resolve Policy & Target Channels
     const policy = await policyResolver.resolve(eventName, payload);
+
+    // Not opted in: show it in the WhatsApp delivery log as "Skipped (no opt-in)".
+    if (policy.optInSkipped && templateMapper.has(eventName)) {
+      try {
+        const mapped = templateMapper.map(eventName, payload);
+        await queuePublisher.recordSkipped({
+          eventId, correlationId, eventName, tenantId, reason: policy.reason,
+          payload: payloadBuilder.build(policy, mapped)
+        });
+      } catch (skipErr) {
+        console.warn(`[EventBusWorker] Could not record opt-in skip for ${eventName}:`, skipErr.message);
+      }
+    }
+
     if (!policy.allowed) {
       console.log(`[EventBusWorker] Event ${eventName} skipped by PolicyResolver: ${policy.reason}`);
       await CommunicationAuditLog.create({

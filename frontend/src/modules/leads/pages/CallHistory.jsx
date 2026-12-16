@@ -44,7 +44,7 @@ export default function CallHistory() {
     if (cl.recordingUrl.startsWith('http://') || cl.recordingUrl.startsWith('https://')) {
       return cl.recordingUrl;
     }
-    const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+    const apiBase = import.meta.env.VITE_API_URL || '/api';
     return `${apiBase}/telecrm/calls/${cl._id}/stream`;
   };
 
@@ -63,7 +63,7 @@ export default function CallHistory() {
   };
 
   const handleDownload = (cl) => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+    const apiBase = import.meta.env.VITE_API_URL || '/api';
     const downloadUrl = `${apiBase}/telecrm/calls/${cl._id}/download`;
     fetch(downloadUrl, {
       headers: { Authorization: `Bearer ${user?.token}` }

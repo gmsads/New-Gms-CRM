@@ -5,8 +5,11 @@ import { UploadCloud, ShieldAlert, CheckCircle2, Users, ArrowRight, X, FileSprea
  * ImportPreviewModal.jsx
  * Preview & Duplicate Detection UI before committing import.
  */
-export const ImportPreviewModal = ({ isOpen, previewData, users = [], onClose, onCommit }) => {
-  if (!isOpen || !previewData) return null;
+// Hooks used to run after an early return, so opening the modal crashed with
+// 'Rendered more hooks than during the previous render'. The wrapper keeps hook order stable.
+export const ImportPreviewModal = (props) => (props.isOpen && props.previewData ? <ImportPreviewModalContent {...props} /> : null);
+
+function ImportPreviewModalContent({ isOpen, previewData, users = [], onClose, onCommit }) {
 
   const salesExecutives = users.filter(u => ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER'].includes(u.role));
   const [resolution, setResolution] = useState('Skip');
@@ -30,7 +33,7 @@ export const ImportPreviewModal = ({ isOpen, previewData, users = [], onClose, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
       <div className="bg-card border border-border rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="bg-primary/10 px-6 py-4 border-b border-border flex items-center justify-between shrink-0">

@@ -46,7 +46,7 @@ const BankAccountsTab = ({ formData, setFormData }) => {
         <h2 className="text-xl font-bold text-slate-900">Bank Accounts</h2>
         <button 
           onClick={addAccount}
-          className="h-9 px-4 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-black flex items-center gap-2 hover:bg-emerald-100 transition-colors"
+          className="btn-icon-sm h-9 px-4 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-black flex items-center gap-2 hover:bg-emerald-100 transition-colors"
         >
           <Plus className="h-4 w-4" /> ADD BANK ACCOUNT
         </button>

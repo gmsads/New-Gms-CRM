@@ -1,3 +1,4 @@
+import DateInput from '../components/ui/DateInput';
 import React, { useState } from 'react';
 import { Search, Plus, CheckSquare, MoreVertical } from 'lucide-react';
 import useApi from '../hooks/useApi';
@@ -58,7 +59,7 @@ const AddTaskModal = ({ open, onClose, onSaved }) => {
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Due Date</label>
-            <input type="date" value={form.dueDate} onChange={e=>set('dueDate',e.target.value)}
+            <DateInput value={form.dueDate} onChange={e=>set('dueDate',e.target.value)}
               className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary" />
           </div>
         </div>
@@ -103,7 +104,7 @@ const Tasks = () => {
           <p className="text-muted-foreground">Manage and track your assigned tasks.</p>
         </div>
         <button onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
+          className="btn-icon-sm inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
           <Plus className="h-4 w-4" /> New Task
         </button>
       </div>

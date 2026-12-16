@@ -11,7 +11,10 @@ const leadFollowupSchema = new mongoose.Schema(
     scheduledAt: { type: Date, required: true },
     
     remarks: { type: String, required: true, trim: true },
-    
+
+    // How the executive plans to follow up (set from the follow-up pop-up).
+    type: { type: String, enum: ['Call', 'WhatsApp', 'Meeting', 'Site visit'], default: 'Call' },
+
     status: {
       type: String,
       enum: ['Pending', 'Completed', 'Overdue', 'Cancelled'],

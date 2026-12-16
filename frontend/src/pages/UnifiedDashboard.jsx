@@ -1,938 +1,429 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import DrillCalendar from '../components/ui/DrillCalendar';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { prospectApi, orderApi, appointmentApi, analyticsApi, paymentApi, targetApi } from '../services/api';
+import { analyticsApi, targetApi, approvalApi, paymentApi } from '../services/api';
 import { formatINRConcise } from '../utils/numberFormatters';
+import { IndianRupee, ShoppingBag, Wallet, Hourglass, Users, CalendarCheck, Target, Inbox, ShieldCheck, Truck } from 'lucide-react';
+import { ResponsivePage, EmptyState, SkeletonLoader } from '../components/ui/ResponsiveComponents';
+import { FunnelCard } from '../components/ui/dashCharts';
 import {
-  Users, Package, CheckCircle, Clock, Calendar, Briefcase, TrendingUp, ShieldCheck,
-  AlertCircle, Target, Filter, DollarSign, IndianRupee, Activity, Award, ArrowUpRight, Sparkles, Layers, Inbox, BarChart2
-} from 'lucide-react';
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-  PieChart, Pie, Cell
-} from 'recharts';
-import { ResponsivePage, PageHeader, FilterToolbar, EmptyState, KPIGrid, ResponsiveCard } from '../components/ui/ResponsiveComponents';
-import { RevenueOrdersChart, Last3MonthsChart } from '../modules/admin/components/TrendCharts';
+  KpiStrip, AttentionCard, RevenueOrdersCard, PaymentCard, JobsCard, GrowthCard, TopProductsCard,
+  ClientMixCard, AppointmentsCard, TopPeopleCard, ProspectsCard,
+} from '../modules/admin/components/AdminCharts';
+import FieldTodayPanel from '../components/widgets/FieldTodayPanel';
+import { dashLink, APPT_GROUPS, PROSPECT_STAGES, prospectGroup, AGE_NAMES } from '../utils/dashLink';
 
-const glassmorphismTooltipStyle = {
-  backgroundColor: 'rgba(15, 23, 42, 0.95)',
-  backdropFilter: 'blur(16px)',
-  WebkitBackdropFilter: 'blur(16px)',
-  borderRadius: '16px',
-  border: '1px solid rgba(255, 255, 255, 0.15)',
-  boxShadow: '0 12px 40px 0 rgba(0, 0, 0, 0.35)',
-  padding: '12px 16px',
+const ROLE_HOME = {
+  DESIGNER: '/design',
+  PRODUCTION_MANAGER: '/production/manager',
+  PRODUCTION_EXEC: '/production/executive',
+  SERVICE_MANAGER: '/service/manager',
+  SERVICE_EXEC: '/service/executive',
 };
 
-const tooltipLabelStyle = {
-  fontWeight: 800,
-  color: '#f8fafc',
-  marginBottom: '4px',
-  fontSize: '13px'
-};
+const EMPTY_SUMMARY = { orders: [], products: [], orderTrend: [], prospects: [], appointments: [], services: [], byExec: [], years: [] };
+const sumCount = (rows) => rows.reduce((s, r) => s + (r.count || 0), 0);
+const countWhere = (rows, pred) => rows.reduce((s, r) => s + (pred(r) ? (r.count || 0) : 0), 0);
+const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONEY_TARGETS = ['Revenue Target', 'Collection Target'];
+const CANCELLED = ['Cancelled', 'Canceled'];
+// Who gets the "Needs your attention" card, and which counts each role may ask for
+// (the same roles the sidebar uses for its approval and payment badges).
+const ATTENTION_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'];
+const APPROVAL_ROLES = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
+const PAYMENT_ROLES = ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 
-const tooltipItemStyle = {
-  color: '#cbd5e1',
-  fontWeight: 600,
-  fontSize: '12px'
-};
+const DAY = 86400000;
+const monthStart = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
+const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+const dayLabel = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const monthLabel = (d) => `${monthNames[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
 
-const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-const clientCategoryColors = {
-  'Retail': '#3b82f6',
-  'Renewal': '#10b981',
-  'Corporate': '#8b5cf6',
-  'Corporate-Renewal': '#f59e0b',
-  'Agent': '#06b6d4',
-  'Agent-Renewal': '#ec4899'
-};
+/** Time buckets for the revenue chart: months of a year, weeks of a month, or days/weeks/months of a custom range. */
+function buildBuckets(from, to, filterType) {
+  const out = [];
+  if (filterType === 'year') {
+    for (let m = 0; m < 12; m += 1) {
+      const a = new Date(from.getFullYear(), m, 1);
+      out.push({ key: `m${m}`, label: monthNames[m].slice(0, 3), full: monthLabel(a), from: a, to: addMonths(a, 1) });
+    }
+    return out;
+  }
+  if (filterType === 'month') {
+    const y = from.getFullYear(); const m = from.getMonth();
+    const last = new Date(y, m + 1, 0).getDate();
+    for (let s = 1, w = 1; s <= last; s += 7, w += 1) {
+      const e = Math.min(s + 6, last);
+      const a = new Date(y, m, s);
+      out.push({ key: `w${w}`, label: `Week ${w}`, full: `${dayLabel(a)} – ${dayLabel(new Date(y, m, e))}`, from: a, to: new Date(y, m, e + 1) });
+    }
+    return out;
+  }
+  const days = Math.max(1, Math.round((to - from) / DAY));
+  if (days <= 31) {
+    for (let i = 0; i < days; i += 1) {
+      const a = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
+      out.push({ key: `d${i}`, label: `${a.getDate()}`, full: dayLabel(a), from: a, to: new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1) });
+    }
+  } else if (days <= 182) {
+    for (let i = 0; i * 7 < days; i += 1) {
+      const a = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i * 7);
+      const b = new Date(Math.min(to, new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7)));
+      out.push({ key: `w${i}`, label: dayLabel(a), full: `${dayLabel(a)} – ${dayLabel(new Date(b - DAY))}`, from: a, to: b });
+    }
+  } else {
+    for (let a = monthStart(from); a < to; a = addMonths(a, 1)) {
+      out.push({ key: `m${a.getTime()}`, label: monthNames[a.getMonth()].slice(0, 3), full: monthLabel(a), from: new Date(Math.max(a, from)), to: new Date(Math.min(addMonths(a, 1), to)) });
+    }
+  }
+  return out;
+}
 
 const UnifiedDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-
-  const [rawProspects, setRawProspects] = useState([]);
-  const [rawOrders, setRawOrders] = useState([]);
-  const [rawAppointments, setRawAppointments] = useState([]);
-  const [analyticsData, setAnalyticsData] = useState(null);
+  const [summary, setSummary] = useState(EMPTY_SUMMARY);
+  const [loaded, setLoaded] = useState(false);
   const [userTarget, setUserTarget] = useState(null);
-  const [loading, setLoading] = useState(true);
 
-  // Date Filter States (Defaulting to 'year' so all 2026 real records load immediately)
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth(); // June is 5
+  const now = new Date();
+  const currentYear = now.getFullYear();
   const [filterType, setFilterType] = useState('year'); // 'month' | 'year' | 'custom'
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  const availableYears = useMemo(() => {
-    const years = new Set();
-    const addDate = (dStr) => {
-      if (!dStr) return;
-      const date = new Date(dStr);
-      if (!isNaN(date.getTime())) years.add(date.getFullYear());
-    };
-    rawOrders.forEach(o => addDate(o.createdAt || o.date));
-    rawProspects.forEach(p => addDate(p.createdAt || p.date || p.updatedAt));
-    rawAppointments.forEach(a => addDate(a.date || a.createdAt || a.startTime));
+  const roleHome = ROLE_HOME[user?.role];
 
-    // Always include current year as fallback
-    years.add(currentYear);
-
-    return Array.from(years).sort((a, b) => a - b);
-  }, [rawOrders, rawProspects, rawAppointments, currentYear]);
-
-  const fetchDashboardData = async () => {
-    try {
-      const [prospects, orders, appointments, analytics, targetsRes] = await Promise.all([
-        prospectApi.list({ minimal: 'true' }, user.token).catch(() => ({ data: [] })),
-        orderApi.list({ limit: 5000, minimal: 'true' }, user.token).catch(() => ({ data: [] })),
-        appointmentApi.list({ minimal: 'true' }, user.token).catch(() => ({ data: [] })),
-        analyticsApi.getStats({}, user.token).catch(() => ({ data: {} })),
-        targetApi.list({ limit: 10, employee: user._id }, user.token).catch(() => ({ data: [] }))
-      ]);
-
-      const pData = prospects.data || [];
-      const oData = orders.data || [];
-      const aData = appointments.data || [];
-      const anData = analytics.data || {};
-
-      const userTargets = targetsRes?.data || [];
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      const target = userTargets.find(t => {
-        if (t.status !== 'Pending' && t.status !== 'In Progress') return false;
-        if (t.endDate) {
-          const endDate = new Date(t.endDate);
-          endDate.setHours(23, 59, 59, 999);
-          if (endDate < today) return false;
-        }
-        return true;
-      }) || null;
-
-      setRawProspects(pData);
-      setRawOrders(oData);
-      setRawAppointments(aData);
-      setAnalyticsData(anData);
-      setUserTarget(target);
-      setLoading(false);
-    } catch (err) {
-      console.error(err);
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  // Compute Period Label dynamically
-  const periodLabel = useMemo(() => {
-    if (filterType === 'year') {
-      return `All Months ${selectedYear}`;
-    }
-    if (filterType === 'custom') {
-      if (fromDate && toDate) {
-        const fStr = new Date(fromDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-        const tStr = new Date(toDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-        return `${fStr} - ${tStr}`;
-      }
-      if (fromDate) return `From ${new Date(fromDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-      if (toDate) return `Until ${new Date(toDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-      return "Custom Period";
-    }
-    return `${monthNames[selectedMonth]} ${selectedYear}`;
+  // The period, in local time. Open custom ends fall back to the year start and tomorrow.
+  const period = useMemo(() => {
+    const y = Number(selectedYear);
+    if (filterType === 'month') return { from: new Date(y, Number(selectedMonth), 1), to: new Date(y, Number(selectedMonth) + 1, 1) };
+    if (filterType === 'year') return { from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1) };
+    const today = new Date();
+    const from = fromDate ? new Date(fromDate) : new Date(y, 0, 1);
+    from.setHours(0, 0, 0, 0);
+    const to = toDate ? new Date(toDate) : new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    to.setHours(0, 0, 0, 0); to.setDate(to.getDate() + 1);
+    return { from, to };
   }, [filterType, selectedMonth, selectedYear, fromDate, toDate]);
 
-  // Check if a date falls within the selected period
-  const isDateInPeriod = (dateStr) => {
-    if (!dateStr) return false;
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return false;
+  // Last three completed months up to the period's end (December today shows Sep, Oct, Nov).
+  const lastMonth = useMemo(() => monthStart(new Date(Math.min(period.to, monthStart(new Date())) - 1)), [period]);
 
-    if (filterType === 'month') {
-      return d.getMonth() === Number(selectedMonth) && d.getFullYear() === Number(selectedYear);
-    }
+  // What the top figures are compared with, like for like: this year so far vs the same
+  // days last year, this month so far vs the same days last month, a custom range vs the
+  // same number of days just before it. `upTo` is where the current figures stop (today).
+  const compare = useMemo(() => {
+    const t = new Date(); const tomorrow = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
+    const upTo = new Date(Math.min(period.to, tomorrow));
+    const partial = upTo < period.to;
     if (filterType === 'year') {
-      return d.getFullYear() === Number(selectedYear);
+      const back = (d) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate());
+      const y = period.from.getFullYear() - 1;
+      return { from: back(period.from), to: back(upTo), upTo, label: partial ? `vs last year, same dates` : `vs ${y}` };
     }
-    if (filterType === 'custom') {
-      if (!fromDate && !toDate) return true;
-      const start = fromDate ? new Date(fromDate) : new Date('2000-01-01');
-      start.setHours(0, 0, 0, 0);
-      const end = toDate ? new Date(toDate) : new Date('2099-12-31');
-      end.setHours(23, 59, 59, 999);
-      return d >= start && d <= end;
+    if (filterType === 'month') {
+      const from = addMonths(period.from, -1);
+      const days = Math.round((upTo - period.from) / DAY);
+      const to = new Date(Math.min(new Date(from.getFullYear(), from.getMonth(), from.getDate() + days), period.from));
+      const name = monthNames[from.getMonth()];
+      return { from, to, upTo, label: partial ? `vs last month, same dates` : `vs ${name}` };
     }
-    return true;
-  };
+    const len = upTo - period.from;
+    return { from: new Date(period.from - len), to: new Date(period.from), upTo, label: 'vs the period just before' };
+  }, [filterType, period]);
 
-  // Filter STRICTLY REAL Company Data by selected period
-  const filteredOrders = useMemo(() => {
-    return rawOrders.filter(o => isDateInPeriod(o.createdAt || o.date || o.orderDate));
-  }, [rawOrders, filterType, selectedMonth, selectedYear, fromDate, toDate]);
-
-  const filteredProspects = useMemo(() => {
-    return rawProspects.filter(p => isDateInPeriod(p.createdAt || p.date || p.updatedAt));
-  }, [rawProspects, filterType, selectedMonth, selectedYear, fromDate, toDate]);
-
-  const filteredAppointments = useMemo(() => {
-    return rawAppointments.filter(a => isDateInPeriod(a.date || a.createdAt || a.startTime));
-  }, [rawAppointments, filterType, selectedMonth, selectedYear, fromDate, toDate]);
-
-  // STRICT 100% REAL Summary Stats
-  const summaryStats = useMemo(() => {
-    const totalOrdersCount = filteredOrders.length;
-    const totalRevenue = filteredOrders.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
-    const pendingBalance = filteredOrders.reduce((sum, o) => sum + (o.balanceDue || 0), 0);
-    const paidCollection = Math.max(0, totalRevenue - pendingBalance);
-    const totalProspectsCount = filteredProspects.length;
-    const totalAppointmentsCount = filteredAppointments.length;
-
-    const collectionRate = totalRevenue > 0 ? (paidCollection >= totalRevenue ? 100 : (Math.floor((paidCollection / totalRevenue) * 1000) / 10)) : 0;
-    const avgOrderValue = totalOrdersCount > 0 ? Math.round(totalRevenue / totalOrdersCount) : 0;
-
-    return {
-      totalOrdersCount,
-      totalRevenue,
-      paidCollection,
-      pendingBalance,
-      totalProspectsCount,
-      totalAppointmentsCount,
-      collectionRate,
-      avgOrderValue
-    };
-  }, [filteredOrders, filteredProspects, filteredAppointments]);
-
-  // 1. Payment Status Data (Strictly Real)
-  const paymentData = useMemo(() => {
-    const { paidCollection, pendingBalance } = summaryStats;
-    if (paidCollection === 0 && pendingBalance === 0) {
-      return [{ name: 'No Revenue', value: 1, color: '#e2e8f0', isEmpty: true }];
-    }
-    return [
-      { name: 'Paid Collection', value: paidCollection, color: '#10b981' },
-      { name: 'Pending Balance', value: pendingBalance, color: '#f43f5e' }
-    ];
-  }, [summaryStats]);
-
-  // 2. Order Fulfillment Data (REMOVED CANCELED - Strictly Real)
-  const orderFulfillmentData = useMemo(() => {
-    const completed = filteredOrders.filter(o => ['Completed', 'Delivered'].includes(o.status)).length;
-    const inProgress = filteredOrders.filter(o => ['Confirmed', 'In_Production', 'Ready_To_Deliver', 'Design_Approved', 'Design_InProgress'].includes(o.status)).length;
-    const pending = filteredOrders.filter(o => ['Pending', 'New', 'Design_Pending', 'Draft'].includes(o.status) || !o.status).length;
-
-    return [
-      { name: 'Completed', value: completed, color: '#10b981' },
-      { name: 'In Progress', value: inProgress, color: '#3b82f6' },
-      { name: 'Pending', value: pending, color: '#f59e0b' }
-    ];
-  }, [filteredOrders]);
-
-  // 3. Prospective Clients (REFERENCE IMAGE 3 - Strictly Real)
-  const prospectiveClientsData = useMemo(() => {
-    const hot = filteredProspects.filter(p => p.priority === 'Hot').length;
-    const expected = filteredProspects.filter(p => p.priority === 'Expected in next month' || p.priority === 'Warm' || p.stage === 'Negotiation').length;
-    const cold = filteredProspects.filter(p => p.priority === 'Cold' || p.stage === 'New' || !p.priority).length;
-
-    if (hot === 0 && expected === 0 && cold === 0) {
-      return [{ name: 'No Prospects', value: 1, color: '#e2e8f0', isEmpty: true }];
-    }
-
-    return [
-      { name: 'HOT', value: hot, color: '#ef4444' },
-      { name: 'EXPECT', value: expected, color: '#f59e0b' },
-      { name: 'COLD', value: cold, color: '#3b82f6' }
-    ];
-  }, [filteredProspects]);
-
-  // 4. Client Overview (MATCHING EXACT REFERENCE IMAGE PROVIDED BY USER - Strictly Real)
-  const clientOverviewData = useMemo(() => {
-    const categories = ['Retail', 'Renewal', 'Corporate', 'Corporate-Renewal', 'Agent', 'Agent-Renewal'];
-    const map = {};
-    categories.forEach(cat => { map[cat] = { orders: 0, amount: 0 }; });
-
-    filteredOrders.forEach(o => {
-      let cat = (o.orderType || o.prospect?.clientType || 'retail').toLowerCase();
-      let formatted = 'Retail';
-      if (cat.includes('corporate') && cat.includes('renewal')) formatted = 'Corporate-Renewal';
-      else if (cat.includes('agent') && cat.includes('renewal')) formatted = 'Agent-Renewal';
-      else if (cat.includes('corporate')) formatted = 'Corporate';
-      else if (cat.includes('agent')) formatted = 'Agent';
-      else if (cat.includes('renewal')) formatted = 'Renewal';
-      else formatted = 'Retail';
-
-      if (map[formatted]) {
-        map[formatted].orders += 1;
-        map[formatted].amount += (o.grandTotal || 0);
-      }
+  useEffect(() => {
+    if (roleHome || !user?.token) return;
+    targetApi.list({ limit: 10, employee: user._id }, user.token).catch(() => ({ data: [] })).then((res) => {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const live = (res?.data || []).filter((t) => {
+        if (t.status !== 'Pending' && t.status !== 'In Progress') return false;
+        if (t.endDate) { const e = new Date(t.endDate); e.setHours(23, 59, 59, 999); if (e < today) return false; }
+        return true;
+      });
+      setUserTarget(live.find((t) => MONEY_TARGETS.includes(t.targetType)) || live[0] || null);
     });
+  }, [roleHome, user?.token, user?._id]);
 
-    const chartData = categories.map(name => ({
-      name,
-      orders: map[name].orders,
-      amount: map[name].amount
-    }));
-
-    const totalClientsCount = Object.values(map).reduce((sum, item) => sum + item.orders, 0);
-    const totalAmountSum = Object.values(map).reduce((sum, item) => sum + item.amount, 0);
-
-    return {
-      totalClients: totalClientsCount,
-      totalAmount: totalAmountSum,
-      chartData,
-      items: categories.map(name => ({ name, ...map[name] }))
-    };
-  }, [filteredOrders]);
-
-  // 5. Service Status (Design Pending, Production Pending, Service Pending - Strictly Real)
-  const serviceStatusData = useMemo(() => {
-    const designPending = filteredOrders.filter(o => ['Design_Pending', 'Design_InProgress', 'Design_Review'].includes(o.status)).length;
-    const productionPending = filteredOrders.filter(o => ['Confirmed', 'In_Production', 'Design_Approved'].includes(o.status)).length;
-    const servicePending = filteredOrders.filter(o => ['Ready_To_Deliver', 'Pending', 'New'].includes(o.status) || !o.status).length;
-
-    if (designPending === 0 && productionPending === 0 && servicePending === 0) {
-      return [{ name: 'No Pending Services', value: 1, color: '#e2e8f0', isEmpty: true }];
-    }
-
-    return [
-      { name: 'Design Pending', value: designPending, color: '#8b5cf6' },
-      { name: 'Production Pending', value: productionPending, color: '#f59e0b' },
-      { name: 'Service Pending', value: servicePending, color: '#06b6d4' }
-    ];
-  }, [filteredOrders]);
-
-  // 6. Most Ordered Products (REFERENCE IMAGE 1 - Strictly Real lineItems/items)
-  const productData = useMemo(() => {
-    const productMap = {};
-    filteredOrders.forEach(o => {
-      const items = o.lineItems || o.items || [];
-      if (Array.isArray(items) && items.length > 0) {
-        items.forEach(item => {
-          const name = item.description || item.productName || item.name || 'General Ad Service';
-          productMap[name] = (productMap[name] || 0) + (item.quantity || 1);
-        });
-      }
+  // Responses from an older period are dropped, so fast filter changes can't overwrite newer numbers.
+  const summaryReq = useRef(0);
+  useEffect(() => {
+    if (roleHome || !user?.token) return;
+    const id = ++summaryReq.current;
+    const trendFrom = new Date(Math.min(period.from, addMonths(lastMonth, -3), compare.from));
+    const trendTo = new Date(Math.max(period.to, addMonths(lastMonth, 1)));
+    analyticsApi.dashboardSummary({
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      from: period.from.toISOString(), to: period.to.toISOString(),
+      trendFrom: trendFrom.toISOString(), trendTo: trendTo.toISOString(),
+    }, user.token).catch(() => null).then((res) => {
+      if (id !== summaryReq.current) return;
+      setSummary({ ...EMPTY_SUMMARY, ...(res?.data || {}) });
+      setLoaded(true);
     });
+  }, [period, lastMonth, compare, roleHome, user?.token]);
 
-    return Object.keys(productMap)
-      .map(name => ({ name, quantity: productMap[name] }))
-      .sort((a, b) => b.quantity - a.quantity)
-      .slice(0, 5);
-  }, [filteredOrders]);
+  // Counts for "Pending work", for the roles the sidebar already asks them for.
+  const [waiting, setWaiting] = useState({ approvals: null, payments: null });
+  const role = user?.role;
+  const seesAttention = ATTENTION_ROLES.includes(role);
+  useEffect(() => {
+    if (!seesAttention || !user?.token) return undefined;
+    let live = true;
+    const approvals = APPROVAL_ROLES.includes(role) ? approvalApi.stats(user.token).then((r) => (r?.success ? r.pendingCount || 0 : null)).catch(() => null) : Promise.resolve(null);
+    const payments = PAYMENT_ROLES.includes(role) ? paymentApi.pending(user.token).then((r) => (r?.success ? (r.count ?? r.data?.length ?? 0) : null)).catch(() => null) : Promise.resolve(null);
+    Promise.all([approvals, payments]).then(([a, p]) => { if (live) setWaiting({ approvals: a, payments: p }); });
+    return () => { live = false; };
+  }, [seesAttention, role, user?.token]);
 
-  // 7. Appointments Status Data (Strictly Real)
-  const appointmentsData = useMemo(() => {
-    const completed = filteredAppointments.filter(a => a.status === 'COMPLETED' || a.status === 'Completed').length;
-    const upcoming = filteredAppointments.filter(a => a.status === 'PENDING' || a.status === 'Upcoming' || !a.status).length;
-    const canceled = filteredAppointments.filter(a => a.status === 'CANCELED' || a.status === 'Canceled').length;
+  const availableYears = Array.from(new Set([...(summary.years || []), currentYear])).sort((a, b) => a - b);
 
-    if (completed === 0 && upcoming === 0 && canceled === 0) {
-      return [{ name: 'No Appointments', value: 1, color: '#e2e8f0', isEmpty: true }];
-    }
+  // Daily order buckets (cancelled already left out by the server).
+  const trendDays = useMemo(() => (summary.orderTrend || []).map((b) => ({ at: new Date(b.year, b.month - 1, b.day, 12), revenue: b.revenue || 0, orders: b.count || 0, due: b.due || 0 })), [summary.orderTrend]);
+  const sumRange = (a, b) => trendDays.reduce((s, d) => (d.at >= a && d.at < b ? { revenue: s.revenue + d.revenue, orders: s.orders + d.orders, due: s.due + d.due } : s), { revenue: 0, orders: 0, due: 0 });
 
-    return [
-      { name: 'Completed', value: completed, color: '#10b981' },
-      { name: 'Upcoming', value: upcoming, color: '#6366f1' },
-      { name: 'Canceled', value: canceled, color: '#ef4444' }
-    ];
-  }, [filteredAppointments]);
+  if (roleHome) return <Navigate to={roleHome} replace />;
+  if (!loaded) return <ResponsivePage className="space-y-5"><SkeletonLoader variant="generic" className="h-12 w-64" /><SkeletonLoader variant="generic" className="h-28 rounded-2xl" /><SkeletonLoader variant="chart" /></ResponsivePage>;
 
-  const getRoleBasedQuote = (role) => {
-    const quotes = {
-      'SALES_EXEC': "Every 'No' brings you closer to a 'Yes'. Keep pushing, top closer!",
-      'SR_SALES_EXEC': "Your experience is your greatest asset. Lead by example and crush those targets!",
-      'FIELD_EXEC': "The pavement you pound today paves the road to your success tomorrow.",
-      'TELE_EXEC': "Your voice is your most powerful tool. Make every call count!",
-      'SALES_MANAGER': "Great leaders inspire great results. Empower your team to victory!",
-      'BRANCH_HEAD': "Vision and execution go hand in hand. Steer your branch to the top!",
-      'ADMIN': "Control the system, command the future. You hold the keys.",
-      'MD_CEO': "Visionary leadership creates legendary companies. Keep steering the ship.",
-      'HR': "People are the heartbeat of our company. Keep the pulse strong.",
-      'OPERATION_MANAGER': "Seamless operations are the backbone of success. Keep the gears turning.",
-      'DESIGNER': "Design is silent ambassador of your brand. Keep creating masterpieces.",
-      'ACCOUNTS': "Numbers tell the story of our success. Keep the balance perfect."
-    };
-    return quotes[role] || "Success is the sum of small efforts, repeated day-in and day-out.";
+  const isExec = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'AGENT'].includes(user?.role);
+  const periodName = filterType === 'year' ? `${selectedYear}` : filterType === 'month' ? `${monthNames[selectedMonth]} ${selectedYear}` : period.to - period.from <= DAY ? `${dayLabel(period.from)} ${period.from.getFullYear()}` // a single day
+    : `${dayLabel(period.from)} – ${dayLabel(new Date(period.to - DAY))} ${new Date(period.to - DAY).getFullYear()}`;
+  const periodText = filterType === 'year' ? (Number(selectedYear) === currentYear ? `this year (${selectedYear})` : `${selectedYear}`) : periodName;
+  const go = (path, extra = {}, range = period, what = '') => navigate(dashLink(path, { ...range, label: `${what}${what ? ', ' : ''}${range === period ? periodName : range.label}` }, extra));
+
+  // ── Orders and money (cancelled orders left out) ──
+  const live = summary.orders.filter((o) => !CANCELLED.includes(o.status));
+  const revenue = live.reduce((s, o) => s + (o.grandTotal || 0), 0);
+  const pending = live.reduce((s, o) => s + (o.balanceDue || 0), 0);
+  const received = Math.max(0, revenue - pending);
+  const orderCount = sumCount(live);
+  const payCounts = {
+    paid: countWhere(live, (o) => o.paymentStatus === 'Paid'),
+    partial: countWhere(live, (o) => o.paymentStatus === 'Partial'),
+    unpaid: countWhere(live, (o) => !['Paid', 'Partial', 'Refunded'].includes(o.paymentStatus)),
   };
 
-  const getPremiumProgressStyle = (pct) => {
-    if (pct >= 100) return "bg-gradient-to-r from-emerald-400 to-green-500 shadow-[0_0_20px_rgba(16,185,129,0.7)]";
-    if (pct >= 75) return "bg-gradient-to-r from-teal-400 to-emerald-500 shadow-[0_0_20px_rgba(45,212,191,0.6)]";
-    if (pct >= 40) return "bg-gradient-to-r from-amber-400 to-orange-500 shadow-[0_0_20px_rgba(245,158,11,0.6)]";
-    return "bg-gradient-to-r from-rose-500 to-red-500 shadow-[0_0_20px_rgba(225,29,72,0.6)]";
-  };
+  const buckets = buildBuckets(period.from, period.to, filterType).map((b) => ({ ...b, ...sumRange(b.from, b.to) }));
+  const chartTitle = filterType === 'year' ? `Order value (${selectedYear})` : filterType === 'month' ? `Order value, ${monthNames[selectedMonth]} ${selectedYear}` : 'Order value';
+  const chartSub = filterType === 'year' ? 'Month by month. Click a month to see its orders.' : filterType === 'month' ? 'Week by week. Click a week to see its orders.' : `${periodName}. Click a bar to see its orders.`;
 
-  if (loading) return <div className="text-center p-20 text-slate-400 font-bold">Loading Unified Workspace...</div>;
+  const growthMonths = [-2, -1, 0].map((n) => {
+    const a = addMonths(lastMonth, n);
+    return { full: monthLabel(a), short: monthNames[a.getMonth()].slice(0, 3), from: a, to: addMonths(a, 1), label: monthLabel(a), ...sumRange(a, addMonths(a, 1)) };
+  });
+  const beforeMonth = sumRange(addMonths(lastMonth, -3), addMonths(lastMonth, -2));
 
-  if (user?.role === 'DESIGNER') return <Navigate to="/design" replace />;
-  if (user?.role === 'PRODUCTION_MANAGER') return <Navigate to="/production/manager" replace />;
-  if (user?.role === 'PRODUCTION_EXEC') return <Navigate to="/production/executive" replace />;
-  if (user?.role === 'SERVICE_MANAGER') return <Navigate to="/service/manager" replace />;
-  if (user?.role === 'SERVICE_EXEC') return <Navigate to="/service/executive" replace />;
+  // ── Jobs (order lines) by stage ──
+  const stageCount = (k) => (summary.services || []).find((s) => s.stage === k)?.count || 0;
+  const jobParts = [
+    { key: 'completed', label: 'Completed', color: '#16A34A' },
+    { key: 'design', label: 'Design pending', color: '#7C6CF0' },
+    { key: 'printing', label: 'Printing pending', color: '#D97706' },
+    { key: 'installation', label: 'Installation pending', color: '#0891B2' },
+    { key: 'inprogress', label: 'In progress', color: '#E6338F', hint: 'Crew on the way, installing, running or awaiting sign-off' },
+  ].map((p) => ({ ...p, value: stageCount(p.key), onClick: () => go('/orders', { stage: p.key }, period, p.label) }));
 
-  const currentTargetProgress = userTarget?.targetValue > 0
-    ? Math.min(100, Math.round((userTarget.achievedValue / userTarget.targetValue) * 100))
-    : 0;
+  // ── Where orders come from ──
+  const groupOf = (t) => { const s = String(t || ''); if (/agent/i.test(s)) return 'agent'; if (/channel|partner/i.test(s)) return 'channel'; if (/renewal/i.test(s)) return 'renewal'; if (/corporate/i.test(s)) return 'corporate'; return 'retail'; };
+  const clientRows = [
+    { key: 'retail', label: 'Retail', color: '#0891B2' },
+    { key: 'corporate', label: 'Corporate', color: '#D97706' },
+    { key: 'renewal', label: 'Renewals', color: '#16A34A' },
+    { key: 'agent', label: 'Through agents', color: '#E6338F' },
+    { key: 'channel', label: 'Channel partners', color: '#7C6CF0' },
+  ].map((r) => {
+    const rows = live.filter((o) => groupOf(o.orderType) === r.key);
+    return { ...r, orders: sumCount(rows), revenue: rows.reduce((s, o) => s + (o.grandTotal || 0), 0), onClick: () => go('/orders', { clientGroup: r.key, live: 'true' }, period, r.label) };
+  });
 
-  const hasAnyData = summaryStats.totalOrdersCount > 0 || summaryStats.totalProspectsCount > 0 || summaryStats.totalAppointmentsCount > 0;
+  // ── Prospects ──
+  const prospects = summary.prospects;
+  const reached = (min) => countWhere(prospects, (p) => PROSPECT_STAGES.indexOf(p.stage || 'Lead') >= PROSPECT_STAGES.indexOf(min));
+  const funnel = [
+    { key: 'all', label: 'All prospects', hint: 'Every prospect in this period', value: sumCount(prospects) },
+    { key: 'qualified', label: 'Qualified', hint: 'Moved past the lead stage', value: reached('Prospect'), stage: 'Prospect' },
+    { key: 'followed', label: 'Followed up', hint: 'Had at least one follow-up', value: reached('Follow-up'), stage: 'Follow-up' },
+    { key: 'met', label: 'Met', hint: 'Appointment held or later', value: reached('Appointment'), stage: 'Appointment' },
+    { key: 'proposal', label: 'Proposal sent', hint: 'Quote or negotiation', value: reached('Proposal'), stage: 'Proposal' },
+    { key: 'won', label: 'Won', hint: 'Became an order', value: reached('Won'), stage: 'Won' },
+  ];
+  // One group per prospect (hot wins, then expected, the rest are cold), so they add up to the total.
+  const prospectParts = [
+    { key: 'expected', label: 'Expected next month', color: '#D97706', value: countWhere(prospects, (p) => prospectGroup(p) === 'expected') },
+    { key: 'hot', label: 'Hot prospects', color: '#E6338F', value: countWhere(prospects, (p) => prospectGroup(p) === 'hot') },
+    { key: 'cold', label: 'Cold prospects', color: '#0891B2', value: countWhere(prospects, (p) => prospectGroup(p) === 'cold') },
+  ].map((p) => ({ ...p, onClick: () => go('/prospects', { priority: p.key }, period, p.label) }));
+
+  // ── Appointments ──
+  const appts = summary.appointments;
+  const known = Object.values(APPT_GROUPS).flat();
+  const apptParts = [
+    { key: 'completed', label: 'Completed', color: '#16A34A' },
+    { key: 'pending', label: 'Pending', color: '#D97706' },
+    { key: 'progress', label: 'In progress', color: '#0891B2' },
+    { key: 'cancelled', label: 'Cancelled or missed', color: '#E6338F' },
+  ].map((p) => ({
+    ...p,
+    value: countWhere(appts, (a) => APPT_GROUPS[p.key].includes(a.status) || (p.key === 'pending' && !known.includes(a.status))),
+    onClick: () => go('/appointments', { appt: p.key }, period, `${p.label} appointments`),
+  }));
+  const apptTotal = sumCount(appts);
+
+  const hasAnyData = summary.orders.length > 0 || prospects.length > 0 || appts.length > 0;
+
+  const fmtTarget = (v) => (MONEY_TARGETS.includes(userTarget?.targetType) ? formatINRConcise(v || 0) : Math.round(v || 0).toLocaleString('en-IN'));
+  const targetPct = userTarget?.targetValue > 0 ? Math.min(100, Math.round((userTarget.achievedValue / userTarget.targetValue) * 100)) : 0;
+
+  // Change vs the comparison window; the current side stops today, as the window does.
+  const before = sumRange(compare.from, compare.to);
+  const change = (now, then) => ({ pct: then > 0 ? Math.round(((now - then) / then) * 100) : null });
+  const prospectTotal = sumCount(prospects);
+  const won = funnel[5].value;
+
+  const kpis = [
+    { key: 'rev', label: 'Order value', value: formatINRConcise(revenue), note: `${orderCount ? formatINRConcise(revenue / orderCount) : '–'} per order`, change: change(revenue, before.revenue), icon: IndianRupee, tint: '#D97706', onClick: () => go('/orders', { live: 'true' }, period, 'Orders') },
+    { key: 'ord', label: 'Orders', value: orderCount.toLocaleString('en-IN'), note: `${sumCount(summary.orders) - orderCount} cancelled`, change: change(orderCount, before.orders), icon: ShoppingBag, tint: '#E6338F', onClick: () => go('/orders', { live: 'true' }, period, 'Orders') },
+    { key: 'got', label: 'Money received', value: formatINRConcise(received), note: `${revenue ? Math.round((received / revenue) * 100) : 0}% of order value`, change: change(received, before.revenue - before.due), ring: revenue ? Math.round((received / revenue) * 100) : 0, ringLabel: 'Collected', icon: Wallet, tint: '#16A34A', onClick: () => go('/orders', { pay: 'received', live: 'true' }, period, 'Money received') },
+    { key: 'due', label: 'Money pending', value: formatINRConcise(pending), note: `${revenue ? Math.round((pending / revenue) * 100) : 0}% of order value · ${payCounts.partial + payCounts.unpaid} orders`, ring: revenue ? Math.round((pending / revenue) * 100) : 0, ringLabel: 'Pending', icon: Hourglass, tint: '#E6338F', onClick: () => go('/orders', { pay: 'due', live: 'true' }, period, 'Money pending') },
+    { key: 'pro', label: 'Prospects', value: prospectTotal.toLocaleString('en-IN'), note: `${won} won · ${prospectTotal ? Math.round((won / prospectTotal) * 100) : 0}% win rate`, ring: prospectTotal ? Math.round((won / prospectTotal) * 100) : 0, ringLabel: 'Win rate', icon: Users, tint: '#7C6CF0', onClick: () => go('/prospects', {}, period, 'Prospects') },
+    userTarget
+      ? { key: 'tgt', label: isExec ? 'Your target' : 'Target', value: `${targetPct}%`, note: `${fmtTarget(userTarget.achievedValue)} of ${fmtTarget(userTarget.targetValue)} reached`, ring: Math.min(100, targetPct || 0), ringLabel: 'Target reached', icon: Target, tint: '#0891B2' }
+      : { key: 'apt', label: 'Appointments', value: apptTotal.toLocaleString('en-IN'), note: `${apptParts[0].value} done · ${apptParts[1].value} pending`, ring: apptTotal ? Math.round((apptParts[0].value / apptTotal) * 100) : 0, ringLabel: 'Done', icon: CalendarCheck, tint: '#0891B2', onClick: () => go('/appointments', {}, period, 'Appointments') },
+  ];
+
+  // As of today: links carry no period, only the "needs attention" filter.
+  const goNow = (path, extra, label) => navigate(dashLink(path, null, { ...extra, label }));
+  const att = summary.attention;
+  const todo = [
+    waiting.approvals != null && { key: 'approvals', icon: ShieldCheck, label: 'Approvals pending', note: 'Orders waiting for your OK', value: waiting.approvals, onClick: () => navigate('/approvals') },
+    waiting.payments != null && { key: 'payments', icon: IndianRupee, label: 'Payments to check', note: 'Payments entered, not checked yet', value: waiting.payments, onClick: () => navigate('/approvals/payment-verification') },
+    att && { key: 'late', icon: Truck, label: 'Delayed orders', note: att.lateDeliveries.count ? 'Delivery date has passed' : 'No delayed orders', value: att.lateDeliveries.count, onClick: () => goNow('/orders', { late: 'true' }, 'Delayed orders') },
+  ].filter(Boolean);
+
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const firstName = (user?.name || '').split(' ')[0];
 
   return (
-    <ResponsivePage className="space-y-3 animate-in fade-in duration-700">
-      {/* New Simple Filter Bar */}
-      <div className="bg-slate-50 border border-slate-200 py-3 px-4 flex flex-wrap items-center gap-4 sm:gap-6 shadow-sm rounded-lg mb-2">
-        <div className="flex items-center gap-2">
-          <label className="text-[#0f172a] font-bold text-sm">Year:</label>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="border border-slate-300 rounded text-sm px-2 py-1.5 outline-none font-medium bg-white text-slate-700 min-w-[80px]"
-          >
-            {availableYears.map(y => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
+    <ResponsivePage>
+      <div className="rounded-[28px] border border-white/70 bg-[#F4F5FB] p-3 sm:p-6 space-y-5 sm:space-y-6" style={{ backgroundImage: 'radial-gradient(38rem 26rem at 105% -5%, rgba(124,108,240,0.30), transparent 60%), radial-gradient(34rem 24rem at -8% 18%, rgba(230,51,143,0.18), transparent 60%), radial-gradient(40rem 28rem at 50% 105%, rgba(8,145,178,0.20), transparent 60%), radial-gradient(28rem 20rem at 30% 55%, rgba(217,119,6,0.10), transparent 60%)' }}>
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] sm:text-[34px] leading-tight text-slate-900">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
+          <p className="text-sm text-slate-600 mt-1">{isExec ? 'Here is how your work is going' : 'Here is how the business is doing'} {periodText}.</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <label className="text-[#0f172a] font-bold text-sm">Month:</label>
-          <select
-            value={filterType === 'month' ? selectedMonth : 'all'}
-            onChange={(e) => {
-              if (e.target.value === 'all') {
-                 setFilterType('year');
-              } else {
-                 setFilterType('month');
-                 setSelectedMonth(Number(e.target.value));
-              }
+        <div className="flex items-center gap-2 w-full lg:w-auto" role="group" aria-label="Period">
+          <DrillCalendar
+            className="flex-1 lg:w-[300px]"
+            years={availableYears}
+            value={filterType === 'year' ? { type: 'year', year: selectedYear }
+              : filterType === 'month' ? { type: 'month', year: selectedYear, month: selectedMonth }
+                : { type: 'custom', from: fromDate, to: toDate }}
+            onChange={(v) => {
+              if (v.type === 'custom') { setFromDate(v.from); setToDate(v.to); setFilterType('custom'); return; }
+              setFromDate(''); setToDate('');
+              setSelectedYear(v.year);
+              if (v.type === 'month') { setSelectedMonth(v.month); setFilterType('month'); } else setFilterType('year');
             }}
-            className="border border-slate-300 rounded text-sm px-2 py-1.5 outline-none font-medium bg-white text-slate-700 min-w-[110px]"
-          >
-            <option value="all">All Months</option>
-            {monthNames.map((name, i) => (
-              <option key={name} value={i}>{name}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <label className="text-[#0f172a] font-bold text-sm">From:</label>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => {
-              setFilterType('custom');
-              setFromDate(e.target.value);
-            }}
-            className="border border-slate-300 rounded text-sm px-2 py-1 outline-none font-medium bg-white text-slate-700"
           />
+          {(filterType !== 'year' || selectedYear !== currentYear) && (
+            <button
+              type="button"
+              onClick={() => { setFilterType('year'); setSelectedYear(currentYear); setFromDate(''); setToDate(''); }}
+              className="h-11 px-3 rounded-xl text-sm font-medium text-indigo-700 hover:bg-white/60 shrink-0"
+            >
+              Reset
+            </button>
+          )}
         </div>
+      </header>
 
-        <div className="flex items-center gap-2">
-          <label className="text-[#0f172a] font-bold text-sm">To:</label>
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => {
-              setFilterType('custom');
-              setToDate(e.target.value);
-            }}
-            className="border border-slate-300 rounded text-sm px-2 py-1 outline-none font-medium bg-white text-slate-700"
-          />
-        </div>
+      {user?.role === 'FIELD_EXEC' && <FieldTodayPanel from={period.from.toISOString()} to={period.to.toISOString()} label={periodText} />}
 
-        <button
-          onClick={() => {
-            setFilterType('year');
-            setSelectedYear(currentYear);
-            setFromDate('');
-            setToDate('');
-          }}
-          className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm font-medium transition-colors ml-auto sm:ml-0"
-        >
-          Clear Filters
-        </button>
-      </div>
-
-      {!hasAnyData ? (
+      {!hasAnyData && user?.role === 'FIELD_EXEC' ? null : !hasAnyData ? (
         <EmptyState
-          title={`No Records Found for ${periodLabel}`}
-          description="There are no live orders, prospects, or appointments recorded during this selected date range. Please select another month (e.g., May 2026) or select All Year 2026 to view active records."
+          title={`No sales recorded ${periodText}`}
+          description="No orders, prospects or appointments fall in this period. Pick another month or the whole year."
           icon={Inbox}
-          className="my-6 sm:my-8"
         />
       ) : (
         <>
-          {/* Enterprise Charts Section */}
-          <div className="space-y-4 pt-2 min-w-0">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 min-w-0">
+          <KpiStrip items={kpis} vs={compare.label} />
 
-              {/* 1. Revenue & Orders Chart */}
-              <RevenueOrdersChart
-                rawOrders={rawOrders}
-                selectedMonth={filterType === 'month' ? selectedMonth : ''}
-                selectedYear={selectedYear}
-                filterType={filterType}
+          {seesAttention && att && (
+            <AttentionCard
+              owed={att.owedByAge}
+              debtors={att.topDebtors}
+              todo={todo}
+              onAge={(b) => goNow('/orders', { age: b.key }, `Unpaid orders, ${(AGE_NAMES[b.key] || b.label).toLowerCase()} old`)}
+              onDebtor={(d) => goNow('/orders', { client: d.client, owed: 'true' }, `Unpaid orders, ${d.name}`)}
+            />
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-5 min-w-0">
+            <RevenueOrdersCard
+              className="xl:col-span-2"
+              title={chartTitle}
+              subtitle={chartSub}
+              points={buckets}
+              onPick={(b) => go('/orders', { live: 'true' }, { from: b.from, to: b.to, label: `Orders, ${b.full}` })}
+            />
+            <PaymentCard
+              received={received}
+              pending={pending}
+              counts={payCounts}
+              onPick={(k) => {
+                if (k === 'received' || k === 'due') go('/orders', { pay: k, live: 'true' }, period, k === 'received' ? 'Money received' : 'Money pending');
+                else go('/orders', { paymentStatus: k, live: 'true' }, period, `${k} orders`);
+              }}
+            />
+
+            <JobsCard className="xl:col-span-2" parts={jobParts} />
+            <GrowthCard
+              months={growthMonths}
+              before={beforeMonth}
+              onPick={(m) => go('/orders', { live: 'true' }, { from: m.from, to: m.to, label: `Orders, ${m.full}` })}
+            />
+
+            <TopProductsCard
+              className="xl:col-span-2"
+              products={summary.products || []}
+              total={summary.productCount || 0}
+              basedOn={orderCount}
+              onPick={(p) => go('/orders', { product: p.name }, period, p.name)}
+              onViewAll={() => navigate('/product-management')}
+            />
+            <ClientMixCard rows={clientRows} />
+
+            <FunnelCard
+              className="xl:col-span-2"
+              title={isExec ? 'Your sales funnel' : 'Sales funnel'}
+              subtitle={`${funnel[0].value} prospects ${periodText}, and how far they got`}
+              levels={funnel}
+              onPick={(l) => go('/prospects', { minStage: l.stage }, period, l.label)}
+              empty="No prospects in this period."
+              glass
+            />
+            <AppointmentsCard parts={apptParts} onAll={() => go('/appointments', {}, period, 'Appointments')} />
+
+            {!isExec && (
+              <TopPeopleCard
+                className="xl:col-span-2"
+                rows={summary.byExec || []}
+                onPick={(r) => go('/orders', { employee: r.name }, period, `${r.name}'s orders`)}
               />
-
-              {/* 2. Client Overview (RESPONSIVE HORIZONTAL ON DESKTOP) */}
-              <ResponsiveCard className="flex flex-col hover:shadow-xl transition-all duration-300 min-w-0 h-full p-4 md:col-span-2 xl:col-span-2">
-                {/* Header */}
-                <div className="flex items-center gap-2 mb-3 border-b border-slate-100 pb-2 shrink-0">
-                  <BarChart2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                  <h3 className="text-sm sm:text-base font-black text-slate-800 tracking-tight truncate">Client Overview - {periodLabel}</h3>
-                </div>
-
-                <div className="flex flex-col md:flex-row gap-4 md:gap-6 flex-1 min-w-0 h-full">
-                  {/* Left Side: Chart */}
-                  <div className="w-full md:w-1/2 flex flex-col min-h-[180px] min-w-0 md:border-r border-slate-100 md:pr-4">
-                    <div className="h-44 sm:h-48 md:h-full w-full min-w-0 flex-1">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={clientOverviewData.chartData} margin={{ top: 10, right: 5, left: -25, bottom: 25 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f8fafc" vertical={false} />
-                          <XAxis
-                            dataKey="name"
-                            interval={0}
-                            tickLine={false}
-                            axisLine={{ stroke: '#e2e8f0' }}
-                            tick={{ fill: '#475569', fontSize: 8, fontWeight: 700 }}
-                            angle={-20}
-                            textAnchor="end"
-                            height={35}
-                          />
-                          <YAxis tickLine={false} axisLine={false} tick={{ fill: '#64748b', fontSize: 9, fontWeight: 600 }} allowDecimals={false} />
-                          <Tooltip contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />
-                          <Bar
-                            dataKey="orders"
-                            name="Orders"
-                            radius={[4, 4, 0, 0]}
-                            barSize={14}
-                            onClick={(data) => navigate(`/orders?orderType=${encodeURIComponent(data.name)}`)}
-                            className="cursor-pointer hover:opacity-80"
-                          >
-                            {clientOverviewData.chartData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={clientCategoryColors[entry.name] || '#3b82f6'} />
-                            ))}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-
-                  {/* Right Side: Totals and List */}
-                  <div className="w-full md:w-1/2 flex flex-col min-w-0 justify-center">
-                    {/* Totals Strip */}
-                    <div className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-3 mb-3 min-w-0 shrink-0">
-                      <div className="text-left pl-1 min-w-0">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block">TOTAL CLIENTS</span>
-                        <span className="text-lg sm:text-xl font-black text-blue-600 tracking-tight mt-0.5 block truncate">{clientOverviewData.totalClients}</span>
-                      </div>
-                      <div className="text-right pr-1 border-l border-slate-200 min-w-0 pl-3">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block">TOTAL AMOUNT</span>
-                        <span className="text-lg sm:text-xl font-black text-emerald-600 tracking-tight mt-0.5 block truncate">{formatINRConcise(clientOverviewData.totalAmount)}</span>
-                      </div>
-                    </div>
-
-                    {/* 6 Category Items Grid */}
-                    <div className="grid grid-cols-1 gap-1.5 min-w-0 overflow-y-auto pr-1 flex-1 content-start">
-                      {clientOverviewData.items.map((item) => (
-                        <div
-                          key={item.name}
-                          onClick={() => navigate(`/orders?orderType=${encodeURIComponent(item.name)}`)}
-                          className="flex items-center justify-between bg-slate-50/80 hover:bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs transition-all min-w-0 gap-1.5 cursor-pointer hover:scale-[1.01]"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white" style={{ backgroundColor: clientCategoryColors[item.name] || '#3b82f6' }} />
-                            <span className="text-[10px] sm:text-[11px] font-extrabold text-slate-700 truncate">{item.name}</span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[9px] font-bold text-blue-600">{item.orders} ord</span>
-                            <span className="text-[11px] font-black text-emerald-600 min-w-[55px] text-right">₹{item.amount.toLocaleString('en-IN')}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </ResponsiveCard>
-
-              {/* 3. Payment Status (Pending Payment) */}
-              <ResponsiveCard className="flex flex-col justify-between hover:shadow-xl transition-all duration-300 min-w-0 h-full p-4">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight mb-0.5 truncate">Pending Payment - {periodLabel}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Paid vs Pending Revenue</p>
-                </div>
-                <div className="h-44 sm:h-48 w-full relative flex items-center justify-center min-w-0 mt-1">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <defs>
-                        <linearGradient id="colorPaid" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.9}/>
-                          <stop offset="95%" stopColor="#059669" stopOpacity={1}/>
-                        </linearGradient>
-                        <linearGradient id="colorPending" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.9}/>
-                          <stop offset="95%" stopColor="#dc2626" stopOpacity={1}/>
-                        </linearGradient>
-                      </defs>
-                      <Pie
-                        data={paymentData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={48}
-                        outerRadius={64}
-                        paddingAngle={5}
-                        dataKey="value"
-                        stroke="none"
-                        onClick={(entry, index) => navigate(`/orders?paymentStatus=${index === 0 ? 'Paid' : 'Pending'}`)}
-                        className="cursor-pointer"
-                      >
-                        {paymentData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={index === 0 ? 'url(#colorPaid)' : 'url(#colorPending)'} />
-                        ))}
-                      </Pie>
-                      {!paymentData[0].isEmpty && <Tooltip formatter={(value) => `₹${value.toLocaleString('en-IN')}`} contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} cursor={{fill: 'transparent'}} />}
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="absolute flex flex-col items-center justify-center pointer-events-none drop-shadow-sm">
-                    <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">Collection</span>
-                    <span className="text-2xl font-black text-slate-800 tracking-tight">
-                      {summaryStats.totalRevenue > 0 ? (
-                        paymentData[0].value >= summaryStats.totalRevenue
-                          ? 100
-                          : (Math.floor((paymentData[0].value / summaryStats.totalRevenue) * 1000) / 10)
-                      ) : 0}%
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2 mt-4 text-[11px] font-black text-slate-700 min-w-0">
-                  <div
-                    onClick={() => navigate('/orders?paymentStatus=Paid')}
-                    className="flex items-center justify-between gap-2 bg-gradient-to-r from-emerald-50/80 to-emerald-100/40 px-3 py-2 rounded-xl border border-emerald-100/60 shadow-2xs cursor-pointer hover:scale-[1.02] transition-transform"
-                  >
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 shadow-xs shadow-emerald-300 ring-1 ring-white" />
-                      <span className="text-emerald-950 font-bold uppercase tracking-wide text-[10px]">Paid Revenue</span>
-                    </div>
-                    <span className="text-emerald-700 font-black whitespace-nowrap text-right text-xs tracking-tight">
-                      ₹{paymentData[0].isEmpty ? 0 : paymentData[0].value.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                  <div
-                    onClick={() => navigate('/orders?paymentStatus=Pending')}
-                    className="flex items-center justify-between gap-2 bg-gradient-to-r from-rose-50/80 to-rose-100/40 px-3 py-2 rounded-xl border border-rose-100/60 shadow-2xs cursor-pointer hover:scale-[1.02] transition-transform"
-                  >
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0 shadow-xs shadow-rose-300 ring-1 ring-white" />
-                      <span className="text-rose-950 font-bold uppercase tracking-wide text-[10px]">Pending Revenue</span>
-                    </div>
-                    <span className="text-rose-700 font-black whitespace-nowrap text-right text-xs tracking-tight">
-                      ₹{paymentData[0].isEmpty ? 0 : paymentData[1].value.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                </div>
-              </ResponsiveCard>
-
-              {/* 4. Pending Services */}
-              <ResponsiveCard className="flex flex-col justify-start gap-2.5 hover:shadow-xl transition-all duration-300 min-w-0 h-fit p-4">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight mb-0.5 truncate">Pending Services - {periodLabel}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Bottleneck Analysis</p>
-                </div>
-                <div className="h-44 sm:h-48 w-full relative flex items-center justify-center min-w-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={serviceStatusData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={46}
-                        outerRadius={64}
-                        paddingAngle={4}
-                        dataKey="value"
-                        onClick={(entry) => navigate(`/orders?status=${encodeURIComponent(entry.name)}`)}
-                        className="cursor-pointer"
-                      >
-                        {serviceStatusData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.06))' }} />
-                        ))}
-                      </Pie>
-                      {!serviceStatusData[0].isEmpty && <Tooltip contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />}
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="absolute text-center pointer-events-none">
-                    <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Pending</span>
-                    <span className="text-xl font-black text-slate-900 tracking-tight">
-                      {serviceStatusData[0].isEmpty ? 0 : serviceStatusData.reduce((a, b) => a + b.value, 0)}
-                    </span>
-                  </div>
-                </div>
-                <div className="space-y-1 text-[10px] font-black text-slate-700 min-w-0">
-                  {serviceStatusData[0].isEmpty ? (
-                    <div className="text-center py-2 text-slate-400 font-bold">No pending orders in bottleneck stages</div>
-                  ) : (
-                    serviceStatusData.map(item => (
-                      <div
-                        key={item.name}
-                        onClick={() => navigate(`/orders?status=${encodeURIComponent(item.name)}`)}
-                        className="flex items-center justify-between bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80 min-w-0 gap-1.5 cursor-pointer hover:scale-[1.01] transition-transform"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                          <span className="font-bold text-slate-800 text-[10px] truncate">{item.name}</span>
-                        </div>
-                        <span className="bg-white px-2 py-0.5 rounded-md border text-xs font-black shadow-2xs shrink-0">{item.value}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </ResponsiveCard>
-
-              {/* 5. Order Fulfillment */}
-              <ResponsiveCard className="flex flex-col justify-between hover:shadow-xl transition-all duration-300 min-w-0 h-full p-4">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight mb-0.5 truncate">Order Fulfillment - {periodLabel}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Active Execution Stages</p>
-                </div>
-                <div className="h-44 sm:h-48 w-full min-w-0 mt-1">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={orderFulfillmentData} margin={{ top: 15, right: 10, left: -30, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#3b82f6" stopOpacity={1}/>
-                          <stop offset="100%" stopColor="#2563eb" stopOpacity={0.8}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#475569', fontSize: 10, fontWeight: 800 }} dy={5} />
-                      <YAxis tickLine={false} axisLine={false} tick={{ fill: '#94a3b8', fontSize: 9, fontWeight: 700 }} />
-                      <Tooltip cursor={{fill: '#f8fafc'}} contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />
-                      <Bar
-                        dataKey="value"
-                        radius={[4, 4, 4, 4]}
-                        barSize={24}
-                        name="Orders"
-                        onClick={(data) => navigate(`/orders?status=${encodeURIComponent(data.name)}`)}
-                        className="cursor-pointer hover:opacity-80"
-                      >
-                        {orderFulfillmentData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.05))' }} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 mt-4 text-[10px] font-black text-slate-700 w-full">
-                  {orderFulfillmentData.map(item => (
-                    <div
-                      key={item.name}
-                      onClick={() => navigate(`/orders?status=${encodeURIComponent(item.name)}`)}
-                      className="flex flex-1 min-w-[90px] items-center justify-between gap-1.5 bg-slate-50/80 px-2.5 py-1.5 rounded-xl border border-slate-200/60 shadow-2xs cursor-pointer hover:scale-[1.02] transition-transform"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white" style={{ backgroundColor: item.color }} />
-                        <span className="uppercase tracking-wider text-slate-600 text-[9px]">{item.name}</span>
-                      </div>
-                      <span className="text-slate-800 font-black text-xs">
-                        {item.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </ResponsiveCard>
-
-              {/* 6. Appointments Status */}
-              <ResponsiveCard className="flex flex-col justify-between hover:shadow-xl transition-all duration-300 min-w-0 h-full p-4">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight mb-0.5 truncate">Appointments Status - {periodLabel}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Meetings & Schedule Overview</p>
-                </div>
-                <div className="h-44 sm:h-48 w-full relative flex items-center justify-center min-w-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={appointmentsData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={48}
-                        outerRadius={64}
-                        paddingAngle={5}
-                        dataKey="value"
-                        onClick={(entry) => navigate(`/appointments?status=${encodeURIComponent(entry.name)}`)}
-                        className="cursor-pointer"
-                      >
-                        {appointmentsData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.06))' }} />
-                        ))}
-                      </Pie>
-                      {!appointmentsData[0].isEmpty && <Tooltip contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />}
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="absolute text-center pointer-events-none">
-                    <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Done</span>
-                    <span className="text-xl font-black text-slate-900 tracking-tight">
-                      {summaryStats.totalAppointmentsCount > 0 ? Math.round((appointmentsData[0].value / summaryStats.totalAppointmentsCount) * 100) : 0}%
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3 text-[10px] font-black text-slate-700">
-                  {appointmentsData.map(item => (
-                    <div
-                      key={item.name}
-                      onClick={() => navigate(`/appointments?status=${encodeURIComponent(item.name)}`)}
-                      className="flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer hover:scale-[1.02] transition-transform"
-                    >
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                      <span className="whitespace-nowrap text-[9px]">{item.name}:</span>
-                      <span className="px-1 py-0.2 rounded bg-white border border-slate-200 text-slate-900 font-extrabold text-[10px]">
-                        {item.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </ResponsiveCard>
-
-              {/* 7. Prospective Clients */}
-              <ResponsiveCard className="flex flex-col justify-between hover:shadow-xl transition-all duration-300 min-w-0 h-full p-4">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight mb-0.5 truncate">Prospective Clients - {periodLabel}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Pipeline Priority Breakdown</p>
-                </div>
-                <div className="h-44 sm:h-48 w-full relative flex items-center justify-center min-w-0 mt-1">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={prospectiveClientsData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={48}
-                        outerRadius={64}
-                        paddingAngle={5}
-                        dataKey="value"
-                        stroke="none"
-                        onClick={(entry) => navigate(`/prospects?priority=${entry.name.charAt(0).toUpperCase() + entry.name.slice(1).toLowerCase()}`)}
-                        className="cursor-pointer"
-                      >
-                        {prospectiveClientsData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.06))' }} />
-                        ))}
-                      </Pie>
-                      {!prospectiveClientsData[0].isEmpty && <Tooltip contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />}
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="absolute flex flex-col items-center justify-center pointer-events-none drop-shadow-sm">
-                    <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider mb-0.5">TOTAL</span>
-                    <span className="text-2xl font-black text-slate-800 tracking-tight">
-                      {prospectiveClientsData[0].isEmpty ? 0 : prospectiveClientsData.reduce((sum, item) => sum + item.value, 0)}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap justify-center items-center gap-1.5 mt-4 text-[10px] font-black text-slate-700 uppercase tracking-wider w-full">
-                  {prospectiveClientsData[0].isEmpty ? (
-                    <span className="text-slate-400 font-bold bg-slate-50 px-3 py-1.5 rounded-lg">No Active Prospects</span>
-                  ) : (
-                    prospectiveClientsData.map(item => (
-                      <div
-                        key={item.name}
-                        onClick={() => navigate(`/prospects?priority=${item.name.charAt(0).toUpperCase() + item.name.slice(1).toLowerCase()}`)}
-                        className="flex flex-1 min-w-[85px] items-center justify-between gap-1.5 bg-slate-50/80 px-2.5 py-1.5 rounded-xl border border-slate-200/60 shadow-2xs cursor-pointer hover:scale-[1.02] transition-transform"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white" style={{ backgroundColor: item.color }} />
-                          <span className="text-[9px] text-slate-600">{item.name}</span>
-                        </div>
-                        <span className="text-slate-800 text-xs font-black">{item.value}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </ResponsiveCard>
-
-              {/* 8. Most Ordered Products */}
-              <ResponsiveCard className="flex flex-col justify-start gap-2.5 hover:shadow-xl transition-all duration-300 min-w-0 h-fit p-4">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 tracking-tight mb-0.5 truncate">Most Ordered Products - {periodLabel}</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Top Products by Quantity & Revenue</p>
-                </div>
-
-                {productData.length === 0 ? (
-                  <div className="text-center py-6 bg-slate-50 rounded-2xl border border-slate-200/60 my-auto">
-                    <Package className="h-7 w-7 text-slate-300 mx-auto mb-1" />
-                    <p className="text-xs font-bold text-slate-500">No product line items ordered during this period</p>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2 min-w-0">
-                    {/* Horizontal Bars */}
-                    <div className="h-40 sm:h-44 w-full min-w-0">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={productData} layout="vertical" margin={{ top: 0, right: 15, left: 5, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                          <XAxis type="number" tickLine={false} axisLine={false} tick={{ fill: '#64748b', fontSize: 9, fontWeight: 700 }} />
-                          <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} tickFormatter={(value) => value.length > 12 ? value.substring(0, 10) + '...' : value} tick={{ fill: '#0f172a', fontSize: 10, fontWeight: 800 }} width={85} />
-                          <Tooltip contentStyle={glassmorphismTooltipStyle} labelStyle={tooltipLabelStyle} itemStyle={tooltipItemStyle} />
-                          <Bar dataKey="quantity" fill="#8b5cf6" radius={[0, 6, 6, 0]} barSize={14} name="Qty Sold" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-
-                    {/* Product Rank Index Cards */}
-                    <div className="space-y-1 border-t border-slate-100 pt-1.5 min-w-0">
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider pb-0.5">Product Rank Index</p>
-
-                      {productData[0] && (
-                        <div className="flex items-center justify-between px-2 py-1 rounded-xl bg-amber-50/90 border border-amber-200/80 shadow-2xs min-w-0 gap-1.5">
-                          <div className="min-w-0 flex items-center gap-1.5">
-                            <span className="text-[9px] font-black text-amber-700 uppercase">🥇 1ST</span>
-                            <span className="text-[11px] font-black text-slate-900 truncate">{productData[0].name}</span>
-                          </div>
-                          <span className="text-[11px] font-black text-amber-600 shrink-0">{productData[0].quantity} sold</span>
-                        </div>
-                      )}
-
-                      {productData[1] && (
-                        <div className="flex items-center justify-between px-2 py-1 rounded-xl bg-blue-50/90 border border-blue-200/80 shadow-2xs min-w-0 gap-1.5">
-                          <div className="min-w-0 flex items-center gap-1.5">
-                            <span className="text-[9px] font-black text-blue-700 uppercase">🥈 2ND</span>
-                            <span className="text-[11px] font-black text-slate-900 truncate">{productData[1].name}</span>
-                          </div>
-                          <span className="text-[11px] font-black text-slate-700 shrink-0">{productData[1].quantity} sold</span>
-                        </div>
-                      )}
-
-                      {productData[2] && (
-                        <div className="flex items-center justify-between px-2 py-1 rounded-xl bg-orange-50/90 border border-orange-200/80 shadow-2xs min-w-0 gap-1.5">
-                          <div className="min-w-0 flex items-center gap-1.5">
-                            <span className="text-[9px] font-black text-orange-700 uppercase">🥉 3RD</span>
-                            <span className="text-[11px] font-black text-slate-900 truncate">{productData[2].name}</span>
-                          </div>
-                          <span className="text-[11px] font-black text-orange-600 shrink-0">{productData[2].quantity} sold</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </ResponsiveCard>
-
-              {/* 9. Last 3 Months Chart */}
-              <Last3MonthsChart
-                rawOrders={rawOrders}
-                selectedMonth={filterType === 'month' ? selectedMonth : ''}
-                selectedYear={selectedYear}
-                filterType={filterType}
-              />
-
-            </div>
+            )}
+            <ProspectsCard className={isExec ? 'xl:col-span-3' : ''} parts={prospectParts} />
           </div>
         </>
       )}
+      </div>
     </ResponsivePage>
   );
 };
 
 export default UnifiedDashboard;
-
-

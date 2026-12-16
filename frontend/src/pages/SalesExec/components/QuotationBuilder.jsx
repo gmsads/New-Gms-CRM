@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, Settings, Search, Plus, Trash2, Calendar, Phone, Mail, ShoppingBag, Eye, Printer, MessageCircle } from 'lucide-react';
 import { productApi, quotationApi } from '../../../services/api';
@@ -400,7 +401,7 @@ Sales Executive`;
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 sm:p-8 overflow-y-auto backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 sm:p-8 overflow-y-auto animate-in fade-in duration-200 modal-backdrop">
       <div className="bg-white w-full max-w-6xl rounded-xl shadow-2xl flex flex-col font-sans text-sm animate-in zoom-in-95 duration-200">
         
         {/* Header */}
@@ -472,7 +473,7 @@ Sales Executive`;
                   <label className="text-xs text-gray-500 font-semibold block mb-1.5 uppercase tracking-wide">Quotation Date</label>
                   <div className="relative">
                     <Calendar className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-                    <input type="date" value={quoteDate} onChange={e => setQuoteDate(e.target.value)} className="w-full h-10 pl-10 pr-3 border border-gray-300 rounded-lg text-gray-800 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium transition-all" />
+                    <DateInput value={quoteDate} onChange={e => setQuoteDate(e.target.value)} className="w-full h-10 pl-10 pr-3 border border-gray-300 rounded-lg text-gray-800 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium transition-all" />
                   </div>
                 </div>
               </div>
@@ -517,8 +518,7 @@ Sales Executive`;
                       </div>
                       <div className="flex-1">
                         <label className="text-[10px] text-gray-400 font-bold block mb-1">VALIDITY DATE</label>
-                        <input
-                          type="date"
+                        <DateInput
                           value={validityDate}
                           onChange={e => handleValidityDateChange(e.target.value)}
                           className="w-full h-9 px-2.5 border border-gray-300 rounded-lg text-xs font-semibold outline-none focus:border-indigo-500"

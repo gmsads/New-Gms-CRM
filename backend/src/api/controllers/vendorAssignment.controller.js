@@ -1,3 +1,4 @@
+﻿const safeBody = require('../../utils/safeBody');
 const VendorAssignment = require('../../domains/vendors/vendorAssignment.model');
 const catchAsync = require('../../utils/catchAsync');
 const AppError = require('../../utils/appError');
@@ -5,7 +6,7 @@ const APIFeatures = require('../../utils/apiFeatures');
 
 exports.createAssignment = catchAsync(async (req, res, next) => {
   // Add logic to check for double bookings/availability conflicts here in the future
-  const assignment = await VendorAssignment.create({ ...req.body, assignedBy: req.user._id });
+  const assignment = await VendorAssignment.create({ ...safeBody(req.body, { deny: ['assignedBy'] }), assignedBy: req.user._id });
   res.status(201).json({ status: 'success', data: { assignment } });
 });
 
@@ -23,7 +24,7 @@ exports.getAllAssignments = catchAsync(async (req, res, next) => {
 });
 
 exports.updateAssignment = catchAsync(async (req, res, next) => {
-  const assignment = await VendorAssignment.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const assignment = await VendorAssignment.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true, runValidators: true });
   if (!assignment) return next(new AppError('No assignment found with that ID', 404));
   res.status(200).json({ status: 'success', data: { assignment } });
 });

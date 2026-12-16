@@ -120,13 +120,14 @@ exports.detectBottlenecks = async () => {
     .limit(10);
   
   const pendingDesigns = await Order.find({ designStatus: 'Pending' })
-    .populate('assignedDesigner', 'name')
+    // The order-level designer field is designAssignedTo (assignedDesigner does not exist and crashed this report).
+    .populate('designAssignedTo', 'name')
     .sort({ createdAt: 1 })
     .limit(10);
 
   return {
     verificationBottlenecks: pendingOrders.map(o => ({ orderId: o.orderNumber, owner: o.salesExec?.name, ageDays: (new Date() - o.createdAt)/(1000*60*60*24) })),
-    designBottlenecks: pendingDesigns.map(o => ({ orderId: o.orderNumber, owner: o.assignedDesigner?.name, ageDays: (new Date() - o.createdAt)/(1000*60*60*24) }))
+    designBottlenecks: pendingDesigns.map(o => ({ orderId: o.orderNumber, owner: o.designAssignedTo?.name, ageDays: (new Date() - o.createdAt)/(1000*60*60*24) }))
   };
 };
 

@@ -209,7 +209,7 @@ const DesignDashboard = () => {
                                         <input type="file" className="hidden" onChange={(e) => { setSelectedFile(e.target.files[0]); }} />
                                       </label>
                                       {selectedFile && (
-                                        <button onClick={() => handleFileUpload(order._id, idx)} className="h-11 px-4 rounded-xl bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 hover:bg-emerald-600">
+                                        <button onClick={() => handleFileUpload(order._id, idx)} className="btn-icon-sm h-11 px-4 rounded-xl bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 hover:bg-emerald-600">
                                           <Send className="h-3 w-3" /> Save File
                                         </button>
                                       )}

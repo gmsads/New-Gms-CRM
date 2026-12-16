@@ -165,7 +165,7 @@ export default function TeamAssignment() {
         </div>
         <button 
           onClick={() => setShowModal(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-colors shadow-sm"
+          className="btn-icon-sm bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-colors shadow-sm"
         >
           <Plus className="h-4 w-4" /> Create Team
         </button>
@@ -237,7 +237,7 @@ export default function TeamAssignment() {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
             <div className="p-5 border-b bg-slate-900 text-white flex justify-between items-center">
               <h2 className="text-lg font-bold flex items-center gap-2">
@@ -318,7 +318,7 @@ export default function TeamAssignment() {
               <div className="space-y-3 pt-2 border-t border-slate-100">
                 <label className="text-xs font-bold text-slate-700 uppercase flex items-center justify-between">
                   <span>Team Members</span>
-                  <button type="button" onClick={handleAddMemberSelect} className="text-blue-600 hover:text-blue-700 flex items-center gap-1 capitalize text-[11px]">
+                  <button type="button" onClick={handleAddMemberSelect} className="btn-icon-sm text-blue-600 hover:text-blue-700 flex items-center gap-1 capitalize text-[11px]">
                     <Plus className="h-3 w-3" /> Add member
                   </button>
                 </label>

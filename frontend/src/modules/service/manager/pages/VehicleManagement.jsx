@@ -20,8 +20,8 @@ const VehicleManagement = () => {
   const fetchVehicles = async () => {
     try {
       setLoading(true);
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
-      const res = await fetch(`${apiUrl}/api/vehicle`, {
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+      const res = await fetch(`${apiUrl}/api/vehicles`, {
         headers: { Authorization: `Bearer ${user.token}` }
       });
       const data = await res.json();
@@ -42,8 +42,8 @@ const VehicleManagement = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
-      const url = editingId ? `${apiUrl}/api/vehicle/${editingId}` : `${apiUrl}/api/vehicle`;
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+      const url = editingId ? `${apiUrl}/api/vehicles/${editingId}` : `${apiUrl}/api/vehicles`;
       const method = editingId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -72,8 +72,8 @@ const VehicleManagement = () => {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this vehicle record?')) return;
     try {
-      const apiUrl = import.meta.env.VITE_API_URL === '/api' ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:5000');
-      const res = await fetch(`${apiUrl}/api/vehicle/${id}`, {
+      const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+      const res = await fetch(`${apiUrl}/api/vehicles/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${user.token}` }
       });
@@ -116,7 +116,7 @@ const VehicleManagement = () => {
           <button onClick={fetchVehicles} className="p-2 border rounded-lg hover:bg-slate-50">
             <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <button onClick={() => { setEditingId(null); setFormData({number:'', driverName:'', driverMobile:'', type:'Van', status:'Available'}); setIsModalOpen(true); }} className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700">
+          <button onClick={() => { setEditingId(null); setFormData({number:'', driverName:'', driverMobile:'', type:'Van', status:'Available'}); setIsModalOpen(true); }} className="btn-icon-sm flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700">
             <Plus className="w-5 h-5" /> Add Vehicle
           </button>
         </div>
@@ -178,7 +178,7 @@ const VehicleManagement = () => {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 flex items-center justify-center z-50 p-4 modal-backdrop">
           <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95">
             <div className="px-6 py-4 border-b flex justify-between items-center bg-indigo-50">
               <h2 className="text-lg font-bold text-indigo-900">{editingId ? 'Edit Vehicle' : 'Add Vehicle'}</h2>

@@ -1,70 +1,38 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 228 33% 97%;
+    --foreground: 228 30% 13%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 228 30% 13%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 228 30% 13%;
 
-    --primary: 262.1 83.3% 57.8%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 216 63.7% 40%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 225 30% 95%;
+    --secondary-foreground: 228 30% 13%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 225 30% 95%;
+    --muted-foreground: 226 14% 44%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 213 62% 96%;
+    --accent-foreground: 228 51% 38%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 52% 48%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 262.1 83.3% 57.8%;
+    --border: 225 26% 91%;
+    --input: 225 22% 86%;
+    --ring: 216 63.7% 40%;
 
-    --radius: 0.75rem;
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 262.1 83.3% 57.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 262.1 83.3% 57.8%;
+    --radius: 0.625rem;
   }
 }
 
@@ -73,35 +41,138 @@
     @apply border-border;
     min-width: 0; /* Prevents flexbox blowout natively for all elements */
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
     @apply bg-background text-foreground overflow-x-hidden antialiased;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings: "cv11" 1, "ss01" 1, "calt" 1;
     -webkit-tap-highlight-color: transparent;
   }
+  /* Page and section titles carry the brand face; data stays in Inter. */
+  h1, h2 {
+    font-family: theme('fontFamily.display');
+    font-optical-sizing: auto;
+    letter-spacing: -0.02em;
+  }
+  h1 { font-weight: 700; }
+  h2 { font-weight: 650; }
+  h3 { letter-spacing: -0.01em; }
   table {
     max-width: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid theme('colors.ink.500');
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: theme('colors.ink.100');
+    color: theme('colors.ink.900');
   }
 }
 
-/* Custom Scrollbar for a premium feel */
+/*
+ * Legibility floor. Screens use 8-10px labels set in tracked capitals; those are
+ * hard to read on phones and are the main source of visual noise. Labels keep the
+ * case they are written in, and nothing renders below 11px.
+ */
+.uppercase { text-transform: none; }
+.text-\[7px\], .text-\[8px\], .text-\[9px\] { font-size: 11px; line-height: 1.35; }
+.text-\[10px\] { font-size: 11.5px; line-height: 1.4; }
+.text-\[11px\] { line-height: 1.4; }
+
+/* Tables: quiet header row, readable body. */
+thead th {
+  font-weight: 600;
+  color: theme('colors.paper.500');
+}
+
+/*
+ * Phones: action buttons marked .btn-icon-sm show only their icon. The label text
+ * stays in the DOM (font-size 0), so it is still the button's accessible name.
+ */
+@media (max-width: 639px) {
+  .btn-icon-sm {
+    font-size: 0 !important;
+    gap: 0 !important;
+    width: 2.75rem !important;
+    min-width: 2.75rem !important;
+    height: 2.75rem !important;
+    min-height: 2.75rem !important;
+    padding: 0 !important;
+    flex: 0 0 auto !important;
+    justify-content: center !important;
+    align-items: center !important;
+    letter-spacing: 0 !important;
+  }
+  .btn-icon-sm > svg, .btn-icon-sm > span > svg {
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+    margin: 0 !important;
+    flex-shrink: 0;
+  }
+  .btn-icon-sm > span:not(:has(svg)), .btn-icon-sm > span.btn-count {
+    display: none;
+  }
+  /* A stack that only holds icon buttons lays them side by side. */
+  .flex-col:has(> .btn-icon-sm):not(:has(> :not(.btn-icon-sm, .hidden, input[type=file]))),
+  .grid:has(> .btn-icon-sm):not(:has(> :not(.btn-icon-sm, .hidden, input[type=file]))),
+  .icon-row-sm {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 0.5rem !important;
+    justify-content: flex-start;
+    width: auto !important;
+  }
+  :has(> .btn-icon-sm:only-child):is(.w-full, [class*="flex-1"]) {
+    width: auto !important;
+    flex: 0 0 auto !important;
+  }
+  /* Page headers: title on the left, icon actions on the same row. */
+  .flex-col:has(> div:first-child :is(h1, h2)):has(> div:last-child > .btn-icon-sm):not(:has(> div:last-child > :not(.btn-icon-sm, .hidden, input[type=file]))) {
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+  }
+  .flex-col:has(> div:first-child :is(h1, h2)):has(> div:last-child > .btn-icon-sm) > div:last-child {
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: auto !important;
+    flex-shrink: 0;
+    gap: 0.5rem !important;
+  }
+  :has(> .btn-icon-sm:only-child):is(.w-full, [class*="flex-1"]) {
+    width: auto !important;
+    flex: 0 0 auto !important;
+  }
+  .icon-row-sm {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    width: auto !important;
+  }
+}
+
+/* Thin scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  @apply bg-muted-foreground/30 rounded-full;
+  background: theme('colors.paper.300');
+  border-radius: 9999px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-muted-foreground/50;
+  background: theme('colors.paper.400');
 }
 
-/* Fix Recharts click/focus outline */
+/* Recharts: no focus box on click, readable ticks. */
 .recharts-wrapper,
 .recharts-surface,
 .recharts-sector,
@@ -110,8 +181,166 @@
 .recharts-bar-rectangle {
   outline: none !important;
 }
-
 .recharts-wrapper *:focus,
 .recharts-surface *:focus {
   outline: none !important;
 }
+.recharts-cartesian-axis-tick-value {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The layout already pads the content area; page roots that pad again are flattened
+   so every screen shares one margin. */
+.page-slot > :first-child {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-top: 0 !important;
+  max-width: 100%;
+}
+
+/*
+ * Phones: tables marked .table-cards (see useTableCards.js) become a list of cards.
+ * The first cell with text is the card title; other cells read "label  value";
+ * action buttons sit along the bottom edge.
+ */
+@media (max-width: 639px) {
+  :is(div, section)[class*="min-w-["]:has(> table.table-cards),
+  :is(div, section)[class*="min-w-["]:has(> * > table.table-cards) {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  :is(div, section):has(> table.table-cards) {
+    overflow-x: visible !important;
+  }
+  table.table-cards {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  table.table-cards thead { display: none; }
+  table.table-cards tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.625rem;
+    background: transparent !important;
+  }
+  table.table-cards tr {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: #fff !important;
+    border: 1px solid theme('colors.paper.200') !important;
+    border-radius: 0.875rem;
+    padding: 0.75rem 0.875rem 0.5rem;
+    box-shadow: 0 1px 2px rgba(23, 27, 43, 0.04);
+  }
+  table.table-cards td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    padding: 0.3rem 0 !important;
+    border: 0 !important;
+    text-align: right !important;
+    white-space: normal !important;
+    font-size: 0.8125rem;
+  }
+  table.table-cards td > * { min-width: 0; }
+  table.table-cards td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    text-align: left;
+    color: theme('colors.paper.500');
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding-top: 0.1rem;
+  }
+  table.table-cards td.cell-title {
+    order: -2;
+    display: block;
+    text-align: left !important;
+    font-size: 0.9375rem;
+    padding: 0 2.25rem 0.5rem 0 !important;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid theme('colors.paper.100') !important;
+  }
+  table.table-cards td.cell-select {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.875rem;
+    padding: 0 !important;
+  }
+  table.table-cards td.cell-actions {
+    order: 10;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-top: 0.375rem;
+    padding-top: 0.5rem !important;
+    border-top: 1px solid theme('colors.paper.100') !important;
+  }
+  table.table-cards td.cell-actions > div { justify-content: flex-end; flex-wrap: wrap; }
+  table.table-cards td.cell-wide {
+    display: block;
+    text-align: center !important;
+  }
+  table.table-cards tr:has(> td.cell-wide:only-child) {
+    border-style: dashed !important;
+    box-shadow: none;
+  }
+  /* Empty values read as a dash rather than a blank gap. */
+  table.table-cards td[data-label]:empty::after { content: '—'; color: theme('colors.paper.400'); }
+}
+
+@media (max-width: 639px) {
+  /* The cards are the surface: the table's own frame steps back. */
+  :is(div, section):has(> table.table-cards),
+  :is(div, section):has(> :only-child > table.table-cards) {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  table.table-cards tbody { padding: 0; }
+}
+
+@media (max-width: 639px) { table.table-cards td.cell-skip { display: none; } }
+
+@media (max-width: 639px) {
+  /* Label in the left column; every piece of the value stacks in the right one. */
+  table.table-cards td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    column-gap: 0.75rem;
+    row-gap: 0.125rem;
+    align-items: start;
+  }
+  table.table-cards td[data-label]::before { grid-column: 1; grid-row: 1; max-width: none; }
+  table.table-cards td[data-label] > * { grid-column: 2; justify-self: end; text-align: right; }
+}
+
+/* One backdrop for every pop-up: deep brand indigo, lightly blurred. */
+.modal-backdrop {
+  background-color: rgb(20 22 58 / 0.55);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+@media print { .modal-backdrop { background: none; backdrop-filter: none; } }
+
+/* Full-screen pop-up layers must sit flush with the screen edges. Pages that space their
+   children (space-y-*) would otherwise push a pop-up 24px down and leave the header uncovered. */
+.modal-backdrop.fixed,
+.fixed.inset-0 { margin: 0 !important; }

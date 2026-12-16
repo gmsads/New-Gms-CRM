@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const Prospect = require('../../domains/sales/prospects/prospect.model');
 const Order = require('../../domains/orders/order.model');
@@ -44,9 +45,9 @@ exports.list = async (req, res) => {
       }
     }
     if (search) filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { phone: { $regex: search, $options: 'i' } },
-      { company: { $regex: search, $options: 'i' } },
+      { name: { $regex: escapeRegex(search), $options: 'i' } },
+      { phone: { $regex: escapeRegex(search), $options: 'i' } },
+      { company: { $regex: escapeRegex(search), $options: 'i' } },
     ];
 
     let query = Prospect.find(filter).sort({ updatedAt: -1 });
@@ -72,7 +73,7 @@ exports.searchByPhone = async (req, res) => {
 
     const conditions = [];
     if (phone) conditions.push({ phone });
-    if (company) conditions.push({ company: { $regex: new RegExp(`^${company}$`, 'i') } });
+    if (company) conditions.push({ company: { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
 
     const prospect = await Prospect.findOne({ $or: conditions, 'softDelete.isDeleted': { $ne: true } })
       .populate('assignedTo', 'name email')
@@ -85,7 +86,7 @@ exports.searchByPhone = async (req, res) => {
     // Fallback: search in Orders collection
     const orderConditions = [];
     if (phone) orderConditions.push({ 'clientSnapshot.phone': phone });
-    if (company) orderConditions.push({ 'clientSnapshot.company': { $regex: new RegExp(`^${company}$`, 'i') } });
+    if (company) orderConditions.push({ 'clientSnapshot.company': { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
 
     const order = await Order.findOne({ $or: orderConditions, 'softDelete.isDeleted': { $ne: true } })
       .populate('salesExec', 'name email role')

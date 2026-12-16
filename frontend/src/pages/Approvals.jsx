@@ -199,7 +199,7 @@ const Approvals = () => {
                   {isManager && app.status === 'Pending' ? (
                     <button 
                       onClick={() => setSelected(app)}
-                      className="h-12 px-6 rounded-2xl bg-slate-900 text-white text-sm font-black flex items-center gap-2 hover:bg-blue-600 transition-all shadow-lg shadow-slate-200"
+                      className="btn-icon-sm h-12 px-6 rounded-2xl bg-slate-900 text-white text-sm font-black flex items-center gap-2 hover:bg-blue-600 transition-all shadow-lg shadow-slate-200"
                     >
                       <Eye className="h-4 w-4" /> Review Request
                     </button>
@@ -265,7 +265,7 @@ const Approvals = () => {
                   {isManager && p.status === 'Pending' ? (
                     <button 
                       onClick={() => setSelectedPayment(p)}
-                      className="h-12 px-6 rounded-2xl bg-slate-900 text-white text-sm font-black flex items-center gap-2 hover:bg-amber-500 transition-all shadow-lg shadow-slate-200"
+                      className="btn-icon-sm h-12 px-6 rounded-2xl bg-slate-900 text-white text-sm font-black flex items-center gap-2 hover:bg-amber-500 transition-all shadow-lg shadow-slate-200"
                     >
                       <ShieldCheck className="h-4 w-4" /> Verify Payment
                     </button>
@@ -287,7 +287,7 @@ const Approvals = () => {
         const pmtRecord = selected.order?.paymentRecords?.[0] || null;
         const balanceDue = (selected.grandTotal || 0) - (selected.advancePaid || 0);
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden">
 
               {/* Header */}
@@ -435,7 +435,7 @@ const Approvals = () => {
       })()}
 
       {selectedPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-2xl overflow-hidden">
 
             {/* Header */}

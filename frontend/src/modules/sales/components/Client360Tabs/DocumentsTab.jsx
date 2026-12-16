@@ -12,7 +12,7 @@ const DocumentsTab = ({ phone, company }) => {
 
   const loadDocuments = async () => {
     try {
-      const res = await fetchPaginated(clientId, 'documents', 1, 50);
+      const res = await fetchPaginated(phone, 'documents', 1, 50, company); // was an undefined `clientId`: tab was always empty
       setDocuments(res.data);
     } catch (err) {
       console.error(err);

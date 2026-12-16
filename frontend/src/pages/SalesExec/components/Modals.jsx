@@ -35,10 +35,10 @@ export const PhoneSearchOverlay = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 modal-backdrop">
       <div className="w-full max-w-lg rounded-2xl border bg-card shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b" style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%)' }}>
+        <div className="flex items-center justify-between p-5 border-b" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold text-lg">🔍 Smart Prospect Search</h2>
             <p className="text-blue-200 text-xs mt-0.5">Enter phone number to check existing records</p>
@@ -64,7 +64,7 @@ export const PhoneSearchOverlay = ({ onClose }) => {
             <button
               onClick={handleSearch}
               className="px-4 h-10 rounded-lg font-semibold text-sm text-white transition-all hover:opacity-90 active:scale-95"
-              style={{ background: '#1e3a8a' }}
+              style={{ background: '#393185' }}
             >
               Search
             </button>
@@ -112,7 +112,7 @@ export const PhoneSearchOverlay = ({ onClose }) => {
                 <button
                   onClick={() => setShowCreate(true)}
                   className="flex-1 h-9 rounded-lg text-white text-sm font-medium flex items-center justify-center gap-1.5"
-                  style={{ background: '#1e3a8a' }}
+                  style={{ background: '#393185' }}
                 >
                   <User className="h-4 w-4" /> Create Prospect
                 </button>
@@ -188,7 +188,7 @@ const CreateProspectForm = ({ phone, onClose }) => {
       <button
         onClick={onClose}
         className="w-full h-10 rounded-lg text-white font-semibold text-sm transition-all hover:opacity-90"
-        style={{ background: 'linear-gradient(135deg, #1e3a8a, #1d4ed8)' }}
+        style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}
       >
         ✅ Create Prospect
       </button>
@@ -201,9 +201,9 @@ export const WhatsAppPanel = ({ prospect, onClose }) => {
   const [selected, setSelected] = useState(null);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
       <div className="w-full max-w-md rounded-2xl border bg-card shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b" style={{ background: 'linear-gradient(135deg, #075e54, #128c7e)' }}>
+        <div className="flex items-center justify-between p-4 border-b" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold">💬 WhatsApp Actions</h2>
             <p className="text-green-200 text-xs mt-0.5">{prospect?.name} · {prospect?.phone}</p>
@@ -261,9 +261,9 @@ export const InteractionGuide = ({ prospect, onClose }) => {
   const [answers, setAnswers] = useState({});
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
       <div className="w-full max-w-lg rounded-2xl border bg-card shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between p-4 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #1e3a8a, #2563eb)' }}>
+        <div className="flex items-center justify-between p-4 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold">📞 Client Interaction Guide</h2>
             <p className="text-blue-200 text-xs mt-0.5">{prospect?.name} · Guided Call Script</p>

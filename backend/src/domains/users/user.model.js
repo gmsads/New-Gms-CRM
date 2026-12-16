@@ -55,6 +55,8 @@ const userSchema = new mongoose.Schema(
 
     // ── Organization Hierarchy ─────────────────────────────
     reportingManager: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // The branch whose geofence this person checks in at.
+    homeBranch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
     hierarchyLevel: { type: Number, default: 5 }, // 0: Admin, 1: HR/CEO, 2: Sr Manager, 3: Manager, 4: Sr Exec, 5: Exec
     teamId: { type: mongoose.Schema.Types.ObjectId, ref: 'Team' }, // Reference to TEAM_MAPPING if needed
 
@@ -178,7 +180,7 @@ userSchema.methods.canLogin = function () {
 };
 
 // ── Static: roles HR is NOT allowed to assign ────────────────
-userSchema.statics.HR_RESTRICTED_ROLES = ['MD_CEO', 'ADMIN'];
+userSchema.statics.HR_RESTRICTED_ROLES = ['MD_CEO', 'ADMIN', 'CEO', 'MD'];
 userSchema.statics.ROLES = ROLES;
 userSchema.statics.DEPARTMENTS = DEPARTMENTS;
 

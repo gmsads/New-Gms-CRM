@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState } from 'react';
 import { PhoneCall, Calendar, Clock, CheckSquare, X, ArrowRightCircle } from 'lucide-react';
 
@@ -5,8 +6,11 @@ import { PhoneCall, Calendar, Clock, CheckSquare, X, ArrowRightCircle } from 'lu
  * AfterCallModal.jsx
  * Automatically displayed after a call ends.
  */
-export const AfterCallModal = ({ isOpen, lead, onClose, onSave }) => {
-  if (!isOpen || !lead) return null;
+// Hooks used to run after an early return, so opening the modal crashed with
+// 'Rendered more hooks than during the previous render'. The wrapper keeps hook order stable.
+export const AfterCallModal = (props) => (props.isOpen && props.lead ? <AfterCallModalContent {...props} /> : null);
+
+function AfterCallModalContent({ isOpen, lead, onClose, onSave }) {
 
   const [callStatus, setCallStatus] = useState('Connected');
   const [remarks, setRemarks] = useState('');
@@ -72,7 +76,7 @@ export const AfterCallModal = ({ isOpen, lead, onClose, onSave }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
       <div className="bg-card border border-border rounded-2xl max-w-lg w-full shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-primary/10 px-6 py-4 border-b border-border flex items-center justify-between">
@@ -203,8 +207,7 @@ export const AfterCallModal = ({ isOpen, lead, onClose, onSave }) => {
               <Calendar className="h-4 w-4 text-primary" /> Schedule Next Follow-up
             </span>
             <div className="grid grid-cols-2 gap-3">
-              <input
-                type="date"
+              <DateInput
                 value={followupDate}
                 onChange={(e) => setFollowupDate(e.target.value)}
                 className="bg-background border rounded-lg px-3 py-1.5 text-xs text-foreground"

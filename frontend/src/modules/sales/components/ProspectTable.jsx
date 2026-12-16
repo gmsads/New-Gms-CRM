@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate } from 'react-router-dom';
 import {
   Phone, MessageCircle, Plus, Search, Filter,
@@ -29,6 +30,8 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
   const [stageFilter, setStageFilter] = useState('All');
   const [monthFilter, setMonthFilter] = useState('All Months');
   const [employeeFilter, setEmployeeFilter] = useState('All Employees');
+  const [yearFilter, setYearFilter] = useState('All');
+  const [showFilters, setShowFilters] = useState(false);
   const [openStatusMenu, setOpenStatusMenu] = useState(null);
   const fileInputRef = React.useRef(null);
   const { user } = useAuth();
@@ -89,6 +92,10 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
     e.target.value = null; // reset input
   };
 
+  // Execs only ever see their own prospects, so a person filter would be noise for them.
+  const canFilterPeople = !['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT'].includes(user?.role);
+  const years = Array.from(new Set(prospects.map(p => new Date(p.createdAt || p.updatedAt).getFullYear()).filter(Number.isFinite))).sort((a, b) => b - a);
+  const activeFilters = [yearFilter !== 'All', monthFilter !== 'All Months', stageFilter !== 'All', employeeFilter !== 'All Employees'].filter(Boolean).length;
   const months = ['All Months', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   const uniqueEmployees = Array.from(new Set(
@@ -101,6 +108,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
       const matchSearch = !search || [p.name, p.company, p.phone].some(v => v?.toLowerCase().includes(search.toLowerCase()));
       const matchStage = stageFilter === 'All' || p.source === stageFilter;
       
+      const matchYear = yearFilter === 'All' || String(new Date(p.createdAt || p.updatedAt).getFullYear()) === String(yearFilter);
       let matchMonth = true;
       if (monthFilter !== 'All Months') {
         const pMonth = new Date(p.createdAt || p.updatedAt).toLocaleString('default', { month: 'long' });
@@ -112,7 +120,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
       
       const hideInactive = sortByFollowUp ? !['Sale Confirmed', 'Canceled', 'Order Confirmed'].includes(p.status) : true;
       
-      return matchSearch && matchStage && matchMonth && matchEmployee && hideInactive;
+      return matchSearch && matchStage && matchYear && matchMonth && matchEmployee && hideInactive;
     })
     .sort((a, b) => {
       const order = { 'In-progress': 1, 'Sale Confirmed': 2, 'Canceled': 3 };
@@ -134,75 +142,73 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
   return (
     <div className="space-y-4">
-      {/* Filters and Controls */}
-      <div className="rounded-xl border bg-white shadow-sm p-4">
-        <div className="grid grid-cols-2 lg:flex lg:flex-row flex-wrap gap-4 mb-4">
-          <div className="flex flex-col gap-1 w-full lg:w-48">
-            <label className="text-sm font-medium text-slate-700">Year:</label>
-            <select className="h-10 rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]">
-              <option>All Years</option>
-              <option>2026</option>
-            </select>
+      {/* Filters and Controls: on phone, a search box and a Filters button; the rest opens on demand */}
+      <div className="rounded-2xl border bg-white shadow-sm p-3 sm:p-4 print:hidden">
+        <div className="flex items-center gap-2 sm:hidden">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-400" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, business, phone" aria-label="Search prospects"
+              className="h-11 w-full rounded-xl border border-paper-200 bg-paper-50 pl-9 pr-9 text-sm outline-none focus:border-ink-500 focus:bg-white focus:ring-1 focus:ring-ink-500" />
+            {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center text-paper-400"><X className="h-4 w-4" /></button>}
           </div>
-          <div className="flex flex-col gap-1 w-full lg:w-48">
-            <label className="text-sm font-medium text-slate-700">Month:</label>
-            <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} className="h-10 rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]">
-              {months.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1 col-span-2 sm:col-span-1 w-full lg:w-64">
-            <label className="text-sm font-medium text-slate-700">Lead Source:</label>
-            <select value={stageFilter} onChange={e => setStageFilter(e.target.value)} className="h-10 rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]">
-              <option value="All">All Sources</option>
-              <option value="India mart">India mart</option>
-              <option value="Just dial">Just dial</option>
-              <option value="Google ads">Google ads</option>
-              <option value="Referral">Referral</option>
-              <option value="Website">Website</option>
-              <option value="Meta (Facebook/Instagram)">Meta (Facebook/Instagram)</option>
-              <option value="Walk-in">Walk-in</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1 col-span-2 sm:col-span-1 w-full lg:w-64">
-            <label className="text-sm font-medium text-slate-700">All Employees:</label>
-            <select value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)} className="h-10 rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]">
-              <option value="All Employees">All Employees</option>
-              {uniqueEmployees.map(emp => (
-                <option key={emp} value={emp}>{emp}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-        
-        <div className="mb-4">
-          <input
-            value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search by name, business, phone..."
-            className="h-12 w-full rounded-full border border-slate-300 px-6 text-sm outline-none focus:border-[#003366] shadow-inner"
-          />
+          <button type="button" onClick={() => setShowFilters(v => !v)} aria-expanded={showFilters} className={`relative flex h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${showFilters || activeFilters ? 'border-ink-300 bg-ink-50 text-ink-700' : 'border-paper-200 text-paper-700'}`}>
+            <Filter className="h-4 w-4" /> Filters
+            {activeFilters > 0 && <span className="ml-0.5 rounded-full bg-ink-700 px-1.5 text-[10px] font-bold text-white">{activeFilters}</span>}
+          </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row flex-wrap gap-3">
-          <button onClick={handleExportToExcel} className="flex justify-center items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm w-full sm:w-auto" style={{ background: '#4caf50' }}>
-            <FileText className="h-4 w-4" /> Export to Excel
+        <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-3 sm:mt-0 sm:mb-4`}>
+          <label className="flex flex-col gap-1.5 min-w-0">
+            <span className="text-xs sm:text-sm font-semibold text-slate-600">Year</span>
+            <select value={yearFilter} onChange={e => setYearFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
+              <option value="All">All years</option>
+              {years.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5 min-w-0">
+            <span className="text-xs sm:text-sm font-semibold text-slate-600">Month</span>
+            <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
+              {months.map(m => <option key={m} value={m}>{m === 'All Months' ? 'All months' : m}</option>)}
+            </select>
+          </label>
+          <label className={`flex flex-col gap-1.5 min-w-0 ${canFilterPeople ? '' : 'col-span-2 lg:col-span-1'}`}>
+            <span className="text-xs sm:text-sm font-semibold text-slate-600">Lead source</span>
+            <select value={stageFilter} onChange={e => setStageFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
+              <option value="All">All sources</option>
+              {['India mart', 'Just dial', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Other'].map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          {/* Only people who see others' prospects get a person filter */}
+          {canFilterPeople && (
+            <label className="flex flex-col gap-1.5 min-w-0">
+              <span className="text-xs sm:text-sm font-semibold text-slate-600">Sales person</span>
+              <select value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
+                <option value="All Employees">Everyone</option>
+                {uniqueEmployees.map(emp => <option key={emp} value={emp}>{emp}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+
+        <div className="mb-4 relative hidden sm:block">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-400" />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name, business, phone…" aria-label="Search prospects"
+            className="h-11 w-full rounded-full border border-slate-300 pl-10 pr-6 text-sm outline-none focus:border-ink-500 bg-white" />
+        </div>
+
+        <div className={`${showFilters ? 'grid' : 'hidden'} sm:flex grid-cols-3 sm:flex-wrap gap-2 sm:gap-3 mt-3 sm:mt-0`}>
+          <button type="button" onClick={handleExportToExcel} className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 h-14 sm:h-10 px-2 sm:px-5 rounded-lg text-white font-semibold text-xs sm:text-sm hover:opacity-90" style={{ background: '#18794D' }}>
+            <FileText className="h-4 w-4" /> <span>Export<span className="hidden sm:inline"> to Excel</span></span>
           </button>
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            onChange={handleImportExcel} 
-            accept=".xlsx, .xls, .csv" 
-            className="hidden" 
-          />
-          <button onClick={() => fileInputRef.current?.click()} className="flex justify-center items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm w-full sm:w-auto" style={{ background: '#1976d2' }}>
-            <FileText className="h-4 w-4" /> Import from Excel
+          <input type="file" ref={fileInputRef} onChange={handleImportExcel} accept=".xlsx, .xls, .csv" className="hidden" />
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 h-14 sm:h-10 px-2 sm:px-5 rounded-lg text-white font-semibold text-xs sm:text-sm hover:opacity-90" style={{ background: '#2559A7' }}>
+            <FileText className="h-4 w-4" /> <span>Import<span className="hidden sm:inline"> from Excel</span></span>
           </button>
-          <button onClick={handlePrint} className="flex justify-center items-center gap-2 h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 shadow-sm w-full sm:w-auto" style={{ background: '#00acc1' }}>
-            <Printer className="h-4 w-4" /> Print Report
+          <button type="button" onClick={handlePrint} className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 h-14 sm:h-10 px-2 sm:px-5 rounded-lg text-white font-semibold text-xs sm:text-sm hover:opacity-90" style={{ background: '#4B5168' }}>
+            <Printer className="h-4 w-4" /> <span>Print</span>
           </button>
         </div>
       </div>
-
       <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
         {/* Desktop Table View */}
         <div className="hidden lg:block overflow-x-auto">
@@ -256,7 +262,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                         <div className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${dotColor}`} />
                       </div>
                       <div className="overflow-hidden">
-                        <p className="font-semibold text-sm truncate w-full" title={p.name}>{p.name}</p>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openClientLedger({ phone: p.phone, name: p.name, company: p.company }); }} className="block max-w-full text-left font-semibold text-sm truncate w-full text-ink-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500/40 rounded" title={`Open ${p.name}'s ledger`}>{p.name}</button>
                         <p className="text-xs text-muted-foreground truncate w-full" title={p.company}>{p.company}</p>
                         <p className="text-xs text-muted-foreground font-mono truncate w-full">{p.phone}</p>
                       </div>
@@ -331,7 +337,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                       
                       <button 
                         onClick={() => navigate(`/brochures?phone=${p.phone}&name=${encodeURIComponent(p.name)}&prospectId=${p._id || p.id}`)} 
-                        className={`h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold transition-all ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700'}`}
+                        className={`btn-icon-sm h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold transition-all ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700'}`}
                       >
                         {p.whatsappActions?.some(a => a.action === 'Brochure') ? <CheckCircle className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
                         Brochure
@@ -339,7 +345,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
                       <button 
                         onClick={() => onQuotation && onQuotation(p)} 
-                        className={`h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold transition-all ${p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700'}`}
+                        className={`btn-icon-sm h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold transition-all ${p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700'}`}
                       >
                         {p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? <CheckCircle className="h-3.5 w-3.5" /> : <IndianRupee className="h-3.5 w-3.5" />}
                         Quote
@@ -353,7 +359,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                       </button>
                       <button 
                         onClick={() => onCreateOrder && onCreateOrder(p)} 
-                        className={`h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold ml-1 transition-all ${p.status === 'Sale Confirmed' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}
+                        className={`btn-icon-sm h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold ml-1 transition-all ${p.status === 'Sale Confirmed' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}
                       >
                         {p.status === 'Sale Confirmed' ? <CheckCircle className="h-3.5 w-3.5 text-white" /> : <Plus className="h-3.5 w-3.5" />}
                         Order
@@ -390,7 +396,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                         <div className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${dotColor}`} />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="font-bold text-slate-800 text-sm truncate" title={p.name}>{p.name}</h3>
+                        <h3 className="font-bold text-sm truncate"><button type="button" onClick={(e) => { e.stopPropagation(); openClientLedger({ phone: p.phone, name: p.name, company: p.company }); }} className="max-w-full truncate text-left text-ink-700 hover:underline" title={`Open ${p.name}'s ledger`}>{p.name}</button></h3>
                         <p className="text-xs text-slate-500 truncate" title={p.company}>{p.company}</p>
                         <div className="flex items-center gap-1 mt-1">
                           <Phone className="h-3 w-3 text-slate-400" />
@@ -400,7 +406,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                     </div>
                     <button 
                       onClick={() => setOpenStatusMenu(openStatusMenu === (p._id || p.id) ? null : (p._id || p.id))}
-                      className={`shrink-0 inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${p.status === 'Canceled' ? 'bg-red-50 text-red-700 border-red-200' : p.status === 'Sale Confirmed' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}
+                      className={`shrink-0 inline-flex items-center min-h-9 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${p.status === 'Canceled' ? 'bg-red-50 text-red-700 border-red-200' : p.status === 'Sale Confirmed' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}
                     >
                       {p.status || 'In-progress'}
                       <ChevronDown className="h-3 w-3 ml-1 opacity-60" />
@@ -422,7 +428,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                                 setOpenStatusMenu(null);
                                 onUpdateStage && onUpdateStage(p._id || p.id, s, 'status', p);
                               }}
-                              className={`px-3 py-2 text-xs font-semibold cursor-pointer transition-colors flex items-center gap-2 ${colorClass}`}
+                              className={`px-3 py-3 text-sm font-semibold cursor-pointer transition-colors flex items-center gap-2 ${colorClass}`}
                             >
                               <span className={`w-2 h-2 rounded-full shadow-sm ${sDotColor}`}></span>
                               {s}
@@ -441,7 +447,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                           {p.requirement?.service ? p.requirement.service.split(', ').join(', ') : (p.requirement?.notes || (typeof p.requirement === 'string' ? p.requirement : '-'))}
                         </p>
                       </div>
-                      <div>
+                      <div className={canFilterPeople ? '' : 'hidden'}>
                         <p className="text-slate-400 mb-0.5 text-[10px] uppercase tracking-wider font-semibold">Employee</p>
                         <span className="font-semibold text-slate-800">{(typeof p.assignedTo === 'object' ? p.assignedTo?.name : p.assignedTo) || p.executiveName || 'Not Assigned'}</span>
                       </div>
@@ -469,48 +475,22 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                     )}
                   </div>
 
-                  <div className="p-3 border-t border-slate-100 bg-white flex flex-wrap gap-2 justify-between items-center">
-                    <div className="flex gap-2">
-                      <button onClick={() => window.location.href = `tel:${p.phone}`} className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors">
-                        <Phone className="h-4 w-4 text-blue-700" />
+                  {/* Actions: two even rows, each with a label, sized for a thumb */}
+                  <div className="p-3 border-t border-slate-100 bg-white grid grid-cols-4 gap-2">
+                    {[
+                      { label: 'Call', icon: Phone, tone: 'bg-ink-50 text-ink-700', onClick: () => { window.location.href = `tel:${p.phone}`; } },
+                      { label: 'WhatsApp', icon: MessageCircle, tone: 'bg-go-50 text-go-700', onClick: () => window.open(`https://wa.me/${p.phone?.replace(/\D/g, '')}`, '_blank') },
+                      { label: 'Brochure', icon: p.whatsappActions?.some(a => a.action === 'Brochure') ? CheckCircle : FileText, tone: p.whatsappActions?.some(a => a.action === 'Brochure') ? 'bg-go-50 text-go-700' : 'bg-paper-50 text-ink-900', onClick: () => navigate(`/brochures?phone=${p.phone}&name=${encodeURIComponent(p.name)}&prospectId=${p._id || p.id}`) },
+                      { label: 'Quote', icon: IndianRupee, tone: 'bg-paper-50 text-ink-900', onClick: () => onQuotation && onQuotation(p) },
+                      { label: 'Meeting', icon: Calendar, tone: 'bg-paper-50 text-ink-900', onClick: () => onAppointment && onAppointment(p) },
+                      { label: 'Order', icon: Plus, tone: 'bg-go-50 text-go-700', onClick: () => onCreateOrder && onCreateOrder(p) },
+                      { label: 'Edit', icon: Edit, tone: 'bg-paper-50 text-ink-900', onClick: () => onEdit && onEdit(p) },
+                      { label: 'Delete', icon: Trash2, tone: 'bg-stop-50 text-stop-700', onClick: () => onDelete && onDelete(p._id || p.id) },
+                    ].map(({ label, icon: Icon, tone, onClick }) => (
+                      <button key={label} type="button" onClick={onClick} className={`h-14 rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] font-semibold active:scale-95 transition ${tone}`}>
+                        <Icon className="h-4 w-4" />{label}
                       </button>
-                      <button onClick={() => window.open(`https://wa.me/${p.phone?.replace(/\D/g, '')}`, '_blank')} className="h-8 w-8 rounded-full bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors">
-                        <MessageCircle className="h-4 w-4 text-emerald-600" />
-                      </button>
-                    </div>
-                    
-                    <div className="flex gap-1.5">
-                      <button 
-                        onClick={() => navigate(`/brochures?phone=${p.phone}&name=${encodeURIComponent(p.name)}&prospectId=${p._id || p.id}`)} 
-                        className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-semibold transition-all ${p.whatsappActions?.some(a => a.action === 'Brochure') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
-                      >
-                        {p.whatsappActions?.some(a => a.action === 'Brochure') ? <CheckCircle className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
-                        Brochure
-                      </button>
-
-                      <button 
-                        onClick={() => onQuotation && onQuotation(p)} 
-                        className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[11px] font-semibold transition-all ${p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-700 shadow-sm'}`}
-                      >
-                        {p.stage === 'Quotation' || p.interactions?.some(i => i.type === 'Quotation' || i.notes?.toLowerCase().includes('quotation')) || p.whatsappActions?.some(a => a.action === 'Quotation') ? <CheckCircle className="h-3 w-3" /> : <IndianRupee className="h-3 w-3" />}
-                        Quote
-                      </button>
-                    </div>
-
-                    <div className="flex gap-1">
-                      <button onClick={() => onAppointment && onAppointment(p)} className="h-8 w-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center transition-colors shadow-sm">
-                        <Calendar className="h-3.5 w-3.5 text-purple-700" />
-                      </button>
-                      <button onClick={() => onCreateOrder && onCreateOrder(p)} className="h-8 w-8 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors shadow-sm">
-                        <Plus className="h-3.5 w-3.5 text-emerald-700" />
-                      </button>
-                      <button onClick={() => onEdit && onEdit(p)} className="h-8 w-8 rounded-full hover:bg-slate-100 flex items-center justify-center transition-colors">
-                        <Edit className="h-3.5 w-3.5 text-slate-500" />
-                      </button>
-                      <button onClick={() => onDelete && onDelete(p._id || p.id)} className="h-8 w-8 rounded-full hover:bg-red-50 flex items-center justify-center transition-colors">
-                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                      </button>
-                    </div>
+                    ))}
                   </div>
                 </div>
               );

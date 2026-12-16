@@ -43,9 +43,20 @@ const clientSchema = new mongoose.Schema(
     totalSpend: { type: Number, default: 0 },
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     notes: { type: String },
+
+    // WhatsApp opt-in (required before automatic WhatsApp messages are sent)
+    whatsappOptIn: { type: Boolean, default: false },
+    whatsappOptInAt: { type: Date },
+    whatsappOptInSource: { type: String, trim: true }, // e.g. 'Order form', 'Verbal on call', 'WhatsApp reply'
   },
   { timestamps: true }
 );
+
+clientSchema.pre('save', function () {
+  if (this.isModified('whatsappOptIn')) {
+    this.whatsappOptInAt = this.whatsappOptIn ? (this.whatsappOptInAt || new Date()) : undefined;
+  }
+});
 
 const softDeletePlugin = require('../../utils/softDelete.plugin');
 clientSchema.plugin(softDeletePlugin);

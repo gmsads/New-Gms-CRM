@@ -99,7 +99,7 @@ export default function CampaignManagement() {
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl shadow hover:bg-primary/90 text-xs flex items-center gap-1.5"
+          className="btn-icon-sm px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl shadow hover:bg-primary/90 text-xs flex items-center gap-1.5"
         >
           <Plus className="h-4 w-4" /> Create Campaign
         </button>
@@ -140,7 +140,7 @@ export default function CampaignManagement() {
               {camp.distributionMethod === 'Rule Based Distribution' && (
                 <button
                   onClick={() => { setActiveCampaignForRules(camp); setShowRuleModal(true); }}
-                  className="w-full py-2 bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground font-bold rounded-xl transition-all text-xs flex items-center justify-center gap-1.5"
+                  className="btn-icon-sm w-full py-2 bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground font-bold rounded-xl transition-all text-xs flex items-center justify-center gap-1.5"
                 >
                   <Settings2 className="h-3.5 w-3.5" /> Set Routing Rules
                 </button>
@@ -152,7 +152,7 @@ export default function CampaignManagement() {
 
       {/* Create Tele Sales Campaign Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-card border rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b pb-3">
               <h3 className="font-bold text-lg text-foreground">Create Tele Sales Campaign</h3>
@@ -291,7 +291,7 @@ export default function CampaignManagement() {
 
       {/* AST Rule Builder Modal */}
       {showRuleModal && activeCampaignForRules && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-card border rounded-2xl max-w-3xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex justify-between items-center border-b pb-3">
               <h3 className="font-bold text-lg">Routing Conditions for: {activeCampaignForRules.name}</h3>

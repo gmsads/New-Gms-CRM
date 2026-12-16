@@ -6,8 +6,25 @@ exports.promoteEmployee = async (req, res) => {
     const { employeeId: bodyEmpId, newRole, newHierarchyLevel, newReportingManager, newDepartment, newTeam, reason } = req.body;
     const employeeId = bodyEmpId || req.params.id;
 
+    if (typeof newRole !== 'string' || !newRole.trim()) {
+      return res.status(400).json({ success: false, message: 'Choose the new role.' });
+    }
+
     const employee = await User.findById(employeeId);
     if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
+
+    // Only admin-level users (ADMIN, MD_CEO; CEO/MD are mapped to ADMIN by protect()) may grant or
+    // change admin-level roles, or promote themselves. Without this, HR could make itself ADMIN.
+    const PRIVILEGED = ['ADMIN', 'MD_CEO', 'CEO', 'MD'];
+    const actorIsAdmin = ['ADMIN', 'MD_CEO'].includes(req.user.role);
+    if (!actorIsAdmin) {
+      if (PRIVILEGED.includes(newRole) || PRIVILEGED.includes(employee.role)) {
+        return res.status(403).json({ success: false, message: 'Only an Admin or MD/CEO can grant or change Admin, CEO or MD roles.' });
+      }
+      if (String(employee._id) === String(req.user._id)) {
+        return res.status(403).json({ success: false, message: 'You cannot promote yourself.' });
+      }
+    }
 
     // Track old data
     const promotionLog = new Promotion({

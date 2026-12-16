@@ -42,6 +42,19 @@ const leadSchema = new mongoose.Schema(
     
     lastFollowUpDate: { type: Date, default: null },
     lastRemark: { type: String, trim: true },
+
+    // Captured on the call outcome pop-up; carried into the prospect on conversion.
+    interestLevel: { type: String, enum: ['Hot', 'Warm', 'Cold', null], default: null },
+    requirement: {
+      type: { type: String, trim: true },
+      quantity: { type: String, trim: true, maxlength: 60 },
+      location: { type: String, trim: true, maxlength: 120 },
+      budget: { type: String, trim: true, maxlength: 60 },
+      timeline: { type: String, trim: true, maxlength: 60 },
+      hasDesign: { type: Boolean, default: false },
+    },
+    lostReason: { type: String, trim: true, maxlength: 120 },
+    lastOutcome: { type: String, trim: true },
     
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

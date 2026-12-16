@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState } from 'react';
 import { Search, Plus, Megaphone, MoreVertical, RefreshCw, XCircle, Calendar, Target } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
@@ -40,7 +41,7 @@ const CampaignManager = () => {
           <p className="text-sm font-semibold text-slate-500">Orchestrate and monitor high-impact advertising initiatives.</p>
         </div>
         <button onClick={() => setShowAdd(true)}
-          className="h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-600 shadow-lg shadow-slate-200 transition-all active:scale-95 flex items-center gap-2">
+          className="btn-icon-sm h-11 px-6 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-widest hover:bg-blue-600 shadow-lg shadow-slate-200 transition-all active:scale-95 flex items-center gap-2">
           <Plus className="h-4 w-4" /> New Campaign
         </button>
       </div>
@@ -101,7 +102,7 @@ const CampaignManager = () => {
       </div>
 
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-xl overflow-hidden animate-in zoom-in-95">
             <div className="p-8 bg-slate-50 border-b flex justify-between items-center">
                <div>
@@ -132,11 +133,11 @@ const CampaignManager = () => {
                   <div className="grid grid-cols-2 gap-4">
                      <div>
                         <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 block ml-1">Launch Date</label>
-                        <input type="date" value={form.startDate} onChange={e=>setForm({...form,startDate:e.target.value})} className="w-full h-12 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-bold outline-none focus:bg-white focus:border-blue-600 transition-all shadow-inner" />
+                        <DateInput value={form.startDate} onChange={e=>setForm({...form,startDate:e.target.value})} className="w-full h-12 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-bold outline-none focus:bg-white focus:border-blue-600 transition-all shadow-inner" />
                      </div>
                      <div>
                         <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 block ml-1">Completion Date</label>
-                        <input type="date" value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})} className="w-full h-12 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-bold outline-none focus:bg-white focus:border-blue-600 transition-all shadow-inner" />
+                        <DateInput value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})} className="w-full h-12 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-bold outline-none focus:bg-white focus:border-blue-600 transition-all shadow-inner" />
                      </div>
                   </div>
                   <div>

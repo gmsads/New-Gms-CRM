@@ -17,11 +17,59 @@ const checkLeaveBalance = async (employeeId, leaveType, requestedDays) => {
   return { usedDays, limit, remaining: limit - usedDays, canTake: (usedDays + requestedDays) <= limit };
 };
 
+const LEAVE_VIEW_ALL = ['HR', 'ADMIN', 'MD_CEO', 'CEO', 'COO'];
+
+// My balance for this year, per leave type
+exports.getMyBalance = async (req, res) => {
+  try {
+    const limits = Leave.LEAVE_LIMITS || {};
+    const year = new Date().getFullYear();
+    const rows = await Leave.aggregate([
+      { $match: { employee: req.user._id, fromDate: { $gte: new Date(year, 0, 1), $lte: new Date(year, 11, 31, 23, 59, 59) } } },
+      { $group: { _id: { type: '$leaveType', status: '$status' }, days: { $sum: '$totalDays' } } },
+    ]);
+    const balance = Object.keys(limits).map((type) => {
+      const sum = (pred) => rows.filter((r) => r._id.type === type && pred(r._id.status)).reduce((s, r) => s + (r.days || 0), 0);
+      const used = sum((s) => s === 'HR_APPROVED' || s === 'ADMIN_APPROVED');
+      const pending = sum((s) => s === 'PENDING');
+      return { type, limit: limits[type], used, pending, remaining: Math.max(0, limits[type] - used) };
+    });
+    res.json({ year, balance });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// Withdraw my own request while it is still waiting
+exports.cancelMyLeave = async (req, res) => {
+  try {
+    const leave = await Leave.findById(req.params.id);
+    if (!leave || String(leave.employee) !== String(req.user._id)) return res.status(404).json({ message: 'Leave not found.' });
+    if (leave.status !== 'PENDING') return res.status(400).json({ message: 'Only a request that is still waiting can be withdrawn.' });
+    leave.status = 'CANCELLED';
+    await leave.save();
+    await createAuditLog({ action: 'LEAVE_CANCELLED', performedBy: req.user, targetEmployee: req.user._id, newValue: { leaveStatus: 'CANCELLED' }, req });
+    res.json({ message: 'Leave request withdrawn.', leave });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 exports.submitLeave = async (req, res) => {
   try {
     const { leaveType, fromDate, toDate, reason, attachmentUrl } = req.body;
     const from = new Date(fromDate), to = new Date(toDate);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return res.status(400).json({ message: 'Pick both dates.' });
+    if (to < from) return res.status(400).json({ message: 'The last day can\'t be before the first day.' });
+    if (!reason || !String(reason).trim()) return res.status(400).json({ message: 'Add a reason.' });
     const totalDays = Math.floor((to - from) / (1000 * 60 * 60 * 24)) + 1;
+
+    const clash = await Leave.findOne({
+      employee: req.user._id,
+      status: { $in: ['PENDING', 'HR_APPROVED', 'ADMIN_APPROVED'] },
+      fromDate: { $lte: to }, toDate: { $gte: from },
+    }).select('_id');
+    if (clash) return res.status(400).json({ message: 'You already have leave asked for on some of these days.' });
 
     const balance = await checkLeaveBalance(req.user._id, leaveType, totalDays);
     if (!balance.canTake) {
@@ -63,8 +111,9 @@ exports.getLeaves = async (req, res) => {
       }
     }
     if (leaveType) filter.leaveType = leaveType;
-    // Employees can only see their own
-    if (req.user.role === 'SALES_EXEC' || req.user.role === 'SR_SALES_EXEC' || req.user.role === 'FIELD_EXEC') filter.employee = req.user._id;
+    // Only HR and top management see other people's leave; everyone else sees their own.
+    // ?mine=1 lets reviewers see just their own too (the "My Leaves" page).
+    if (!LEAVE_VIEW_ALL.includes(req.user.role) || req.query.mine === '1') filter.employee = req.user._id;
     else if (employeeId) filter.employee = employeeId;
 
     const skip = (page - 1) * limit;

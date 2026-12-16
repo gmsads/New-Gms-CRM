@@ -86,9 +86,14 @@ const VendorDetails = () => {
               </div>
             </div>
             
-            <button className="w-full mt-8 py-3 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors shadow-lg flex items-center justify-center gap-2">
+            <button className="btn-icon-sm w-full mt-8 py-3 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors shadow-lg flex items-center justify-center gap-2">
               <Edit2 className="h-4 w-4" /> Edit Profile
             </button>
+            {['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO', 'OPERATION_MANAGER'].includes(user.role) && (
+              <button onClick={() => navigate(`/vendors/${vendor._id}/ledger`)} className="w-full mt-3 py-3 bg-white text-slate-900 border border-slate-200 rounded-xl font-bold text-sm hover:bg-slate-50 transition-colors flex items-center justify-center gap-2">
+                <IndianRupee className="h-4 w-4" /> Open ledger
+              </button>
+            )}
           </div>
 
           <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">

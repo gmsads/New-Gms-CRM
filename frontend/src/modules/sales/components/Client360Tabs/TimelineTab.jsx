@@ -13,7 +13,7 @@ const TimelineTab = ({ phone, company }) => {
 
   const loadTimeline = async () => {
     try {
-      const res = await fetchPaginated(clientId, 'timeline', page, 20);
+      const res = await fetchPaginated(phone, 'timeline', page, 20, company); // was an undefined `clientId`: tab was always empty
       setEvents(res.data);
     } catch (err) {
       console.error(err);

@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { toTitleCase } from '../../../utils/stringUtils';
@@ -5,7 +6,6 @@ import {
   Calendar, CheckCircle, Clock, MapPin, ShieldCheck,
   Plus, X, Upload, Printer, IndianRupee, AlertCircle, FileText, MessageCircle, Image, Link, Edit, Trash2, XCircle, AlertTriangle, Quote, User, Phone, Eye, ShoppingBag, RefreshCw, Filter, Search
 } from 'lucide-react';
-import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
 import { requirementTypes } from '../data/constants';
 import { useAuth } from '../../../context/AuthContext';
 import {
@@ -14,9 +14,11 @@ import {
 } from '../../../services/api';
 import { ProductCatalogueModal } from '../../../pages/SalesExec/components/ProductCatalogueModal';
 import { exportOrdersToExcel } from '../../../utils/orderExcel';
+import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
+import { getOrderProgress } from './orderProgress';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
 import CustomerInformationForm from '../../../components/common/CustomerInformationForm';
-import ClientNameLink from '../../../components/common/ClientNameLink';
+import OrderCard from './OrderCard';
 
 const getAbsoluteUrl = (path) => {
   if (!path) return path;
@@ -36,8 +38,8 @@ export const AppointmentHub = ({ appointments = [], onSchedule }) => (
         <p className="text-xs text-muted-foreground mt-0.5">{appointments.length} upcoming meetings</p>
       </div>
       <button onClick={onSchedule}
-        className="h-8 px-3 rounded-lg text-white text-xs font-semibold flex items-center gap-1.5"
-        style={{ background: '#7c3aed' }}>
+        className="btn-icon-sm h-8 px-3 rounded-lg text-white text-xs font-semibold flex items-center gap-1.5"
+        style={{ background: '#3F45A8' }}>
         <Plus className="h-3.5 w-3.5" /> Schedule
       </button>
     </div>
@@ -50,7 +52,7 @@ export const AppointmentHub = ({ appointments = [], onSchedule }) => (
       <div className="divide-y divide-border">
         {appointments.map((apt, i) => (
           <div key={apt._id || i} className="flex items-start gap-4 p-4 hover:bg-purple-50/30 transition-colors">
-            <div className="h-10 w-10 rounded-xl flex flex-col items-center justify-center shrink-0 text-white font-bold text-xs" style={{ background: '#7c3aed' }}>
+            <div className="h-10 w-10 rounded-xl flex flex-col items-center justify-center shrink-0 text-white font-bold text-xs" style={{ background: '#3F45A8' }}>
               <span>{apt.date === 'Today' ? 'NOW' : (apt.date || '').replace('Apr ', '')}</span>
             </div>
             <div className="flex-1 min-w-0">
@@ -81,12 +83,6 @@ export const AppointmentHub = ({ appointments = [], onSchedule }) => (
 );
 
 // ─── Order List ───────────────────────────────────────────────────────────────
-const getStatusBadgeStyle = (statusStr) => {
-  const s = (statusStr || '').toLowerCase();
-  if (!s || s.includes('pending')) return 'bg-red-50 text-red-600 border-red-200';
-  if (s.includes('completed') || s.includes('done')) return 'bg-emerald-50 text-emerald-600 border-emerald-200';
-  return 'bg-blue-50 text-blue-600 border-blue-200';
-};
 
 export const canModifyOrder = (order, user) => {
   if (!user || !order) return false;
@@ -112,8 +108,10 @@ export const OrderList = ({
   serverSideFiltering = false,
   onFilterChange,
   loading = false,
+  pageSize, // when set, cards are shown this many at a time with a "Show more" button
 }) => {
   const { user } = useAuth();
+  const [visible, setVisible] = useState(pageSize || 0);
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [updatingLineItem, setUpdatingLineItem] = useState(null);
@@ -159,7 +157,6 @@ export const OrderList = ({
   }, [user]);
 
   const statusColors = { Confirmed: 'bg-blue-100 text-blue-700', 'In Production': 'bg-amber-100 text-amber-700', 'Design Review': 'bg-purple-100 text-purple-700', Completed: 'bg-green-100 text-green-700' };
-  const paymentColors = { Partial: 'bg-orange-100 text-orange-700', Paid: 'bg-green-100 text-green-700', Pending: 'bg-red-100 text-red-700' };
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [typeFilter, setTypeFilter] = useState(() => {
@@ -256,6 +253,20 @@ export const OrderList = ({
     if (node) observer.current.observe(node);
   }, [loadingMore, hasMore, onLoadMore]);
 
+  const handleVerifyOrder = async (order) => {
+    if (!window.confirm(`Verify payments and confirm order ${order.orderNumber}?`)) return;
+    try {
+      const res = await orderApi.verify(order._id || order.id, user.token);
+      if (res.success) {
+        alert('Order verified.');
+        onLineItemUpdated?.();
+        window.dispatchEvent(new Event('refreshSidebarStats'));
+      }
+    } catch (err) {
+      alert(err.message || 'Verification failed');
+    }
+  };
+
   const handleExportExcel = () => {
     exportOrdersToExcel(filteredOrders, `GMS_Orders_Export_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
@@ -268,10 +279,28 @@ export const OrderList = ({
     <div className="space-y-4">
       {/* Filters and Controls */}
       {!compact && (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-4 print:hidden mb-4 transition-all">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-4">
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-3 sm:p-4 print:hidden">
+          <div className="flex items-center gap-2 sm:hidden">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-400" />
+              <input
+                value={search} onChange={e => setSearch(e.target.value)}
+                placeholder="Search order or client"
+                aria-label="Search orders"
+                className="h-11 w-full rounded-xl border border-paper-200 bg-paper-50 pl-9 pr-9 text-sm outline-none focus:border-ink-500 focus:bg-white focus:ring-1 focus:ring-ink-500"
+              />
+              {search && (
+                <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-paper-400"><X className="h-4 w-4" /></button>
+              )}
+            </div>
+            <button type="button" onClick={() => setShowFilters(v => !v)} aria-expanded={showFilters} className={`relative flex h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${showFilters || activeFiltersCount ? 'border-ink-300 bg-ink-50 text-ink-700' : 'border-paper-200 text-paper-700'}`}>
+              <Filter className="h-4 w-4" /> Filters
+              {activeFiltersCount > 0 && <span className="ml-0.5 rounded-full bg-ink-700 px-1.5 text-[10px] font-bold text-white">{activeFiltersCount}</span>}
+            </button>
+          </div>
+          <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mt-3 sm:mt-0 sm:mb-4`}>
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-sm font-bold text-slate-700">Year:</label>
+              <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Year:</label>
               <select value={yearFilter} onChange={e => setYearFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 <option>All Years</option>
                 <option>2026</option>
@@ -279,13 +308,13 @@ export const OrderList = ({
               </select>
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-sm font-bold text-slate-700">Month:</label>
+              <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Month:</label>
               <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 {months.map(m => <option key={m} value={m}>{m}</option>)}
               </select>
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-sm font-bold text-slate-700">Order Type:</label>
+              <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Order Type:</label>
               <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white capitalize">
                 <option value="All">All Types</option>
                 {clientTypes.length === 0 ? (
@@ -299,7 +328,7 @@ export const OrderList = ({
               </select>
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">
-              <label className="text-sm font-bold text-slate-700">Payment:</label>
+              <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Payment:</label>
               <select value={paymentFilter} onChange={e => setPaymentFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 <option value="All">All Payments</option>
                 <option value="Unpaid">Unpaid (Pending)</option>
@@ -310,7 +339,7 @@ export const OrderList = ({
             </div>
             {['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER'].includes(user?.role) && (
               <div className="flex flex-col gap-1.5 min-w-0">
-                <label className="text-sm font-bold text-slate-700">All Employees:</label>
+                <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">All Employees:</label>
                 <select value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                   <option value="All Employees">All Employees</option>
                   {uniqueEmployees.map(emp => <option key={emp} value={emp}>{emp}</option>)}
@@ -319,7 +348,7 @@ export const OrderList = ({
             )}
           </div>
 
-          <div className="mb-4 relative">
+          <div className="mb-4 relative hidden sm:block">
             <input
               value={search} onChange={e => setSearch(e.target.value)}
               placeholder="Search by order ID, client name..."
@@ -332,11 +361,11 @@ export const OrderList = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={handleExportExcel} className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#4caf50' }}>
+          <div className={`${showFilters ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2 sm:gap-3 mt-3 sm:mt-0`}>
+            <button type="button" onClick={handleExportExcel} className="btn-icon-sm flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#18794D' }}>
               <FileText className="h-4 w-4" /> Export to Excel
             </button>
-            <button type="button" onClick={handlePrintReport} className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#00acc1' }}>
+            <button type="button" onClick={handlePrintReport} className="btn-icon-sm flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#4B5168' }}>
               <Printer className="h-4 w-4" /> Print Report
             </button>
           </div>
@@ -344,31 +373,30 @@ export const OrderList = ({
       )}
 
       <div className="rounded-2xl border bg-slate-50/50 shadow-sm print:border-none print:shadow-none">
-        <div className="sticky top-0 z-20 flex flex-col xl:flex-row items-center justify-between p-4 sm:px-6 sm:py-5 shadow-md bg-[#2a9d8f] text-white gap-4 print:border-b-2 print:border-black">
-          <div className="flex-1 w-full xl:w-auto">
-            <h3 className="font-black text-xl tracking-wide">{monthFilter !== 'All Months' ? `${monthFilter} ${yearFilter !== 'All Years' ? yearFilter : new Date().getFullYear()}` : 'My Orders'}</h3>
+        <div className="sm:sticky top-0 z-20 rounded-t-2xl px-4 py-4 sm:px-6 sm:py-5 text-white print:border-b-2 print:border-black" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-base sm:text-xl font-bold">{monthFilter !== 'All Months' ? `${monthFilter} ${yearFilter !== 'All Years' ? yearFilter : new Date().getFullYear()}` : 'My Orders'}</h3>
+            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold ring-1 ring-inset ring-white/20 whitespace-nowrap">{filteredOrders.length}{totalCount && totalCount > filteredOrders.length ? ` of ${totalCount}` : ''} orders</span>
           </div>
-
-          <div className="flex flex-wrap sm:flex-nowrap gap-6 sm:gap-10 items-center text-center justify-center">
-            <div className="flex flex-col items-center">
-              <span className="text-emerald-100/90 text-xs font-bold mb-0.5">Total Amount</span>
-              <span className="text-white font-black text-lg">₹{filteredOrders.reduce((s, o) => s + (o.grandTotal || o.amount || 0), 0).toLocaleString('en-IN')}</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-emerald-100/90 text-xs font-bold mb-0.5">Total Received</span>
-              <span className="text-yellow-300 font-black text-lg">₹{filteredOrders.reduce((s, o) => s + (o.totalPaid || 0), 0).toLocaleString('en-IN')}</span>
-            </div>
-            <div className="flex flex-col items-center">
-              <span className="text-emerald-100/90 text-xs font-bold mb-0.5">Total Balance</span>
-              <span className="text-white font-black text-lg">₹{Math.max(0, filteredOrders.reduce((s, o) => s + (o.grandTotal || o.amount || 0) - (o.totalPaid || 0), 0)).toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-
-          <div className="flex-1 w-full xl:w-auto flex justify-end items-center gap-3">
-            <div className="bg-black/10 border border-white/20 px-4 py-1.5 rounded-full font-black text-sm tracking-wide text-white whitespace-nowrap shadow-sm">
-              {filteredOrders.length} orders
-            </div>
-          </div>
+          {(() => {
+            const sumTotal = filteredOrders.reduce((s, o) => s + (o.grandTotal || o.amount || 0), 0);
+            const sumPaid = filteredOrders.reduce((s, o) => s + (o.totalPaid || 0), 0);
+            const sumDue = Math.max(0, sumTotal - sumPaid);
+            const pct = sumTotal > 0 ? Math.min(100, Math.round((sumPaid / sumTotal) * 100)) : 0;
+            return (
+              <>
+                <dl className="mt-3 grid grid-cols-3 gap-2 sm:gap-6">
+                  <div><dt className="text-[10px] sm:text-xs text-ink-200">Order value</dt><dd className="text-sm sm:text-lg font-bold tabular-nums">₹{sumTotal.toLocaleString('en-IN')}</dd></div>
+                  <div><dt className="text-[10px] sm:text-xs text-ink-200">Received</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-go-300">₹{sumPaid.toLocaleString('en-IN')}</dd></div>
+                  <div className="text-right sm:text-left"><dt className="text-[10px] sm:text-xs text-ink-200">To collect</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-gold-300">₹{sumDue.toLocaleString('en-IN')}</dd></div>
+                </dl>
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Collected across these orders">
+                  <div className="h-full rounded-full bg-go-400" style={{ width: `${pct}%` }} />
+                </div>
+                <p className="mt-1 text-[10px] text-ink-200">{pct}% collected</p>
+              </>
+            );
+          })()}
         </div>
 
         {isVerifier && !compact && (
@@ -407,158 +435,29 @@ export const OrderList = ({
             No orders match your filters
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 p-6">
-            {filteredOrders.map((order, i) => {
-              let combinedServiceBadge = null;
-              let anyDesignPending = false;
-              let anyProductionPending = false;
-              let anyServicePending = false;
-
-              if (order.lineItems && order.lineItems.length > 0) {
-                anyDesignPending = order.lineItems.some(item => {
-                  const st = item.designerWorkflow?.currentStatus || item.designerStatus;
-                  return !st || st === 'Pending' || st === 'designer update pending' || st === 'Assigned' || st.includes('InProgress') || st.includes('Review');
-                });
-
-                anyProductionPending = !anyDesignPending && order.lineItems.some(item => {
-                  const st = item.productionWorkflow?.status;
-                  return !st || st === 'Pending' || st === 'In_Progress';
-                });
-
-                anyServicePending = !anyDesignPending && !anyProductionPending && order.lineItems.some(item => {
-                  const st = item.serviceWorkflow?.status || item.serviceStatus;
-                  return !st || st === 'Pending' || st === 'service update pending' || st === 'In_Progress';
-                });
-
-                if (anyDesignPending) {
-                  combinedServiceBadge = <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200">🎨 Design Pending</span>;
-                } else if (anyProductionPending) {
-                  combinedServiceBadge = <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-orange-100 text-orange-700 border border-orange-200">⚙️ Production Pending</span>;
-                } else if (anyServicePending) {
-                  combinedServiceBadge = <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200">🛠 Service Pending</span>;
-                } else {
-                  combinedServiceBadge = <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">✅ Services Completed</span>;
-                }
-              }
-
-              const isServicesCompleted = (order.lineItems && order.lineItems.length > 0) ? (!anyDesignPending && !anyProductionPending && !anyServicePending) : (order.status === 'Completed');
-              const isFullyCompleted = order.verificationStatus === 'Verified' && order.paymentStatus === 'Paid' && isServicesCompleted;
-
-              return (
-              <div key={order._id || order.id || i} ref={i === triggerIndex ? lastOrderElementRef : null} className="bg-white border border-slate-200 rounded-[1.5rem] p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col">
-                {/* Top Row: Badges */}
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {isFullyCompleted ? (
-                    <span className="rounded-full px-3 py-1 text-[11px] font-black bg-emerald-500 text-white shadow-sm uppercase tracking-wider border border-emerald-600 flex items-center gap-1.5">🌟 Order Completed</span>
-                  ) : (
-                    <>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold bg-purple-100 text-purple-700 uppercase tracking-wider`}>{order.orderType || 'retail'}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${paymentColors[order.paymentStatus] || 'bg-gray-100 text-gray-600'}`}>{order.paymentStatus} Payment</span>
-                      {(order.paymentRecords || []).some(p => p.status === 'Pending') && (
-                        <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700 border border-red-200 animate-pulse">💰 Payment Verification Pending</span>
-                      )}
-                      {order.verificationStatus === 'Pending' && (
-                        <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 animate-pulse">⏳ Order Verification Pending</span>
-                      )}
-                      {order.verificationStatus === 'Verified' && (
-                        <span className="rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">🛡 Order Verified by {order.verifiedByName || 'Manager'} ({order.verifiedByRole?.replace('_', ' ') || 'Admin'})</span>
-                      )}
-                      {combinedServiceBadge}
-                    </>
-                  )}
-                </div>
-
-                {/* Second Row: Order Number & Sales Exec */}
-                <div className="flex justify-between items-start mb-2">
-                  <span className="font-mono font-bold text-lg text-blue-700">{order.orderNumber || order.id}</span>
-                  {order.salesExec && (
-                    <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100 flex items-center gap-1.5 shadow-sm">
-                      👤 {order.salesExec?.name || order.salesExec}
-                    </span>
-                  )}
-                </div>
-
-                {/* Third Row: Client Details */}
-                <div className="font-black text-slate-900 text-base mb-3 uppercase">
-                  <ClientNameLink
-                    clientId={order.client?._id || order.client || order.prospect?._id || order.prospect}
-                    phone={order.clientSnapshot?.phone || order.client?.phone || order.prospect?.phone}
-                    clientName={order.clientSnapshot?.company
-                      ? `${order.clientSnapshot.company} (${order.clientSnapshot.name || 'No Contact'})`
-                      : (order.clientSnapshot?.name || order.client || order.prospect)}
-                  />
-                </div>
-
-                {/* Delivery Date */}
-                {order.deliveryDate && (
-                  <div className="mb-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 ${calculateDeliveryPriority(order.deliveryDate).color}`}>
-                      <Calendar className="w-3 h-3" />
-                      Delivery: {new Date(order.deliveryDate).toLocaleDateString('en-GB')} - {calculateDeliveryPriority(order.deliveryDate).label}
-                    </span>
-                  </div>
-                )}
-
-                {/* Fourth Row: Payment Details */}
-                <div className="flex flex-wrap items-center gap-3 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-4 w-full md:w-max">
-                  <span className="text-xs text-slate-500 font-semibold">Total: <span className="font-black text-slate-900">₹{order.grandTotal?.toLocaleString('en-IN') || order.amount}</span></span>
-                  <div className="w-px h-4 bg-slate-200" />
-                  {(order.paymentRecords || []).some(p => p.status === 'Pending') ? (
-                    <span className="text-xs font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded-full border border-red-100">💰 Advance payment awaiting verification</span>
-                  ) : (
-                    <>
-                      <span className="text-xs text-slate-500 font-semibold">Received: <span className="font-black text-emerald-600">₹{order.totalPaid?.toLocaleString('en-IN') || '0'}</span></span>
-                      <div className="w-px h-4 bg-slate-200" />
-                      <span className="text-xs text-slate-500 font-semibold">Pending: <span className="font-black text-red-500">₹{( (order.grandTotal || 0) - (order.totalPaid || 0) ).toLocaleString('en-IN')}</span></span>
-                    </>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div className="flex flex-wrap gap-2 items-center justify-start print:hidden">
-                  <button onClick={() => onUploadPayment?.(order)} className="flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors flex-1 sm:flex-initial whitespace-nowrap">
-                    <Upload className="h-3.5 w-3.5" /> Upload Payment
-                  </button>
-                  <button onClick={() => onViewDetails?.(order)} className="flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition-colors flex-1 sm:flex-initial whitespace-nowrap">
-                    <FileText className="h-3.5 w-3.5" /> View Details
-                  </button>
-                  {canModifyOrder(order, user) ? (
-                    <>
-                      <button onClick={() => setEditingOrder(order)} className="flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition-colors flex-1 sm:flex-initial whitespace-nowrap">
-                        <Edit className="h-3.5 w-3.5" /> Edit Order
-                      </button>
-                      <button onClick={() => setDeletingOrder(order)} className="flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-lg bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition-colors flex-1 sm:flex-initial whitespace-nowrap">
-                        <Trash2 className="h-3.5 w-3.5" /> Delete Order
-                      </button>
-                    </>
-                  ) : (
-                    <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 px-2.5 py-1.5 rounded-lg">Edit/Delete disabled</span>
-                  )}
-                  {isVerifier && order.verificationStatus === 'Pending' && (
-                    <button
-                      onClick={async () => {
-                        if (window.confirm(`Are you sure you want to verify payments and confirm Order #${order.orderNumber}?`)) {
-                          try {
-                            const res = await orderApi.verify(order._id || order.id, user.token);
-                            if (res.success) {
-                              alert('Order verified successfully!');
-                              onLineItemUpdated?.();
-                              window.dispatchEvent(new Event('refreshSidebarStats'));
-                            }
-                          } catch (err) {
-                            alert(err.message || 'Verification failed');
-                          }
-                        }
-                      }}
-                      className="flex items-center justify-center gap-1.5 h-8 px-4 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-sm sm:ml-auto w-full sm:w-auto whitespace-nowrap animate-bounce"
-                    >
-                      🛡 Verify Order
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3 sm:gap-5 p-3 sm:p-6">
+            {(pageSize ? filteredOrders.slice(0, visible) : filteredOrders).map((order, i) => (
+              <OrderCard
+                key={order._id || order.id || i}
+                order={order}
+                innerRef={i === triggerIndex ? lastOrderElementRef : null}
+                canModify={canModifyOrder(order, user)}
+                showExec={!['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user?.role)}
+                isVerifier={isVerifier}
+                onView={onViewDetails}
+                onUploadPayment={onUploadPayment}
+                onEdit={setEditingOrder}
+                onDelete={setDeletingOrder}
+                onVerify={handleVerifyOrder}
+              />
+            ))}
+          </div>
+        )}
+        {pageSize && filteredOrders.length > visible && (
+          <div className="px-3 pb-4 sm:px-6 sm:pb-6">
+            <button type="button" onClick={() => setVisible((v) => v + pageSize)} className="h-12 w-full rounded-xl border border-ink-200 bg-white text-sm font-semibold text-ink-700 hover:bg-ink-50">
+              Show {Math.min(pageSize, filteredOrders.length - visible)} more <span className="text-paper-500 font-normal">({filteredOrders.length - visible} left)</span>
+            </button>
           </div>
         )}
         {loadingMore && (
@@ -672,9 +571,9 @@ export const UpdateLineItemModal = ({ order, itemIndex, item, user, onClose, onS
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-md rounded-2xl border bg-white shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between p-5 border-b" style={{ background: '#7c3aed' }}>
+        <div className="flex items-center justify-between p-5 border-b" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold text-lg">Update Status</h2>
             <p className="text-purple-200 text-xs mt-0.5">{item.description}</p>
@@ -740,7 +639,7 @@ export const UpdateLineItemModal = ({ order, itemIndex, item, user, onClose, onS
             <button type="button" onClick={onClose} className="h-10 flex-1 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50 transition-colors">
               Cancel
             </button>
-            <button type="submit" disabled={loading} className="h-10 flex-1 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-70" style={{ background: '#7c3aed' }}>
+            <button type="submit" disabled={loading} className="h-10 flex-1 rounded-xl text-white font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity disabled:opacity-70" style={{ background: '#3F45A8' }}>
               {loading ? 'Saving...' : 'Save Changes'}
             </button>
           </div>
@@ -792,7 +691,7 @@ export const ScheduleAppointmentModal = ({ prospect, onClose, onSaved }) => {
 
   if (duplicateWarning) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
         <div className="w-full max-w-md rounded-2xl border bg-white shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
           <div className="flex items-center justify-between p-5 border-b shrink-0 bg-red-600">
             <div>
@@ -822,9 +721,9 @@ export const ScheduleAppointmentModal = ({ prospect, onClose, onSaved }) => {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-md rounded-2xl border bg-card shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #4f46e5, #4338ca)' }}>
+        <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold text-lg">📅 Schedule Appointment</h2>
             <p className="text-indigo-200 text-xs mt-0.5">Assign meeting for {prospect?.company}</p>
@@ -854,7 +753,7 @@ export const ScheduleAppointmentModal = ({ prospect, onClose, onSaved }) => {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">Date</label>
-              <input required type="date" min={new Date().toISOString().split('T')[0]} value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-indigo-500" />
+              <DateInput required min={new Date().toISOString().split('T')[0]} value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-indigo-500" />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">Time</label>
@@ -874,7 +773,7 @@ export const ScheduleAppointmentModal = ({ prospect, onClose, onSaved }) => {
             <button type="button" onClick={onClose} className="h-9 flex-1 rounded-lg border border-input bg-background text-sm font-medium hover:bg-accent hover:text-accent-foreground transition-colors">
               Cancel
             </button>
-            <button type="submit" disabled={loading} className="h-9 flex-1 rounded-lg text-white text-sm font-medium flex justify-center items-center gap-2 hover:bg-indigo-700 transition-colors disabled:opacity-70" style={{ background: '#4f46e5' }}>
+            <button type="submit" disabled={loading} className="h-9 flex-1 rounded-lg text-white text-sm font-medium flex justify-center items-center gap-2 hover:bg-indigo-700 transition-colors disabled:opacity-70" style={{ background: '#2559A7' }}>
               {loading ? 'Scheduling...' : 'Schedule Appointment'}
             </button>
           </div>
@@ -911,7 +810,7 @@ export const OrderSearchModal = ({ onClose, onSearch }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
       <div className="w-full max-w-md rounded-xl border bg-white shadow-2xl overflow-hidden p-8 relative">
         <button onClick={onClose} className="absolute top-4 right-4 text-muted-foreground hover:text-slate-900">
           <X className="h-5 w-5" />
@@ -963,7 +862,7 @@ export const OrderSearchModal = ({ onClose, onSearch }) => {
 // ─── Order Client Details Modal ───────────────────────────────────────────────
 export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-2xl rounded-xl border bg-white shadow-2xl overflow-hidden max-h-[90vh] flex flex-col p-8 relative">
         <button onClick={onClose || onBack} className="absolute top-4 right-4 text-muted-foreground hover:text-slate-900">
           <X className="h-5 w-5" />
@@ -987,10 +886,10 @@ export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose
           ))}
         </div>
         <div className="pt-6 flex justify-center gap-4 shrink-0">
-          <button onClick={onBack} className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-green-600" style={{ background: '#4caf50' }}>
+          <button onClick={onBack} className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-green-600" style={{ background: '#18794D' }}>
             Back to Search
           </button>
-          <button onClick={() => onCreateOrder(client)} className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-blue-600" style={{ background: '#2196f3' }}>
+          <button onClick={() => onCreateOrder(client)} className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-blue-600" style={{ background: '#3F45A8' }}>
             Create New Order
           </button>
         </div>
@@ -1479,9 +1378,9 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-4xl rounded-2xl border bg-card shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #064e3b, #065f46)' }}>
+        <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold text-lg">{existingOrder ? '🧾 Edit Order Form' : '🧾 Create New Order'}</h2>
             {client && <p className="text-emerald-200 text-xs mt-0.5">{existingOrder ? `Editing order for ${client.company || client.name}` : `Creating for ${client.company || client.name}`}</p>}
@@ -1499,11 +1398,11 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-800 mb-1 block">Order Date</label>
-                <input type="date" name="orderDate" value={formData.orderDate} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-green-500" />
+                <DateInput name="orderDate" value={formData.orderDate} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-green-500" />
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-800 mb-1 block">Master Delivery Date *</label>
-                <input type="date" name="deliveryDate" value={formData.deliveryDate} onChange={handleChange} className={`h-9 w-full rounded border ${errors.deliveryDate ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-green-500`} />
+                <DateInput name="deliveryDate" value={formData.deliveryDate} onChange={handleChange} className={`h-9 w-full rounded border ${errors.deliveryDate ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-green-500`} />
                 {errors.deliveryDate && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.deliveryDate}</p>}
               </div>
               <div>
@@ -1551,11 +1450,11 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6 pt-4 border-t border-slate-100">
               <div>
                 <label className="text-xs font-bold text-slate-800 mb-1 block">Birth Date (Optional)</label>
-                <input type="date" name="birthDate" value={formData.birthDate} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-green-500" />
+                <DateInput name="birthDate" value={formData.birthDate} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-green-500" />
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-800 mb-1 block">Anniversary Date (Opt)</label>
-                <input type="date" name="anniversaryDate" value={formData.anniversaryDate} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-green-500" />
+                <DateInput name="anniversaryDate" value={formData.anniversaryDate} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-green-500" />
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-800 mb-1 block">Design Status</label>
@@ -1581,7 +1480,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                 >
                   <ShoppingBag className="h-3.5 w-3.5" /> Catalogue
                 </button>
-                <button onClick={addItem} className="text-xs font-bold text-white bg-green-600 px-3 py-1.5 rounded-lg hover:bg-green-700 transition flex items-center gap-1"><Plus className="h-3.5 w-3.5" />Add Item</button>
+                <button onClick={addItem} className="btn-icon-sm text-xs font-bold text-white bg-green-600 px-3 py-1.5 rounded-lg hover:bg-green-700 transition flex items-center gap-1"><Plus className="h-3.5 w-3.5" />Add Item</button>
               </div>
             </div>
 
@@ -1662,7 +1561,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
                       <div>
                         <label className="text-[10px] font-bold uppercase text-slate-500 mb-1 block">Delivery Date</label>
-                        <input type="date" value={item.deliveryDate} onChange={e => updateItem(i, 'deliveryDate', e.target.value)} className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm outline-none" />
+                        <DateInput value={item.deliveryDate} onChange={e => updateItem(i, 'deliveryDate', e.target.value)} className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm outline-none" />
                       </div>
                     </div>
 
@@ -1769,7 +1668,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-800 mb-1 block">PO Date *</label>
-                      <input type="date" value={poDate} onChange={e => { setPoDate(e.target.value); if(errors.poDate) setErrors(prev => ({...prev, poDate: null})) }} className={`h-10 w-full rounded-lg border bg-slate-50 px-3 text-sm outline-none transition-colors ${errors.poDate ? 'border-red-500 bg-red-50' : 'border-slate-300 focus:border-green-500'}`} />
+                      <DateInput value={poDate} onChange={e => { setPoDate(e.target.value); if(errors.poDate) setErrors(prev => ({...prev, poDate: null})) }} className={`h-10 w-full rounded-lg border bg-slate-50 px-3 text-sm outline-none transition-colors ${errors.poDate ? 'border-red-500 bg-red-50' : 'border-slate-300 focus:border-green-500'}`} />
                       {errors.poDate && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.poDate}</p>}
                     </div>
                   </div>
@@ -1848,7 +1747,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
           <button
             onClick={handleFormSubmit}
             className="flex-1 h-11 rounded-xl text-white font-bold text-sm transition-all hover:opacity-90 flex items-center justify-center gap-2 shadow-sm"
-            style={{ background: advanceLow ? '#dc2626' : '#059669' }}
+            style={{ background: advanceLow ? '#C42F2F' : '#18794D' }}
           >
             {advanceLow ? '⚠ Request Manager Approval' : (existingOrder ? '✅ Update Order' : '✅ Submit & Create Order')}
           </button>
@@ -1892,7 +1791,7 @@ export const PhoneSearchModal = ({ onClose, onSearch }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
       <div className="w-full max-w-md rounded-xl border bg-white shadow-2xl overflow-hidden p-8 relative">
         <button onClick={onClose} className="absolute top-4 right-4 text-muted-foreground hover:text-slate-900">
           <X className="h-5 w-5" />
@@ -1943,8 +1842,9 @@ export const PhoneSearchModal = ({ onClose, onSearch }) => {
 
 // ─── Prospect Details Modal ───────────────────────────────────────────────────
 export const ProspectDetailsModal = ({ prospect, onBack, onCreateNew, onClose }) => {
+  const navigate = useNavigate(); // was missing: "Back to Dashboard" threw ReferenceError
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-2xl rounded-xl border bg-white shadow-2xl overflow-hidden max-h-[90vh] flex flex-col p-8 relative">
         <button onClick={onClose || onBack} className="absolute top-4 right-4 text-muted-foreground hover:text-slate-900">
           <X className="h-5 w-5" />
@@ -1977,10 +1877,10 @@ export const ProspectDetailsModal = ({ prospect, onBack, onCreateNew, onClose })
           <button onClick={() => {
               if (onBack) onBack();
               navigate('/');
-            }}  className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-green-600" style={{ background: '#4caf50' }}>
+            }}  className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-green-600" style={{ background: '#18794D' }}>
             Back to Dashboard
           </button>
-          <button onClick={onCreateNew} className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-blue-600" style={{ background: '#2196f3' }}>
+          <button onClick={onCreateNew} className="h-10 px-6 rounded text-white font-semibold text-sm transition-colors hover:bg-blue-600" style={{ background: '#3F45A8' }}>
             Create New Prospect
           </button>
         </div>
@@ -2098,7 +1998,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-2xl rounded-xl border bg-white shadow-2xl overflow-hidden max-h-[90vh] flex flex-col p-8 relative">
         <button onClick={onClose || onBack} className="absolute top-4 right-4 text-muted-foreground hover:text-slate-900">
           <X className="h-5 w-5" />
@@ -2149,7 +2049,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
             </select>
           </div>
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Budget</label><input name="budget" value={formData.budget} onChange={handleChange} placeholder="e.g. 5000" className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]" /></div>
-          <div><label className="text-xs font-bold text-slate-800 mb-1 block">Follow-up Date *</label><input type="date" name="nextFollowUpDate" value={formData.nextFollowUpDate} onChange={handleChange} className={`h-9 w-full rounded border ${errors.nextFollowUpDate ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-[#003366]`} />
+          <div><label className="text-xs font-bold text-slate-800 mb-1 block">Follow-up Date *</label><DateInput name="nextFollowUpDate" value={formData.nextFollowUpDate} onChange={handleChange} className={`h-9 w-full rounded border ${errors.nextFollowUpDate ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-[#003366]`} />
             {errors.nextFollowUpDate && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.nextFollowUpDate}</p>}
           </div>
 
@@ -2430,8 +2330,8 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-in fade-in duration-300">
-      <div className="bg-[#f8fafc] w-full max-w-[95vw] lg:max-w-7xl h-[92vh] rounded-[3rem] shadow-[0_0_100px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col animate-in zoom-in-95 duration-300">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-300 modal-backdrop">
+      <div className="bg-[#F7F8FB] w-full max-w-[95vw] lg:max-w-7xl h-[92vh] rounded-[3rem] shadow-[0_0_100px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col animate-in zoom-in-95 duration-300">
 
         {/* Header */}
         <div className="bg-white border-b px-8 py-6 flex justify-between items-center shrink-0">
@@ -2500,8 +2400,7 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
                   </div>
                   <div>
                     <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Quotation Date (Editable)</label>
-                    <input
-                      type="date"
+                    <DateInput
                       value={quoteDate}
                       onChange={e => setQuoteDate(e.target.value)}
                       className="w-full h-8 px-2.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-blue-500"
@@ -2536,7 +2435,7 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
                   >
                     <ShoppingBag className="h-4 w-4" /> Catalogue
                   </button>
-                  <button onClick={addItem} className="h-9 px-4 bg-slate-900 text-white rounded-xl text-[11px] font-black flex items-center gap-2 hover:scale-105 active:scale-95 transition-all">
+                  <button onClick={addItem} className="btn-icon-sm h-9 px-4 bg-slate-900 text-white rounded-xl text-[11px] font-black flex items-center gap-2 hover:scale-105 active:scale-95 transition-all">
                     <Plus className="h-4 w-4" /> Add Item
                   </button>
                 </div>
@@ -2711,7 +2610,7 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => setIsPreviewOpen(true)}
-                  className="w-full h-14 bg-slate-900 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-slate-800 transition-all shadow-md"
+                  className="btn-icon-sm w-full h-14 bg-slate-900 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-slate-800 transition-all shadow-md"
                 >
                   <Eye className="h-4 w-4 text-blue-400" /> PREVIEW
                 </button>
@@ -2720,14 +2619,14 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
                     setIsPreviewOpen(true);
                     setTimeout(() => window.print(), 600);
                   }}
-                  className="w-full h-14 bg-blue-600 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-blue-700 transition-all shadow-md"
+                  className="btn-icon-sm w-full h-14 bg-blue-600 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-blue-700 transition-all shadow-md"
                 >
                   <Printer className="h-4 w-4" /> DOWNLOAD
                 </button>
               </div>
               <button
                 onClick={handleSend} disabled={loading}
-                className="w-full h-14 bg-emerald-500 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-3 hover:bg-emerald-600 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-emerald-200/50 disabled:opacity-50"
+                className="btn-icon-sm w-full h-14 bg-emerald-500 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-3 hover:bg-emerald-600 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-emerald-200/50 disabled:opacity-50"
               >
                 <MessageCircle className="h-5 w-5" /> {loading ? 'SENDING...' : 'SEND VIA WHATSAPP'}
               </button>
@@ -2800,7 +2699,7 @@ export const UpdateStatusModal = ({ prospect, newStatus, onClose, onSubmit }) =>
   });
   const handleSubmit = () => onSubmit(formData);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-md rounded-xl border bg-white shadow-2xl overflow-hidden flex flex-col relative animate-in fade-in zoom-in-95 duration-200">
         <div className="p-6">
           <button onClick={onClose} className="absolute top-4 right-4 text-muted-foreground hover:text-slate-900"><X className="h-5 w-5" /></button>
@@ -2808,7 +2707,7 @@ export const UpdateStatusModal = ({ prospect, newStatus, onClose, onSubmit }) =>
           <div className="space-y-5 mt-4">
             {formData.status === 'In-progress' && (
               <>
-                <div><label className="text-sm font-semibold text-slate-700 mb-1.5 block">Next Contact Date *</label><input type="date" value={formData.date} onChange={(e) => setFormData({...formData, date: e.target.value})} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-blue-600" /></div>
+                <div><label className="text-sm font-semibold text-slate-700 mb-1.5 block">Next Contact Date *</label><DateInput value={formData.date} onChange={(e) => setFormData({...formData, date: e.target.value})} className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-blue-600" /></div>
                 <div><label className="text-sm font-semibold text-slate-700 mb-1.5 block">Interaction Note *</label><textarea value={formData.remark} onChange={(e) => setFormData({...formData, remark: e.target.value})} className="w-full rounded-lg border border-slate-300 px-3 py-3 text-sm outline-none focus:border-blue-600 min-h-[90px]" placeholder="Briefly describe the conversation..." /></div>
               </>
             )}
@@ -2849,293 +2748,261 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
     if (orderId) fetchOrder();
   }, [orderId, user.token]);
 
-  if (loading) return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"><div className="bg-white p-8 rounded-2xl shadow-xl flex flex-col items-center gap-4"><div className="h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" /><p className="text-sm font-bold text-slate-600">Loading...</p></div></div>;
+  if (loading) return <div className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop"><div className="bg-white p-8 rounded-2xl shadow-xl flex flex-col items-center gap-4"><div className="h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" /><p className="text-sm font-bold text-slate-600">Loading...</p></div></div>;
   if (!order) return null;
 
   const isVerifier = !hideVerification && ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
 
   const hasPendingPayment = (order.paymentRecords || []).some(p => p.status === 'Pending');
-  const steps = [
-    {
-      label: 'Pay Verify',
-      status: hasPendingPayment ? 'current' : (['Confirmed', 'Design_Pending', 'Design_InProgress', 'Design_Review', 'Design_Approved', 'In_Production', 'Ready_To_Deliver', 'Delivered', 'Completed'].includes(order.status) ? 'done' : 'waiting')
-    },
-    {
-      label: 'Ord Verify',
-      status: order.verificationStatus === 'Verified' ? 'done' : (order.verificationStatus === 'Pending' && !hasPendingPayment ? 'current' : 'waiting')
-    },
-    {
-      label: 'Designer',
-      status: ['Approved', 'Completed', 'Not_Required'].includes(order.designStatus) ? 'done' : (order.status.startsWith('Design_') ? 'current' : 'waiting')
-    },
-    {
-      label: 'PROD MGR',
-      status: ['Ready_To_Deliver', 'Delivered', 'Completed'].includes(order.status) ? 'done' : (order.status === 'In_Production' ? 'current' : 'waiting')
-    },
-    {
-      label: 'Services',
-      user: order.serviceManager?.name || order.serviceManager,
-      role: 'SERVICE MGR',
-      status: order.status === 'Completed' ? 'done' : (order.status === 'Ready_To_Deliver' || order.status === 'Delivered' ? 'current' : 'waiting')
-    },
-  ];
+  const prog = getOrderProgress(order);
+  const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+  const company = order.clientSnapshot?.company;
+  const contact = order.clientSnapshot?.name;
+  const phone = order.clientSnapshot?.phone;
+  const createdRaw = order.createdAt || order.date;
+  const delivery = order.deliveryDate ? calculateDeliveryPriority(order.deliveryDate) : null;
+  const stageTone = { done: 'bg-go-400/20 text-go-100 ring-go-300/40', warn: 'bg-gold-400/20 text-gold-100 ring-gold-300/40', work: 'bg-white/10 text-white ring-white/25' }[prog.tone];
+  const itemStage = (label, raw, doneList) => {
+    const v = raw && !/update pending|^pending$|^assigned$/i.test(raw) ? String(raw).replace(/_/g, ' ').replace(/^(Service|Production|Design) (?=Completed)/i, '') : 'Not started';
+    const state = doneList.includes(raw) ? 'done' : v === 'Not started' ? 'todo' : 'work';
+    return { label, v, state };
+  };
+  const handleVerify = async () => {
+    if (!window.confirm(`Verify payments and confirm order ${order.orderNumber}?`)) return;
+    try {
+      const res = await orderApi.verify(order._id || order.id, user.token);
+      if (res.success) {
+        alert('Order verified.');
+        const updated = await orderApi.get(order._id || order.id, user.token);
+        if (updated.success) setOrder(updated.data);
+        onVerificationSuccess?.();
+        window.dispatchEvent(new Event('refreshSidebarStats'));
+      }
+    } catch (err) {
+      alert(err.message || 'Verification failed');
+    }
+  };
+  const handleGenerateInvoice = async () => {
+    if (!window.confirm('Generate a formal statutory invoice for this order? This permanently allocates an invoice number.')) return;
+    try {
+      const { invoiceApi } = await import('../../../services/api');
+      const res = await invoiceApi.generate(order._id || order.id, user.token);
+      if (res.success) {
+        alert(`Invoice ${res.data.invoiceNumber} generated.`);
+        setShowInvoicePreview(true);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to generate invoice');
+    }
+  };
+  const canEdit = canModifyOrder(order, user);
+  const canInvoice = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
+  const sectionTitle = 'text-sm font-bold text-paper-900';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 bg-black/50 backdrop-blur-sm">
-      <div className="w-full max-w-4xl rounded-2xl border bg-white shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between p-6 border-b bg-slate-900 text-white shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 rounded-xl bg-blue-600 flex items-center justify-center"><FileText className="h-6 w-6" /></div>
-            <div>
-              <div className="flex items-center gap-3">
-                <h2 className="text-xl font-bold">{order.orderNumber}</h2>
-                {order.isPO && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-violet-600 text-white">
-                    PO ORDER
-                  </span>
-                )}
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${order.status === 'Completed' ? 'bg-green-500' : 'bg-blue-500'}`}>
-                  {order.status.replace('_', ' ')}
-                </span>
-                {order.verificationStatus === 'Pending' && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500 text-white">
-                    Order Verification Pending
-                  </span>
-                )}
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:px-4 sm:py-6 modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={`Order ${order.orderNumber}`} className="w-full max-w-4xl rounded-t-3xl sm:rounded-2xl bg-paper-50 shadow-2xl overflow-hidden h-[94dvh] sm:h-auto sm:max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+        {/* Header */}
+        <header className="shrink-0 px-4 pt-3 pb-4 sm:px-6 sm:pt-5 text-white" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
+          <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/30 sm:hidden" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${stageTone}`}>{prog.stageLabel}</span>
+              {order.isPO && <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-semibold ring-1 ring-inset ring-white/25">PO order</span>}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              {canEdit && (
+                <>
+                  <button type="button" onClick={() => setEditingOrder(order)} aria-label="Edit order" title="Edit order" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-100 hover:bg-white/10"><Edit className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setDeletingOrder(order)} aria-label="Delete order" title="Delete order" className="flex h-9 w-9 items-center justify-center rounded-full text-stop-200 hover:bg-white/10"><Trash2 className="h-4 w-4" /></button>
+                </>
+              )}
+              <button type="button" onClick={onClose} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><X className="h-5 w-5" /></button>
+            </div>
+          </div>
+          <h2 className="mt-3 text-xl sm:text-2xl font-bold leading-tight break-words">{company || contact || 'Unknown client'}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-200">
+            <span className="font-mono font-semibold text-white/90 break-all">{order.orderNumber}</span>
+            {createdRaw && <span>Created {new Date(createdRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>}
+            {order.orderType && <span className="capitalize">{order.orderType}</span>}
+          </div>
+          {(contact || phone) && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-inset ring-white/15">
+              <div className="min-w-0">
+                {company && contact && <p className="truncate text-sm font-semibold">{contact}</p>}
+                {phone && <p className="text-xs text-ink-200">{phone}</p>}
+              </div>
+              {phone && (
+                <a href={`tel:${phone}`} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-ink-800 hover:bg-ink-50">
+                  <Phone className="h-3.5 w-3.5" /> Call
+                </a>
+              )}
+            </div>
+          )}
+        </header>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-3 py-3 sm:p-6 space-y-3 sm:space-y-4">
+          {prog.alerts.length > 0 && (
+            <ul className="space-y-1.5">
+              {prog.alerts.map((a) => (
+                <li key={a} className="flex items-center gap-2 rounded-xl border border-gold-200 bg-gold-50 px-3 py-2 text-xs font-semibold text-gold-800">
+                  <AlertTriangle className="h-4 w-4 shrink-0" /> {a}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 sm:gap-4">
+            {/* Money */}
+            <section className="lg:col-span-2 rounded-2xl border border-paper-200 bg-white p-4" aria-label="Payment">
+              <h3 className={sectionTitle}>Payment</h3>
+              <dl className="mt-3 grid grid-cols-3 gap-2">
+                <div><dt className="text-[11px] text-paper-500">Order value</dt><dd className="text-base font-bold tabular-nums text-paper-900">{inr(prog.total)}</dd></div>
+                <div><dt className="text-[11px] text-paper-500">Received</dt><dd className="text-base font-bold tabular-nums text-go-700">{inr(prog.paid)}</dd></div>
+                <div className="text-right"><dt className="text-[11px] text-paper-500">To collect</dt><dd className={`text-base font-bold tabular-nums ${prog.due > 0 ? 'text-stop-600' : 'text-paper-400'}`}>{inr(prog.due)}</dd></div>
+              </dl>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-100" role="progressbar" aria-valuenow={prog.paidPct} aria-valuemin={0} aria-valuemax={100} aria-label="Payment collected">
+                <div className="h-full rounded-full bg-go-500" style={{ width: `${prog.paidPct}%` }} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-paper-500">{prog.paidPct}% collected{hasPendingPayment ? ', more waiting for accounts to verify' : ''}</p>
+              <dl className="mt-4 space-y-1.5 border-t border-paper-100 pt-3 text-xs">
+                <div className="flex justify-between text-paper-600"><dt>Subtotal</dt><dd className="tabular-nums">{inr(order.subtotal)}</dd></div>
+                <div className="flex justify-between text-paper-600"><dt>GST</dt><dd className="tabular-nums">{inr(order.totalGST)}</dd></div>
+                <div className="flex justify-between pt-1 text-sm font-bold text-paper-900"><dt>Total</dt><dd className="tabular-nums">{inr(order.grandTotal)}</dd></div>
+              </dl>
+            </section>
+
+            {/* Journey */}
+            <section className="lg:col-span-3 rounded-2xl border border-paper-200 bg-white p-4" aria-label="Order progress">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className={sectionTitle}>Progress</h3>
                 {order.verificationStatus === 'Verified' && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-600 text-white">
-                    Order Verified by {order.verifiedByName} ({order.verifiedByRole})
+                  <span className="inline-flex items-center gap-1 rounded-md bg-go-50 px-2 py-0.5 text-[11px] font-medium text-go-700">
+                    <ShieldCheck className="h-3 w-3" /> Verified by {order.verifiedByName || 'manager'}
                   </span>
                 )}
               </div>
-              <p className="text-slate-400 text-xs font-medium mt-0.5">Created on {new Date(order.createdAt || order.date).toLocaleDateString()}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {canModifyOrder(order, user) ? (
-              <div className="flex bg-slate-800 rounded p-1">
-                <button onClick={() => setEditingOrder(order)} className="px-3 py-1.5 rounded hover:bg-slate-700 text-indigo-300 text-xs font-bold transition-colors">Edit</button>
-                <button onClick={() => setDeletingOrder(order)} className="px-3 py-1.5 rounded hover:bg-slate-700 text-red-400 text-xs font-bold transition-colors">Delete</button>
-              </div>
-            ) : (
-              <span className="text-[10px] text-slate-500 px-2">Edit/Delete disabled</span>
-            )}
-            <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="h-6 w-6" /></button>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto bg-slate-50 p-6 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="bg-white p-5 rounded-2xl border shadow-sm h-full">
-              <h3 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2"><span className="h-6 w-1 bg-blue-600 rounded-full" />Client Details</h3>
-              <div className="space-y-4">
-                <div><p className="text-[10px] font-bold uppercase text-slate-400 mb-0.5">Business Name</p><p className="text-sm font-bold text-slate-800">{order.clientSnapshot?.company}</p></div>
-                <div><p className="text-[10px] font-bold uppercase text-slate-400 mb-0.5">Contact Person</p><p className="text-sm font-semibold text-slate-700">{order.clientSnapshot?.name}</p><p className="text-xs text-slate-500">{order.clientSnapshot?.phone}</p></div>
-              </div>
-            </div>
-            <div className="lg:col-span-2 space-y-4">
-              <div className="bg-white p-5 rounded-2xl border shadow-sm">
-                <h3 className="text-sm font-bold text-slate-800 mb-6 flex items-center gap-2"><span className="h-6 w-1 bg-emerald-500 rounded-full" />Order Journey</h3>
-                <div className="flex items-center justify-between relative px-2">
-                  <div className="absolute top-4 left-0 right-0 h-0.5 bg-slate-100 -z-0 mx-8" />
-                  {steps.map((s, i) => (
-                    <div key={i} className="flex flex-col items-center gap-2 z-10">
-                      <div className={`h-9 w-9 rounded-full flex items-center justify-center border-4 ${s.status === 'done' ? 'bg-emerald-500 border-emerald-100' : s.status === 'current' ? 'bg-blue-600 border-blue-100 animate-pulse' : 'bg-slate-100 border-white'}`}>
-                        {s.status === 'done' ? <CheckCircle className="h-5 w-5 text-white" /> : <div className={`h-2 w-2 rounded-full ${s.status === 'current' ? 'bg-white' : 'bg-slate-300'}`} />}
-                      </div>
-                      <span className="text-[10px] font-black uppercase tracking-widest">{s.label}</span>
-                    </div>
-                  ))}
+              <ol className="mt-4 grid grid-cols-5 gap-1">
+                {prog.steps.map((s) => (
+                  <li key={s.key} className="flex flex-col items-center gap-1.5 text-center" aria-current={s.state === 'current' ? 'step' : undefined}>
+                    <span className="relative flex w-full items-center">
+                      <span className={`h-0.5 flex-1 ${s.first ? 'opacity-0' : s.state === 'todo' ? 'bg-paper-200' : 'bg-go-400'}`} />
+                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${s.state === 'done' ? 'bg-go-500 text-white' : s.state === 'current' ? 'bg-white ring-2 ring-ink-600' : 'bg-paper-100 ring-1 ring-paper-200'}`}>
+                        {s.state === 'done' ? <CheckCircle className="h-4 w-4" /> : s.state === 'current' ? <span className="h-2 w-2 rounded-full bg-ink-600" /> : null}
+                      </span>
+                      <span className={`h-0.5 flex-1 ${s.last ? 'opacity-0' : s.state === 'done' ? 'bg-go-400' : 'bg-paper-200'}`} />
+                    </span>
+                    <span className={`text-[11px] leading-tight ${s.state === 'current' ? 'font-bold text-ink-700' : s.state === 'done' ? 'text-paper-700' : 'text-paper-400'}`}>{s.label}</span>
+                  </li>
+                ))}
+              </ol>
+              {delivery && (
+                <div className={`mt-4 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${delivery.color}`}>
+                  <Calendar className="h-4 w-4 shrink-0" />
+                  Delivery {new Date(order.deliveryDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}: {delivery.label}
                 </div>
-              </div>
-            </div>
+              )}
+            </section>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 bg-white rounded-2xl border shadow-sm overflow-hidden">
-              <div className="p-4 border-b bg-slate-50 flex items-center justify-between"><h3 className="text-xs font-black uppercase tracking-widest text-slate-500">Service Items</h3></div>
-              <div className="divide-y">{order.lineItems?.map((item, i) => {
-                const designerStatusText = item.designerWorkflow?.currentStatus || item.designerStatus || 'Pending';
+
+          {/* Items */}
+          <section className="rounded-2xl border border-paper-200 bg-white" aria-label="Items">
+            <div className="flex items-center justify-between px-4 pt-4">
+              <h3 className={sectionTitle}>Items</h3>
+              <span className="text-[11px] text-paper-500">{order.lineItems?.length || 0} {order.lineItems?.length === 1 ? 'item' : 'items'}</span>
+            </div>
+            <ul className="divide-y divide-paper-100">
+              {(order.lineItems || []).map((item, i) => {
+                const stages = [
+                  itemStage('Design', item.designerWorkflow?.currentStatus || item.designerStatus, ['Completed', 'Client-Design Approved']),
+                  itemStage('Printing', item.productionWorkflow?.status, ['Completed', 'Production Completed', 'Ready For Service']),
+                  itemStage('Fitting', item.serviceWorkflow?.status || item.serviceStatus, ['Service Completed']),
+                ];
                 return (
-                <div key={i} className="p-4 flex items-center justify-between hover:bg-slate-50/50">
-                  <div>
-                    <p className="text-sm font-bold text-slate-800">{item.description}</p>
-                    <p className="text-[10px] text-slate-400 mb-2.5">Qty: {item.quantity} · Price: ₹{item.unitPrice}</p>
-                    <div className="flex flex-wrap items-center gap-2">
-                       <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1 rounded-md">
-                         <span className="text-[8px] font-black uppercase tracking-widest text-slate-400">Design</span>
-                         <span className={`text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm border ${getStatusBadgeStyle(designerStatusText)}`}>
-                           {designerStatusText && designerStatusText !== 'designer update pending' && designerStatusText !== 'Assigned' ? designerStatusText.replace(/_/g, ' ') : 'Pending'}
-                         </span>
-                       </div>
-                       <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1 rounded-md">
-                         <span className="text-[8px] font-black uppercase tracking-widest text-slate-400">Production</span>
-                         <span className={`text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm border ${getStatusBadgeStyle(item.productionWorkflow?.status || 'Pending')}`}>
-                           {(item.productionWorkflow?.status && item.productionWorkflow?.status !== 'Pending') ? item.productionWorkflow?.status.replace(/_/g, ' ') : 'Pending'}
-                         </span>
-                       </div>
-                       <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1 rounded-md">
-                         <span className="text-[8px] font-black uppercase tracking-widest text-slate-400">Service</span>
-                         <span className={`text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm border ${getStatusBadgeStyle(item.serviceWorkflow?.status || item.serviceStatus || 'Pending')}`}>
-                           {(item.serviceWorkflow?.status || item.serviceStatus) && (item.serviceWorkflow?.status || item.serviceStatus) !== 'service update pending' ? (item.serviceWorkflow?.status || item.serviceStatus).replace(/_/g, ' ') : 'Pending'}
-                         </span>
-                       </div>
+                  <li key={item._id || i} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-paper-900">{item.description}</p>
+                        <p className="mt-0.5 text-[11px] text-paper-500 tabular-nums">{item.quantity} × {inr(item.unitPrice)}</p>
+                      </div>
+                      <p className="shrink-0 text-sm font-bold tabular-nums text-paper-900">{inr(item.amount)}</p>
                     </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-black text-slate-900">₹{item.amount}</p>
-                  </div>
-                </div>
-              )})}</div>
-            </div>
-            <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-xl flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="flex justify-between items-center opacity-60"><span className="text-xs font-bold uppercase tracking-widest">Subtotal</span><span className="text-sm font-bold">₹{order.subtotal}</span></div>
-                <div className="flex justify-between items-center opacity-60"><span className="text-xs font-bold uppercase tracking-widest">Tax (GST)</span><span className="text-sm font-bold">₹{order.totalGST}</span></div>
-                <div className="h-px bg-white/10 my-4" /><div className="flex justify-between items-end"><span className="text-xs font-black uppercase tracking-widest text-blue-400">Grand Total</span><span className="text-2xl font-black">₹{order.grandTotal?.toLocaleString('en-IN')}</span></div>
-              </div>
-              {/* Payment Verification Status */}
-              {(order.paymentRecords || []).some(p => p.status === 'Pending') ? (
-                <div className="mt-8 pt-6 border-t border-white/10">
-                  <div className="flex items-center gap-2 bg-red-500/20 rounded-xl p-3 border border-red-400/30">
-                    <span className="text-lg">💰</span>
-                    <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-red-300">Payment Verification Pending</p>
-                      <p className="text-[9px] text-red-400 mt-0.5">Advance payment awaiting verification by Accountant/Admin</p>
-                    </div>
-                  </div>
-                  <p className="text-[10px] text-slate-500 mt-3 text-right uppercase">Paid & Balance will show after verification</p>
-                </div>
-              ) : (
-                <div className="mt-8 pt-6 border-t border-white/10">
-                  <div className="flex justify-between text-xs font-bold mb-1"><span className="text-slate-400">Received Payment</span><span className="text-emerald-400">₹{order.totalPaid?.toLocaleString('en-IN')}</span></div>
-                  <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${Math.min(100, ((order.totalPaid || 0) / (order.grandTotal || 1)) * 100)}%` }} /></div>
-                  <p className="text-[10px] text-slate-500 mt-2 text-right uppercase">Pending: ₹{order.balanceDue?.toLocaleString('en-IN')}</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-
-          {/* Payment History */}
-          <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
-            <div className="p-4 border-b bg-slate-50 flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-widest text-slate-500">Payment History</h3>
-              {onPaymentUpload && (
-                <button
-                  onClick={() => onPaymentUpload(order)}
-                  className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1"
-                >
-                  <Plus className="h-3 w-3" /> Add Installment
-                </button>
-              )}
-            </div>
-            <div className="p-4">
-              {!order.paymentRecords || order.paymentRecords.length === 0 ? (
-                <p className="text-slate-400 text-sm">No payment records found.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b text-slate-400 font-bold uppercase">
-                        <th className="pb-2">Date</th>
-                        <th className="pb-2">Method</th>
-                        <th className="pb-2">Amount</th>
-                        <th className="pb-2">Status</th>
-                        <th className="pb-2">Proof</th>
-                        <th className="pb-2">Verification Details</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {order.paymentRecords.map((pay, pIdx) => (
-                        <tr key={pay._id || pIdx} className="hover:bg-slate-50/50">
-                          <td className="py-2 text-slate-600">{new Date(pay.receivedAt || pay.createdAt).toLocaleString()}</td>
-                          <td className="py-2 font-medium text-slate-800">
-                            <div>{pay.method}</div>
-                            {pay.chequeNumber && <div className="text-[10px] text-slate-500 font-normal">Chq: {pay.chequeNumber}</div>}
-                            {pay.notes && <div className="text-[10px] text-blue-600 font-normal">{pay.notes}</div>}
-                          </td>
-                          <td className="py-2 font-bold text-slate-900">₹{pay.amount}</td>
-                          <td className="py-2">
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                              pay.status === 'Verified' ? 'bg-green-100 text-green-700' :
-                              pay.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
-                            }`}>
-                              {pay.status}
-                            </span>
-                          </td>
-                          <td className="py-2">
-                            {pay.proofUrl ? (
-                              <a href={getAbsoluteUrl(pay.proofUrl)} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline font-medium">View Receipt</a>
-                            ) : '-'}
-                          </td>
-                          <td className="py-2 text-slate-500">
-                            {pay.status === 'Verified' ? (
-                              <span>Verified on {pay.verifiedAt ? new Date(pay.verifiedAt).toLocaleDateString() : '-'}</span>
-                            ) : pay.status === 'Rejected' ? (
-                              <span className="text-red-500">Reason: {pay.rejectionNote || 'None'}</span>
-                            ) : 'Awaiting confirmation'}
-                          </td>
-                        </tr>
+                    <div className="mt-2 grid grid-cols-3 gap-1.5">
+                      {stages.map((st) => (
+                        <div key={st.label} className={`rounded-lg px-2 py-1.5 ${st.state === 'done' ? 'bg-go-50' : st.state === 'work' ? 'bg-ink-50' : 'bg-paper-50'}`}>
+                          <p className="text-[10px] text-paper-500">{st.label}</p>
+                          <p className={`truncate text-[11px] font-semibold ${st.state === 'done' ? 'text-go-700' : st.state === 'work' ? 'text-ink-700' : 'text-paper-400'}`} title={st.v}>{st.v}</p>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          {/* Payments */}
+          <section className="rounded-2xl border border-paper-200 bg-white" aria-label="Payments received">
+            <div className="flex items-center justify-between px-4 pt-4">
+              <h3 className={sectionTitle}>Payments</h3>
+              <span className="text-[11px] text-paper-500">{order.paymentRecords?.length || 0} recorded</span>
             </div>
-          </div>
+            {!order.paymentRecords?.length ? (
+              <p className="px-4 py-4 text-sm text-paper-500">No payments recorded yet.</p>
+            ) : (
+              <ul className="divide-y divide-paper-100">
+                {order.paymentRecords.map((pay, pIdx) => {
+                  const tone = pay.status === 'Verified' ? 'bg-go-50 text-go-700' : pay.status === 'Rejected' ? 'bg-stop-50 text-stop-700' : 'bg-gold-50 text-gold-800';
+                  const when = pay.receivedAt || pay.createdAt;
+                  return (
+                    <li key={pay._id || pIdx} className="flex items-start justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold tabular-nums text-paper-900">{inr(pay.amount)} <span className="font-medium text-paper-500">by {pay.method}</span></p>
+                        <p className="mt-0.5 text-[11px] text-paper-500">
+                          {when ? new Date(when).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''}
+                          {pay.chequeNumber ? `, cheque ${pay.chequeNumber}` : ''}
+                        </p>
+                        {pay.notes && <p className="mt-0.5 text-[11px] text-ink-700">{pay.notes}</p>}
+                        {pay.status === 'Rejected' && <p className="mt-0.5 text-[11px] text-stop-600">Rejected: {pay.rejectionNote || 'no reason given'}</p>}
+                        {pay.status === 'Verified' && pay.verifiedAt && <p className="mt-0.5 text-[11px] text-paper-500">Verified {new Date(pay.verifiedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</p>}
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{pay.status === 'Pending' ? 'Checking' : pay.status}</span>
+                        {pay.proofUrl && <a href={getAbsoluteUrl(pay.proofUrl)} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-ink-700 underline-offset-2 hover:underline">Receipt</a>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
 
-        <div className="p-4 border-t bg-slate-50 flex justify-end gap-3">
+        {/* Actions */}
+        <footer className="shrink-0 border-t border-paper-200 bg-white px-3 py-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {isVerifier && order.verificationStatus === 'Pending' && (
-            <button
-              onClick={async () => {
-                if (window.confirm(`Are you sure you want to verify payments and confirm Order #${order.orderNumber}?`)) {
-                  try {
-                    const res = await orderApi.verify(order._id || order.id, user.token);
-                    if (res.success) {
-                      alert('Order verified successfully!');
-                      const updated = await orderApi.get(order._id || order.id, user.token);
-                      if (updated.success) setOrder(updated.data);
-                      onVerificationSuccess?.();
-                      window.dispatchEvent(new Event('refreshSidebarStats'));
-                    }
-                  } catch (err) {
-                    alert(err.message || 'Verification failed');
-                  }
-                }
-              }}
-              className="mr-auto h-9 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-2 hover:bg-emerald-700 transition-colors shadow-sm animate-pulse"
-            >
-              🛡 Verify Order
+            <button type="button" onClick={handleVerify} className="mb-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-go-600 text-sm font-bold text-white hover:bg-go-700">
+              <ShieldCheck className="h-4 w-4" /> Verify order
             </button>
           )}
-
-          {/* Generate Statutory Invoice Button */}
-          {['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user?.role) && (
-            <button
-              onClick={async () => {
-                if (window.confirm("Generate a formal Statutory Invoice for this order? This will permanently allocate an invoice number.")) {
-                  try {
-                    const { invoiceApi } = await import('../../../services/api');
-                    const res = await invoiceApi.generate(order._id || order.id, user.token);
-                    if (res.success) {
-                      alert(`Invoice ${res.data.invoiceNumber} generated successfully!`);
-                      setShowInvoicePreview(true);
-                    }
-                  } catch (err) {
-                    alert(err.message || "Failed to generate invoice");
-                  }
-                }
-              }}
-              className="h-9 px-4 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-2 hover:bg-indigo-700 transition-colors shadow-sm"
-            >
-              <FileText className="h-3.5 w-3.5" /> Generate Invoice
+          <div className="flex items-center gap-2">
+            {onPaymentUpload && prog.due > 0 && (
+              <button type="button" onClick={() => onPaymentUpload(order)} className="flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-ink-700 px-4 text-sm font-semibold text-white hover:bg-ink-800">
+                <IndianRupee className="h-4 w-4" /> Add payment
+              </button>
+            )}
+            <button type="button" onClick={() => setShowInvoicePreview(true)} className="flex h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-paper-200 bg-white px-4 text-sm font-semibold text-paper-700 hover:bg-paper-50">
+              <Printer className="h-4 w-4" /> Document
             </button>
-          )}
-
-          <button onClick={() => setShowInvoicePreview(true)} className="h-9 px-4 rounded-xl border bg-white text-xs font-bold flex items-center gap-2 hover:bg-slate-50 transition-colors"><Printer className="h-3.5 w-3.5" /> View/Print Document</button>
-          <button onClick={onClose} className="h-9 px-8 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors">Close View</button>
-        </div>
+            {canInvoice && (
+              <button type="button" onClick={handleGenerateInvoice} className="flex h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-ink-200 bg-ink-50 px-4 text-sm font-semibold text-ink-700 hover:bg-ink-100">
+                <FileText className="h-4 w-4" /> Invoice
+              </button>
+            )}
+            <button type="button" onClick={onClose} className="ml-auto hidden h-11 items-center rounded-xl px-5 text-sm font-semibold text-paper-600 hover:bg-paper-100 sm:flex">Close</button>
+          </div>
+        </footer>
       </div>
       {showInvoicePreview && order && (
         <ViewInvoiceModal order={order} onClose={() => setShowInvoicePreview(false)} />
@@ -3198,7 +3065,7 @@ export const PaymentUploadModal = ({ order, onClose, onSubmit }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 py-6 bg-black/60 backdrop-blur-md">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-md max-h-[90vh] rounded-2xl border bg-white shadow-2xl overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
         <div className="p-6 border-b bg-slate-50 flex items-center justify-between shrink-0">
           <div>
@@ -3339,7 +3206,7 @@ export const AssignAppointmentModal = ({ appointment, onClose, onAssigned }) => 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
       <div className="w-full max-w-md rounded-2xl border bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         <div className="p-5 border-b bg-slate-900 text-white flex items-center justify-between"><div><h2 className="font-bold text-lg">Assign Personnel</h2><p className="text-slate-400 text-xs">{appointment.businessName}</p></div><button onClick={onClose}><X className="h-5 w-5 text-slate-400" /></button></div>
         <div className="p-6 space-y-6">
@@ -3442,7 +3309,7 @@ export const UpdateAppointmentRemarkModal = ({ appointment, onClose, onSaved }) 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 modal-backdrop">
       <div className="w-full max-w-md rounded-2xl border bg-white shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-5 border-b bg-emerald-600 text-white">
           <div>
@@ -3486,9 +3353,8 @@ export const UpdateAppointmentRemarkModal = ({ appointment, onClose, onSaved }) 
           {(formData.status === 'FOLLOWUP_REQUIRED' || formData.status === 'RESCHEDULED') && (
             <div>
               <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">Next Follow-up Date *</label>
-              <input
+              <DateInput
                 required
-                type="date"
                 min={new Date().toISOString().split('T')[0]}
                 value={formData.nextFollowUpDate}
                 onChange={e => setFormData({ ...formData, nextFollowUpDate: e.target.value })}
@@ -3572,7 +3438,7 @@ export const DeleteOrderModal = ({ order, user, onClose, onSuccess }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4 py-6 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4 py-6 animate-in fade-in duration-200 modal-backdrop">
       <div className="w-full max-w-sm rounded-2xl border bg-white shadow-2xl p-6 flex flex-col items-center text-center animate-in zoom-in-95 duration-200">
         <div className="h-12 w-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mb-4">
           <Trash2 className="h-6 w-6" />
@@ -3618,7 +3484,7 @@ export const EditOrderModal = ({ order, user, onClose, onSuccess }) => {
         existingOrder={order}
       />
       {loading && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/20 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center modal-backdrop">
           <div className="bg-white p-6 rounded-2xl shadow-xl flex flex-col items-center gap-3">
             <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
             <span className="font-bold text-slate-700">Updating Order...</span>

@@ -80,7 +80,7 @@ export const LeadCard = ({ lead, onCall, onWhatsApp, onDetails, onRemark, onFoll
       <div className="grid grid-cols-5 gap-1.5 mt-2 pt-2 border-t border-border">
         <button
           onClick={() => onCall(lead)}
-          className="flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white active:scale-95 transition-all min-w-0"
+          className="btn-icon-sm flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white active:scale-95 transition-all min-w-0"
           title="Call Customer"
         >
           <Phone className="h-4 w-4 shrink-0" />
@@ -89,7 +89,7 @@ export const LeadCard = ({ lead, onCall, onWhatsApp, onDetails, onRemark, onFoll
 
         <button
           onClick={() => onWhatsApp(lead)}
-          className="flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-teal-500/10 text-teal-500 hover:bg-teal-500 hover:text-white active:scale-95 transition-all min-w-0"
+          className="btn-icon-sm flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-teal-500/10 text-teal-500 hover:bg-teal-500 hover:text-white active:scale-95 transition-all min-w-0"
           title="WhatsApp"
         >
           <MessageCircle className="h-4 w-4 shrink-0" />
@@ -98,7 +98,7 @@ export const LeadCard = ({ lead, onCall, onWhatsApp, onDetails, onRemark, onFoll
 
         <button
           onClick={() => onRemark(lead)}
-          className="flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white active:scale-95 transition-all min-w-0"
+          className="btn-icon-sm flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white active:scale-95 transition-all min-w-0"
           title="Add Remark"
         >
           <MessageSquare className="h-4 w-4 shrink-0" />
@@ -116,7 +116,7 @@ export const LeadCard = ({ lead, onCall, onWhatsApp, onDetails, onRemark, onFoll
 
         <button
           onClick={() => onDetails(lead)}
-          className="flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground active:scale-95 transition-all min-w-0"
+          className="btn-icon-sm flex flex-col items-center justify-center gap-1 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-primary hover:text-primary-foreground active:scale-95 transition-all min-w-0"
           title="View Details"
         >
           <Eye className="h-4 w-4 shrink-0" />

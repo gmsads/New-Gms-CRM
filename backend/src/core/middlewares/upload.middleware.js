@@ -20,7 +20,8 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    // Files are served without login, so names must not be guessable.
+    const uniqueSuffix = Date.now() + '-' + require('crypto').randomBytes(12).toString('hex');
     cb(null, file.fieldname + '-' + uniqueSuffix + ext);
   }
 });
@@ -42,4 +43,66 @@ const upload = multer({
   fileFilter
 });
 
-module.exports = upload;
+// multer parses multipart bodies inside the route, after the app-level sanitizer has run,
+// and turns field names like "email[$ne]" into nested objects. Sanitize again once parsed.
+const { sanitizeBody } = require('../../api/middlewares/sanitize');
+const sanitizeAfter = (mw) => (req, res, next) => mw(req, res, (err) => (err ? next(err) : sanitizeBody(req, res, next)));
+const withSanitizer = (instance) => {
+  for (const method of ['single', 'array', 'fields', 'any', 'none']) {
+    const original = instance[method].bind(instance);
+    instance[method] = (...args) => sanitizeAfter(original(...args));
+  }
+  return instance;
+};
+
+module.exports = withSanitizer(upload);
+module.exports.withSanitizer = withSanitizer;
+
+// ── Design and print files ─────────────────────────────────────────────────────
+// Print-ready files are big and come in trade formats, so they get their own rules:
+// more file types, a larger size limit, and the original file type kept on disk.
+const DESIGN_MAX_MB = Number(process.env.DESIGN_UPLOAD_MAX_MB) || 200;
+const DESIGN_EXTENSIONS = [
+  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.tif', '.tiff', '.bmp', '.heic',
+  '.pdf', '.ai', '.eps', '.ps', '.psd', '.psb', '.cdr', '.indd', '.idml',
+  '.zip', '.rar', '.7z', '.docx', '.xlsx', '.pptx',
+];
+
+const designStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const dir = path.join(__dirname, '../../../public/uploads/design');
+    fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `design-${Date.now()}-${require('crypto').randomBytes(12).toString('hex')}${ext}`);
+  },
+});
+
+const designMulter = multer({
+  storage: designStorage,
+  limits: { fileSize: DESIGN_MAX_MB * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (DESIGN_EXTENSIONS.includes(ext)) return cb(null, true);
+    const err = new Error(`${ext || 'This'} files can't be uploaded. Allowed: ${DESIGN_EXTENSIONS.join(', ')}`);
+    err.status = 400;
+    cb(err, false);
+  },
+});
+
+// Wraps the upload so a too-big or wrong-type file gets a plain message, not a server error.
+const designUpload = (fieldName) => (req, res, next) => {
+  designMulter.fields([{ name: fieldName, maxCount: 1 }])(req, res, (err) => {
+    if (!err) return sanitizeBody(req, res, next);
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ success: false, message: `This file is too big. The limit is ${DESIGN_MAX_MB} MB.` });
+    }
+    return res.status(err.status || 400).json({ success: false, message: err.message });
+  });
+};
+
+module.exports.designUpload = designUpload;
+module.exports.DESIGN_MAX_MB = DESIGN_MAX_MB;
+module.exports.DESIGN_EXTENSIONS = DESIGN_EXTENSIONS;

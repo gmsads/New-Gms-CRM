@@ -7,19 +7,30 @@ const crypto = require('crypto');
 const NotificationMetadata = require('../../domains/notifications/models/notificationMetadata.model');
 const CommunicationTimeline = require('../../domains/notifications/models/communicationTimeline.model');
 const CommunicationAuditLog = require('../../domains/notifications/models/communicationAuditLog.model');
+const { resolveWebhookAppSecret } = require('../../domains/notifications/services/whatsappCredentials.service');
+
+const safeEqual = (a, b) => {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+};
 
 // ── GET /api/webhooks/whatsapp ────────────────────────────────────────────────
-// Meta Webhook Verification
+// Meta Webhook Verification. No default token: if WEBHOOK_VERIFY_TOKEN is not set, verification fails.
 exports.verifyWebhook = (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
 
-  const expectedToken = process.env.WEBHOOK_VERIFY_TOKEN || 'gms_whatsapp_secret_token';
+  const expectedToken = process.env.WEBHOOK_VERIFY_TOKEN;
+  if (!expectedToken) {
+    console.warn('[Webhook] WEBHOOK_VERIFY_TOKEN is not set — refusing webhook verification.');
+    return res.sendStatus(403);
+  }
 
-  if (mode === 'subscribe' && token === expectedToken) {
+  if (mode === 'subscribe' && typeof token === 'string' && safeEqual(token, expectedToken)) {
     console.log('[Webhook] ✅ Meta Cloud API webhook verified successfully.');
-    return res.status(200).send(challenge);
+    return res.status(200).type('text/plain').send(String(challenge || ''));
   }
 
   console.warn('[Webhook] ❌ Verification failed. Invalid verify token provided.');
@@ -27,9 +38,27 @@ exports.verifyWebhook = (req, res) => {
 };
 
 // ── POST /api/webhooks/whatsapp ───────────────────────────────────────────────
-// Incoming Delivery Status Updates or Inbound Messages
+// Incoming Delivery Status Updates or Inbound Messages.
+// Every environment: no app secret configured => request is rejected.
+const isValidSignature = async (req) => {
+  const secret = await resolveWebhookAppSecret();
+  if (!secret) {
+    console.warn('[Webhook] No app secret configured (META_APP_SECRET or saved WhatsApp settings) — rejecting webhook.');
+    return false;
+  }
+  const header = req.get('x-hub-signature-256') || '';
+  if (!req.rawBody || !header.startsWith('sha256=')) return false;
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(req.rawBody).digest('hex');
+  return safeEqual(header, expected);
+};
+
 exports.handleIncoming = async (req, res) => {
-  // Always return 200 OK immediately to Meta so webhook delivery is acknowledged
+  // Reject forged deliveries: anyone could otherwise mark messages delivered/read/failed.
+  if (!(await isValidSignature(req))) {
+    console.warn('[Webhook] Rejected WhatsApp webhook with invalid signature.');
+    return res.sendStatus(401);
+  }
+  // Return 200 OK immediately to Meta so webhook delivery is acknowledged
   res.sendStatus(200);
 
   try {

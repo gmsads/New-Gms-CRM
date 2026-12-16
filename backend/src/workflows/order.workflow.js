@@ -180,7 +180,8 @@ const confirmOrder = async (orderId, user) => {
     );
   }
 
-  // Cancel associated active appointments
+  // Share credit with the field executive who closed the meeting, then close any open ones.
+  await require('../services/fieldCredit.service').creditForOrder(order);
   await cancelActiveAppointments(order, user);
 
   await order.save();
@@ -368,6 +369,7 @@ const updateOrderStatus = async (orderId, targetStatus, user, extraData = {}) =>
   }
 
   if (targetStatus === 'Completed' || targetStatus === 'Confirmed') {
+    await require('../services/fieldCredit.service').creditForOrder(order);
     await cancelActiveAppointments(order, user);
   }
 

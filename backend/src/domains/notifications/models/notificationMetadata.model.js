@@ -10,6 +10,10 @@ const notificationMetadataSchema = new mongoose.Schema({
   correlationId:     { type: String, required: true, index: true },
   eventId:           { type: String, required: true, index: true },
   notificationHash:  { type: String, index: true }, // Idempotency hash: eventId + recipient + template
+  // Business-level duplicate guard: event + business id (+ variant) + recipient phone
+  idempotencyKey:    { type: String, index: true },
+  // What the worker needs to re-send this message (used by the Retry button)
+  jobContext:        { type: mongoose.Schema.Types.Mixed, select: false },
   eventName:         { type: String, required: true, index: true },
   channel:           { 
     type: String, 
@@ -37,7 +41,8 @@ const notificationMetadataSchema = new mongoose.Schema({
   conversationId:    { type: String },
   status:            { 
     type: String, 
-    enum: ['PENDING', 'QUEUED', 'PROCESSING', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'CANCELLED', 'EXPIRED', 'DLQ'], 
+    // SKIPPED = recipient has not opted in; NOT_CONFIGURED = WhatsApp keys missing
+    enum: ['PENDING', 'QUEUED', 'PROCESSING', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'CANCELLED', 'EXPIRED', 'DLQ', 'SKIPPED', 'NOT_CONFIGURED'],
     default: 'PENDING',
     index: true 
   },

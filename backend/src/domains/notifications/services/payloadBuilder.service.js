@@ -19,7 +19,8 @@ class PayloadBuilderService {
       language: language,
       variables: mappedTemplate.variables,
       category: mappedTemplate.category,
-      priority: mappedTemplate.priority
+      priority: mappedTemplate.priority,
+      dedupeKey: mappedTemplate.dedupeKey
     };
   }
 }

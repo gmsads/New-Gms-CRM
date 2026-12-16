@@ -3,8 +3,21 @@ import { PhoneCall, Play, Pause, Star, CheckCircle, Clock, AlertTriangle, Shield
 import leadApi from '../../../services/lead.api';
 
 export const LiveSessionBar = ({ token, onStatusChange }) => {
-  const [status, setStatus] = useState('Available');
+  // null until the saved status arrives; a person who hasn't started today is shown as Offline.
+  const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  // Show what the server has, and pick up changes made elsewhere (a call starting sets "Calling").
+  useEffect(() => {
+    let live = true;
+    const load = () => leadApi.getMyLiveStatus(token)
+      .then((r) => { if (live) setStatus(r?.data?.currentStatus || 'Offline'); })
+      .catch(() => { if (live) setStatus((s) => s || 'Offline'); });
+    load();
+    const t = setInterval(load, 30000);
+    return () => { live = false; clearInterval(t); };
+  }, [token]);
 
   const statuses = [
     { label: 'Available', color: 'bg-emerald-500 text-white' },
@@ -17,34 +30,41 @@ export const LiveSessionBar = ({ token, onStatusChange }) => {
   ];
 
   const handleUpdate = async (st) => {
+    if (st === status) return;
+    const before = status;
     setStatus(st);
+    setError('');
     setLoading(true);
     try {
-      await leadApi.updateLiveStatus(st, token);
+      const r = await leadApi.updateLiveStatus(st, token);
+      setStatus(r?.data?.currentStatus || st);
       if (onStatusChange) onStatusChange(st);
     } catch (err) {
-      console.error(err);
+      setStatus(before); // the change did not save, so show what is really recorded
+      setError(err?.message ? `Couldn't change status: ${err.message}` : "Couldn't change status. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-900 border border-slate-800 text-white shadow-sm overflow-x-auto w-full min-w-0">
-      <div className="flex items-center gap-2 shrink-0">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900 border border-slate-800 text-white shadow-sm w-full min-w-0">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
         <span className="relative flex h-3 w-3">
           <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${status === 'Available' || status === 'Calling' ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
           <span className={`relative inline-flex rounded-full h-3 w-3 ${status === 'Available' || status === 'Calling' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
         </span>
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">Working Session: <span className="text-white">{status}</span></span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">Working Session: <span className="text-white">{status || 'Loading…'}</span></span>
+        {error && <span role="alert" className="text-xs font-medium text-red-300">{error}</span>}
       </div>
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1.5" role="group" aria-label="Set your working status">
         {statuses.map((st) => (
           <button
             key={st.label}
             disabled={loading}
             onClick={() => handleUpdate(st.label)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all transform active:scale-95 ${
+            aria-pressed={status === st.label}
+            className={`min-h-9 px-2.5 py-1.5 rounded-lg text-xs font-medium leading-tight transition-all transform active:scale-95 ${
               status === st.label ? st.color + ' shadow-sm ring-2 ring-white/20' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
@@ -85,7 +105,7 @@ export const QaReviewModal = ({ isOpen, onClose, call, token }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in modal-backdrop">
       <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div>
@@ -181,7 +201,7 @@ export const EnterpriseConfigModal = ({ isOpen, onClose, token }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in modal-backdrop">
       <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <h3 className="text-lg font-bold flex items-center gap-2"><Settings className="w-5 h-5 text-blue-600" /> Enterprise Tele Sales Configuration</h3>

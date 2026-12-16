@@ -1,12 +1,25 @@
 const Visit = require('../../domains/field/visits/visit.model');
 const LocationPing = require('../../domains/field/visits/locationPing.model');
 const User = require('../../domains/users/user.model');
+const safeBody = require('../../utils/safeBody');
+const { getManagedUserIds } = require('../../utils/team.helper');
+
+const inScope = (scope, id) => !scope || (id && scope.includes(String(id)));
+// Only the person on the visit, whoever booked it, or their manager may move it along.
+async function canWorkVisit(user, visit) {
+  if ([visit.assignedTo, visit.createdBy].some((id) => id && String(id) === String(user._id))) return true;
+  return inScope(await getManagedUserIds(user), visit.assignedTo);
+}
 
 exports.list = async (req, res) => {
   try {
     const { assignedTo, status, date } = req.query;
     const filter = {};
+    // Visits are private to the person and the people who manage them.
+    const scope = await getManagedUserIds(req.user);
+    if (assignedTo && !inScope(scope, assignedTo)) return res.json({ success: true, data: [] });
     if (assignedTo) filter.assignedTo = assignedTo;
+    else if (scope) filter.$or = [{ assignedTo: { $in: scope } }, { createdBy: req.user._id }];
     if (status && status !== 'All') filter.status = status;
     if (date) {
       const d = new Date(date);
@@ -25,7 +38,7 @@ exports.list = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const visit = new Visit(req.body);
+    const visit = new Visit({ ...safeBody(req.body), createdBy: req.user._id }); // createdBy is server-set
     await visit.save();
     res.status(201).json({ success: true, data: visit });
   } catch (err) {
@@ -36,6 +49,9 @@ exports.create = async (req, res) => {
 exports.checkIn = async (req, res) => {
   try {
     const { gpsLat, gpsLng, photo, locationName, userId } = req.body;
+    const own = await Visit.findById(req.params.id).select('assignedTo createdBy').lean();
+    if (!own) return res.status(404).json({ success: false, message: 'Not found' });
+    if (!(await canWorkVisit(req.user, own))) return res.status(403).json({ success: false, message: 'This visit is assigned to someone else.' });
     const visit = await Visit.findByIdAndUpdate(
       req.params.id,
       { status: 'In Progress', checkIn: { time: new Date(), gpsLat, gpsLng, photo } },
@@ -69,6 +85,9 @@ exports.checkIn = async (req, res) => {
 exports.checkOut = async (req, res) => {
   try {
     const { gpsLat, gpsLng, photo, completionNotes, mediaUploads, locationName, userId } = req.body;
+    const own = await Visit.findById(req.params.id).select('assignedTo createdBy').lean();
+    if (!own) return res.status(404).json({ success: false, message: 'Not found' });
+    if (!(await canWorkVisit(req.user, own))) return res.status(403).json({ success: false, message: 'This visit is assigned to someone else.' });
     const visit = await Visit.findByIdAndUpdate(
       req.params.id,
       {
@@ -104,9 +123,23 @@ exports.checkOut = async (req, res) => {
   }
 };
 
+const VISIT_MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'COO', 'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER'];
+
 exports.update = async (req, res) => {
   try {
-    const visit = await Visit.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const existing = await Visit.findById(req.params.id).select('assignedTo createdBy').lean();
+    if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
+
+    // Only the assignee, the creator, or a manager may edit a visit (any user could before).
+    const uid = String(req.user._id);
+    const isManager = VISIT_MANAGER_ROLES.includes(req.user.role);
+    if (!isManager && String(existing.assignedTo) !== uid && String(existing.createdBy) !== uid) {
+      return res.status(403).json({ success: false, message: 'You can only update your own visits.' });
+    }
+
+    const changes = safeBody(req.body, { deny: isManager ? [] : ['assignedTo'] }); // execs cannot reassign visits
+
+    const visit = await Visit.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
     if (!visit) return res.status(404).json({ success: false, message: 'Not found' });
     res.json({ success: true, data: visit });
   } catch (err) {
@@ -436,6 +469,111 @@ exports.getDailyReports = async (req, res) => {
     });
   } catch (err) {
     console.error('getDailyReports error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// One call for the field dashboard. Today's visits and meetings, live targets, and for
+// the chosen period (?from=&to=, default this month): visits done, meetings attended and
+// closed, and the sales shared from meetings they closed. ?employee= lets a manager look
+// at someone on their team; executives only ever get their own.
+exports.fieldSummary = async (req, res) => {
+  try {
+    const mongoose = require('mongoose');
+    const Target = require('../../domains/targets/target.model');
+    const Appointment = require('../../domains/sales/appointments/appointment.model');
+    const Order = require('../../domains/orders/order.model');
+    const { withLiveProgress } = require('./target.controller');
+    const emp = req.query.employee || String(req.user._id);
+    if (!mongoose.isValidObjectId(emp) || !inScope(await getManagedUserIds(req.user), emp)) {
+      return res.status(403).json({ success: false, message: 'You can only see your own team.' });
+    }
+    const empId = new mongoose.Types.ObjectId(emp);
+    // India-local day and month boundaries.
+    const IST = 330 * 60000;
+    const nowL = new Date(Date.now() + IST);
+    const dayStart = new Date(Date.UTC(nowL.getUTCFullYear(), nowL.getUTCMonth(), nowL.getUTCDate()) - IST);
+    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const monthStart = new Date(Date.UTC(nowL.getUTCFullYear(), nowL.getUTCMonth(), 1) - IST);
+    const monthEnd = new Date(Date.UTC(nowL.getUTCFullYear(), nowL.getUTCMonth() + 1, 1) - IST);
+    const valid = (d) => (d && !Number.isNaN(new Date(d).getTime()) ? new Date(d) : null);
+    const from = valid(req.query.from) || monthStart;
+    const to = valid(req.query.to) || monthEnd;
+    const inPeriod = { $gte: from, $lt: to };
+    const notCancelled = { $nin: ['Cancelled', 'Canceled'] };
+
+    const [todayVisits, monthDone, targets, apptsUpcoming, apptsToday, visitsDone, visitsPlanned, apptStatus, closedByMe, sharedOrders] = await Promise.all([
+      Visit.find({ assignedTo: emp, scheduledDate: { $gte: dayStart, $lt: dayEnd } })
+        .select('title clientName businessName location status scheduledDate scheduledTimeSlot purpose').sort({ scheduledDate: 1 }).lean(),
+      Visit.countDocuments({ assignedTo: emp, status: 'Completed', $or: [{ 'checkOut.time': { $gte: monthStart, $lt: monthEnd } }, { 'checkOut.time': null, scheduledDate: { $gte: monthStart, $lt: monthEnd } }] }),
+      Target.find({ employee: emp, status: { $nin: ['Expired', 'Missed'] }, endDate: { $gte: dayStart } })
+        .populate('assignedBy', 'name role').sort({ endDate: 1 }).limit(10).lean(),
+      Appointment.countDocuments({ assignedTo: emp, date: { $gte: dayStart }, status: { $in: ['PENDING', 'SCHEDULED', 'RESCHEDULED', 'IN_PROGRESS'] } }),
+      Appointment.find({ assignedTo: emp, date: { $gte: dayStart, $lt: dayEnd } })
+        .select('businessName contactPerson phone date time venue status meetingType createdBy')
+        .populate('createdBy', 'name').sort({ date: 1, time: 1 }).limit(20).lean(),
+      Visit.countDocuments({ assignedTo: emp, status: 'Completed', $or: [{ 'checkOut.time': inPeriod }, { 'checkOut.time': null, scheduledDate: inPeriod }] }),
+      Visit.countDocuments({ assignedTo: emp, scheduledDate: inPeriod }),
+      Appointment.aggregate([{ $match: { assignedTo: empId, date: inPeriod } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+      Appointment.countDocuments({ assignedTo: emp, status: 'SALE_CONFIRMED', date: inPeriod, $or: [{ closedBy: emp }, { fieldCredited: true }] }),
+      Order.find({ fieldExec: emp, createdAt: inPeriod, status: notCancelled })
+        .select('orderNumber clientSnapshot.name clientSnapshot.company grandTotal fieldShare status createdAt salesExec')
+        .populate('salesExec', 'name').sort({ createdAt: -1 }).limit(50).lean(),
+    ]);
+    const live = await Promise.all(targets.map(withLiveProgress));
+    const count = (s) => todayVisits.filter((v) => s.includes(v.status)).length;
+    const st = Object.fromEntries(apptStatus.map((r) => [r._id, r.n]));
+    const sum = (keys) => keys.reduce((a, k) => a + (st[k] || 0), 0);
+    // Attended = meetings they recorded an outcome for. A sale the system closed because the
+    // order came in first counts as closed by the sales team, not as attended.
+    const attended = sum(['IN_PROGRESS', 'FOLLOWUP_REQUIRED', 'LOST', 'CLIENT_NOT_AVAILABLE']) + closedByMe;
+    const orderValue = sharedOrders.reduce((a, o) => a + (o.grandTotal || 0), 0);
+    const myCredit = sharedOrders.reduce((a, o) => a + (o.grandTotal || 0) * (o.fieldShare || 0), 0);
+
+    res.json({
+      success: true,
+      data: {
+        today: {
+          total: todayVisits.length,
+          completed: count(['Completed']),
+          inProgress: count(['In Progress']),
+          remaining: todayVisits.length - count(['Completed', 'Cancelled']),
+          visits: todayVisits,
+          appointments: apptsToday,
+        },
+        month: { completed: monthDone, daysLeft: Math.max(1, Math.ceil((monthEnd - Date.now()) / 86400000)) },
+        period: {
+          from, to,
+          visitsDone, visitsPlanned,
+          meetings: {
+            assigned: sum(Object.keys(st)),
+            attended,
+            closed: sum(['SALE_CONFIRMED']),
+            closedByMe,
+            closedByOthers: Math.max(0, sum(['SALE_CONFIRMED']) - closedByMe),
+            followUp: sum(['FOLLOWUP_REQUIRED']),
+            lost: sum(['LOST']),
+            notAvailable: sum(['CLIENT_NOT_AVAILABLE']),
+            upcoming: sum(['PENDING', 'SCHEDULED', 'RESCHEDULED']),
+            cancelled: sum(['CANCELLED']),
+          },
+          sales: {
+            orders: sharedOrders.length,
+            orderValue,
+            myCredit,
+            list: sharedOrders.map((o) => ({
+              _id: o._id, orderNumber: o.orderNumber, status: o.status, createdAt: o.createdAt,
+              client: o.clientSnapshot?.company || o.clientSnapshot?.name || 'Client',
+              grandTotal: o.grandTotal || 0, share: o.fieldShare || 0, myCredit: (o.grandTotal || 0) * (o.fieldShare || 0),
+              salesExec: o.salesExec?.name || '',
+            })),
+          },
+        },
+        appointmentsUpcoming: apptsUpcoming,
+        targets: live,
+      },
+    });
+  } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 };

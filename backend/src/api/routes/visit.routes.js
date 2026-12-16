@@ -16,6 +16,7 @@ router.get('/location-pings', protect, authorize('ADMIN', 'MD_CEO', 'COO', 'BRAN
 // Base and ID routes require authentication
 router.use(protect);
 router.get('/', ctrl.list);
+router.get('/field-summary', ctrl.fieldSummary);
 router.post('/', ctrl.create);
 router.patch('/:id', ctrl.update);
 router.patch('/:id/check-in', ctrl.checkIn);

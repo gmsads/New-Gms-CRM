@@ -1,3 +1,4 @@
+const safeBody = require('../../utils/safeBody');
 const Campaign = require('../../domains/sales/campaign.model');
 
 // GET /api/campaigns
@@ -29,7 +30,7 @@ exports.getCampaign = async (req, res) => {
 // POST /api/campaigns
 exports.createCampaign = async (req, res) => {
   try {
-    const campaign = await Campaign.create(req.body);
+    const campaign = await Campaign.create(safeBody(req.body));
     res.status(201).json(campaign);
   } catch (err) {
     res.status(400).json({ message: err.message });
@@ -39,7 +40,7 @@ exports.createCampaign = async (req, res) => {
 // PUT /api/campaigns/:id
 exports.updateCampaign = async (req, res) => {
   try {
-    const campaign = await Campaign.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const campaign = await Campaign.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true, runValidators: true });
     if (!campaign) return res.status(404).json({ message: 'Campaign not found' });
     res.json(campaign);
   } catch (err) {

@@ -1,7 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+// Sanitize multipart fields after parsing (see core/middlewares/upload.middleware.js).
+const upload = require('../../../core/middlewares/upload.middleware').withSanitizer(
+  multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } })
+);
 
 const ctrl = require('../controllers/lead.controller');
 const telephonyEnterpriseCtrl = require('../controllers/telephonyEnterprise.controller');
@@ -9,8 +12,24 @@ const companionCtrl = require('../controllers/companion.controller');
 const { protect, authorize } = require('../../../guards/auth.guard');
 
 // Public Idempotent Webhook Intake for Cloud Telephony Providers (Exotel, Knowlarity, Airtel IQ, etc.)
-router.post('/webhook/:provider', telephonyEnterpriseCtrl.handleProviderWebhook);
-router.get('/webhook/:provider', telephonyEnterpriseCtrl.handleProviderWebhook);
+// Optional shared secret: when TELEPHONY_WEBHOOK_SECRET is set, callers must send it as the
+// X-Webhook-Secret header or ?token= in the callback URL. Unset keeps already configured
+// providers working (but then anyone can post fake call events, so set it in production).
+const crypto = require('crypto');
+let warnedNoSecret = false;
+const verifyTelephonyWebhook = (req, res, next) => {
+  const secret = process.env.TELEPHONY_WEBHOOK_SECRET;
+  if (!secret) {
+    if (!warnedNoSecret) { console.warn('[Telephony] TELEPHONY_WEBHOOK_SECRET is not set; webhook accepts unsigned calls.'); warnedNoSecret = true; }
+    return next();
+  }
+  const given = String(req.get('x-webhook-secret') || req.query.token || '');
+  const a = Buffer.from(given); const b = Buffer.from(secret);
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
+  return res.status(401).json({ success: false, message: 'Invalid webhook secret.' });
+};
+router.post('/webhook/:provider', verifyTelephonyWebhook, telephonyEnterpriseCtrl.handleProviderWebhook);
+router.get('/webhook/:provider', verifyTelephonyWebhook, telephonyEnterpriseCtrl.handleProviderWebhook);
 
 // Mount JWT protect guard on all remaining telecrm routes
 router.use(protect);
@@ -21,6 +40,9 @@ router.post('/leads', ctrl.createManualLead);
 router.post('/leads/import-my-leads', ctrl.importMyLeads);
 router.post('/leads/distribute', ctrl.distributePoolLeads);
 router.post('/leads/:id/convert', ctrl.convertLead);
+router.get('/leads/:id/activity', ctrl.getLeadActivity);
+router.post('/leads/:id/remark', ctrl.addRemark);
+router.post('/leads/:id/followup', ctrl.addFollowup);
 
 // Admin Dashboard stats
 router.get('/dashboard', ctrl.getDashboardStats);
@@ -52,6 +74,7 @@ router.get('/reports/:type', (req, res, next) => {
 }, ctrl.getReports);
 
 // Additive Enterprise Routes
+router.get('/live-status/me', ctrl.getMyWorkingStatus);
 router.get('/live-status', ctrl.getLiveWallboard);
 router.post('/live-status', ctrl.updateWorkingStatus);
 router.get('/config', ctrl.getEnterpriseConfig);

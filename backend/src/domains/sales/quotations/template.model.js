@@ -62,6 +62,20 @@ const quotationTemplateSchema = new mongoose.Schema({
   footerNotes: { type: String },
   authorizedSignatureUrl: { type: String },
 
+  // Quotation document design chosen by admin
+  docStyle: { type: String, enum: ['classic', 'band', 'minimal'], default: 'classic' },
+  accentColor: { type: String, default: '#1d4ed8', match: /^#[0-9a-fA-F]{6}$/ },
+  // Company letterhead (from an uploaded PDF, Word file or image), printed behind the quotation
+  letterhead: {
+    enabled: { type: Boolean, default: false },
+    imageUrl: { type: String },
+    fileName: { type: String },
+    fileType: { type: String, enum: ['pdf', 'docx', 'image'] },
+    pages: { type: Number },
+    topMm: { type: Number, min: 0, max: 150, default: 40 },
+    bottomMm: { type: Number, min: 0, max: 120, default: 25 }
+  },
+
   // Phase 1: Quotation Settings
   quotationSettings: {
     prefix: { type: String, default: 'QT-' },

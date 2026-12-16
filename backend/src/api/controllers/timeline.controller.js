@@ -98,12 +98,34 @@ exports.getLiveStatus = async (req, res) => {
 };
 
 /**
+ * Location history is personal data: executives may open only their own day, managers their
+ * team (getManagedUserIds), full-access roles anyone. Returns true when allowed.
+ */
+const WORKFORCE_ROLES = ['ADMIN', 'MD_CEO', 'COO', 'BRANCH_HEAD', 'BRANCH_MANAGER', 'OPERATION_MANAGER', 'HR'];
+const canSeeTimeline = async (req, res, userId) => {
+  const mongoose = require('mongoose');
+  if (!mongoose.isValidObjectId(userId)) {
+    res.status(400).json({ success: false, message: 'Invalid employee.' });
+    return false;
+  }
+  if (String(userId) === String(req.user._id)) return true;
+  // Workforce-monitoring roles (the ones allowed on live status and playback) keep company-wide access.
+  if (WORKFORCE_ROLES.includes(req.user.role)) return true;
+  const { getManagedUserIds } = require('../../utils/team.helper');
+  const managed = await getManagedUserIds(req.user);
+  if (managed === null || managed.includes(String(userId))) return true;
+  res.status(403).json({ success: false, message: 'You can only view location history for yourself or your team.' });
+  return false;
+};
+
+/**
  * GET /api/timeline/employee/:userId/daily
  * Get comprehensive daily timeline, stop history, and shift breakdown for an employee
  */
 exports.getEmployeeDailyTimeline = async (req, res) => {
   try {
     const { userId } = req.params;
+    if (!(await canSeeTimeline(req, res, userId))) return;
     const { dateString } = req.query;
     const targetDate = dateString || new Date().toISOString().split('T')[0];
 
@@ -125,6 +147,7 @@ exports.getEmployeeDailyTimeline = async (req, res) => {
 exports.getRoutePlayback = async (req, res) => {
   try {
     const { userId } = req.params;
+    if (!(await canSeeTimeline(req, res, userId))) return;
     const { dateString } = req.query;
     const targetDate = dateString || new Date().toISOString().split('T')[0];
 

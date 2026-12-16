@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { 
   Search, Calendar, Filter, FileText, CheckCircle, Clock, 
@@ -7,6 +8,7 @@ import {
 import { quotationApi, orderApi } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { ViewQuotationModal } from '../../sales/components/Panels';
+import SendDocumentDialog from '../../../components/common/SendDocumentDialog';
 
 const QuotationManagementList = () => {
   const { user } = useAuth();
@@ -27,6 +29,7 @@ const QuotationManagementList = () => {
   const [previewQuote, setPreviewQuote] = useState(null);
   const [selectedTimelineQuote, setSelectedTimelineQuote] = useState(null);
   const [convertingQuoteId, setConvertingQuoteId] = useState(null);
+  const [sendingQuote, setSendingQuote] = useState(null);
 
   // -- Load Data --
   const fetchQuotations = async () => {
@@ -77,37 +80,6 @@ const QuotationManagementList = () => {
     setTimeout(() => {
       window.print();
     }, 500);
-  };
-
-  const handleResend = (q) => {
-    const prospect = q.prospect;
-    const phoneClean = prospect?.phone?.replace(/\D/g, '') || '';
-    const formattedPhone = phoneClean.length === 10 ? `91${phoneClean}` : phoneClean;
-    
-    const itemsList = q.items.map(i => `• ${i.name} (x${i.quantity}): ₹${(i.totalCost || 0).toLocaleString()}`).join('\n');
-    const validityStr = q.validUntil ? `\n*Validity:* Until ${new Date(q.validUntil).toLocaleDateString()}` : '';
-    
-    const text = `*QUOTATION: ${q.templateSnapshot?.companyName || 'GMS ADS & MARKETING'}*
-Quotation ID: #${q.quotationId || q._id.slice(-6).toUpperCase()}
-
-Hello *${prospect?.name || 'Client'}* (${prospect?.company || 'N/A'}),
-
-Here is a reminder for the estimate requested:
-
-${itemsList}
-${validityStr}
-
---------------------------
-*TOTAL AMOUNT:* ₹${Math.round(q.totalAmount).toLocaleString()}
---------------------------
-
-Please review and confirm.
-
-Regards,
-*${user?.name || 'Sales Management'}*`;
-
-    const encodedText = encodeURIComponent(text);
-    window.open(`https://api.whatsapp.com/send?phone=${formattedPhone}&text=${encodedText}`, '_blank');
   };
 
   const handleConvertToOrder = async (q) => {
@@ -238,15 +210,13 @@ Regards,
           </select>
         </div>
         <div className="relative flex gap-2">
-          <input 
-            type="date" 
+          <DateInput 
             value={startDate}
             onChange={(e) => { setPage(1); setStartDate(e.target.value); }}
             className="w-full h-11 px-3 bg-white border border-slate-200 rounded-xl outline-none text-xs font-semibold"
             placeholder="Start Date"
           />
-          <input 
-            type="date" 
+          <DateInput 
             value={endDate}
             onChange={(e) => { setPage(1); setEndDate(e.target.value); }}
             className="w-full h-11 px-3 bg-white border border-slate-200 rounded-xl outline-none text-xs font-semibold"
@@ -330,9 +300,10 @@ Regards,
                         >
                           <Printer className="h-3.5 w-3.5" />
                         </button>
-                        <button 
-                          onClick={() => handleResend(q)}
-                          title="Resend WhatsApp"
+                        <button
+                          onClick={() => setSendingQuote(q)}
+                          title="Send to client (Email / WhatsApp / SMS)"
+                          aria-label={`Send quotation ${q.quotationId || ''} to client`}
                           className="p-2 bg-slate-50 hover:bg-emerald-600 hover:text-white rounded-lg transition-colors border border-slate-100 shadow-sm text-emerald-600"
                         >
                           <Send className="h-3.5 w-3.5" />
@@ -349,7 +320,7 @@ Regards,
                             disabled={convertingQuoteId === q._id}
                             onClick={() => handleConvertToOrder(q)}
                             title="Convert to Order"
-                            className="p-2 bg-emerald-50 hover:bg-emerald-600 hover:text-white rounded-lg transition-colors border border-emerald-100 shadow-sm text-emerald-600 disabled:opacity-50"
+                            className="btn-icon-sm p-2 bg-emerald-50 hover:bg-emerald-600 hover:text-white rounded-lg transition-colors border border-emerald-100 shadow-sm text-emerald-600 disabled:opacity-50"
                           >
                             {convertingQuoteId === q._id ? (
                               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -399,9 +370,13 @@ Regards,
         />
       )}
 
+      {sendingQuote && (
+        <SendDocumentDialog type="quotation" id={sendingQuote._id} onClose={() => setSendingQuote(null)} onSent={fetchQuotations} />
+      )}
+
       {/* Timeline Modal */}
       {selectedTimelineQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
           <div className="bg-white max-w-lg w-full rounded-3xl shadow-2xl p-6 overflow-hidden flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center pb-4 border-b">
               <div>

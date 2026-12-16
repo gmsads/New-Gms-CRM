@@ -1,5 +1,6 @@
 const Payment = require('../../domains/payments/payment.model');
 const { recordPayment, verifyPayment, rejectPayment } = require('../../workflows/payment.workflow');
+const { getAccessibleUserIds } = require('../../utils/team.helper');
 
 // ── GET /api/payments ─────────────────────────────────────────────────────────
 exports.list = async (req, res) => {
@@ -91,6 +92,16 @@ exports.getOne = async (req, res) => {
       .populate('verifiedBy', 'name role');
 
     if (!payment) return res.status(404).json({ success: false, message: 'Payment not found.' });
+
+    // Executives see only payments they collected (same rule as the list); sales managers see
+    // their team's. Everyone else allowed by the route (accounts, admin) sees all.
+    const collector = String(payment.collectedBy?._id || payment.collectedBy || '');
+    if (['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(req.user.role)) {
+      if (collector !== String(req.user._id)) return res.status(403).json({ success: false, message: 'You can only open payments you collected.' });
+    } else if (['SALES_MANAGER', 'SR_SALES_MANAGER'].includes(req.user.role)) {
+      const allowed = await getAccessibleUserIds(req.user);
+      if (allowed && !allowed.includes(collector)) return res.status(403).json({ success: false, message: 'This payment belongs to someone outside your team.' });
+    }
     res.json({ success: true, data: payment });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

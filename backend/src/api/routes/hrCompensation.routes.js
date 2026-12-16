@@ -10,6 +10,7 @@ router.use(hrOnly);
 router.get('/compensations', c.getCompensations);
 router.post('/compensations', c.createCompensation);
 router.put('/compensations/:id', c.updateCompensation);
+router.patch('/compensations/:id/review', c.reviewCompensation);
 router.delete('/compensations/:id', c.deleteCompensation);
 
 // Payslips

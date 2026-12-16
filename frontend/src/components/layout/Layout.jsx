@@ -1,8 +1,11 @@
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
+import useTableCards from './useTableCards';
+import ClientLedgerHost from '../clientLedger/ClientLedgerHost';
+import CheckInBar from './CheckInBar';
 
 const PageLoader = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[400px]">
@@ -14,6 +17,8 @@ const PageLoader = () => (
 const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { refreshProfile } = useAuth();
+  const mainRef = useRef(null);
+  useTableCards(mainRef);
 
   useEffect(() => {
     refreshProfile();
@@ -30,15 +35,19 @@ const Layout = () => {
         {/* Global Content Scrollable Area */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden relative scroll-smooth overscroll-y-none">
           {/* Universal Page Container */}
-          <main className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8 min-h-full block min-w-0">
+          <main ref={mainRef} className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8 min-h-full block min-w-0">
             <Suspense fallback={<PageLoader />}>
-              <div className="w-full min-w-0 block">
+              {/* Marks today's attendance from the person's location when they log in */}
+              <CheckInBar />
+              <div className="page-slot w-full min-w-0 block">
                 <Outlet />
               </div>
             </Suspense>
           </main>
         </div>
       </div>
+      {/* Client ledger pop-up, opened from any list via openClientLedger() */}
+      <ClientLedgerHost />
     </div>
   );
 };

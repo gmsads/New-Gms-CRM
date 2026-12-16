@@ -48,7 +48,7 @@ export const BrochureCard = ({ brochure, onSend }) => {
             <button 
               onClick={() => onSend(brochure)}
               disabled={brochure.status === 'INACTIVE'}
-              className="h-9 px-4 bg-blue-600 text-white rounded-xl text-xs font-black flex items-center gap-2 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50 disabled:grayscale"
+              className="btn-icon-sm h-9 px-4 bg-blue-600 text-white rounded-xl text-xs font-black flex items-center gap-2 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50 disabled:grayscale"
             >
               <Send className="h-3 w-3" /> Send
             </button>
@@ -98,7 +98,7 @@ export const SendBrochureModal = ({ brochure, user, onClose, onSent, initialData
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-300 modal-backdrop">
       <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
         <div className="bg-slate-900 p-8 text-white relative">
           <button onClick={onClose} className="absolute top-6 right-6 text-slate-400 hover:text-white transition-colors">
@@ -222,7 +222,7 @@ export const BrochureManager = ({ user }) => {
           <h2 className="text-2xl font-black text-slate-900">Catalog Repository</h2>
           <p className="text-sm text-slate-500 font-medium mt-1">Manage, update, and track brochure performance</p>
         </div>
-        <button onClick={() => { setEditingBrochure(null); setShowUpload(true); }} className="bg-slate-900 text-white px-8 py-4 rounded-2xl font-black text-sm flex items-center gap-3 hover:bg-blue-600 transition-all shadow-xl shadow-slate-200">
+        <button onClick={() => { setEditingBrochure(null); setShowUpload(true); }} className="btn-icon-sm bg-slate-900 text-white px-8 py-4 rounded-2xl font-black text-sm flex items-center gap-3 hover:bg-blue-600 transition-all shadow-xl shadow-slate-200">
           <Upload className="h-5 w-5" /> Upload New Catalog
         </button>
       </div>
@@ -431,7 +431,7 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-500">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-500 modal-backdrop">
       <div className="bg-white w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
         <div className="p-10 border-b bg-slate-50 flex justify-between items-center">
            <div>
@@ -528,7 +528,7 @@ export const BrochureSelectorModal = ({ user, onClose, onSelect }) => {
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-500">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-500 modal-backdrop">
       <div className="bg-white w-full max-w-4xl rounded-[3rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300 flex flex-col max-h-[80vh]">
         <div className="p-8 border-b bg-slate-50 flex justify-between items-center shrink-0">
            <div>

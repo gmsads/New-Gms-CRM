@@ -3,24 +3,25 @@ const UserPermission = require('../../domains/users/user_permission.model');
 const jwt  = require('jsonwebtoken');
 const { createAuditLog } = require('../../guards/audit.helper');
 
+const { getJwtSecret } = require('../../config/jwt');
+
+// Roles with admin-level access (CEO/MD/MD_CEO are mapped to ADMIN at runtime by protect()).
+const PRIVILEGED_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'MD'];
+
 const generateToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET || 'gms_secret_2026', { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+  jwt.sign({ id }, getJwtSecret(), { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
 // ── GET /api/auth/setup ───────────────────────────────────────────────────────
 // One-time setup: creates the first Admin user if none exists.
 // Visit http://localhost:5000/api/auth/setup in browser to seed.
 exports.setup = async (req, res) => {
   try {
-    const count = await User.countDocuments({ role: 'ADMIN' });
+    // Any admin-level account (including CEO/MD) means setup is done; otherwise anyone could
+    // create a second admin with the published default password.
+    const count = await User.countDocuments({ role: { $in: PRIVILEGED_ROLES } });
     if (count > 0) {
-      const admin = await User.findOne({ role: 'ADMIN' }).select('username email name');
-      return res.json({
-        message: 'Admin already exists. Use your credentials to login.',
-        employeeId: admin.username,
-        email: admin.email,
-        password: 'GMS@1234 (if not changed)',
-        loginUrl: 'http://localhost:5173',
-      });
+      // Public endpoint: never disclose the admin's login ID, email or default password.
+      return res.status(409).json({ message: 'Setup already completed.' });
     }
 
     const admin = new User({
@@ -31,7 +32,7 @@ exports.setup = async (req, res) => {
       department:         'Management',
       status:             'ACTIVE',
       password:           'GMS@1234',
-      mustChangePassword: false,
+      mustChangePassword: true, // default password must be replaced on first login
     });
     await admin.save();
 
@@ -53,7 +54,7 @@ exports.setup = async (req, res) => {
 exports.loginUser = async (req, res) => {
   try {
     const { login, password } = req.body;
-    if (!login || !password) {
+    if (!login || !password || typeof login !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ message: 'Employee ID/email and password are required.' });
     }
 
@@ -124,11 +125,14 @@ exports.loginUser = async (req, res) => {
 exports.changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) {
       return res.status(400).json({ message: 'Current and new password are required.' });
     }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ message: 'New password must be at least 6 characters.' });
+    if (newPassword.length < 8) {
+      return res.status(400).json({ message: 'New password must be at least 8 characters.' });
+    }
+    if (newPassword === 'GMS@1234' || newPassword === currentPassword) {
+      return res.status(400).json({ message: 'Choose a new password that is not the default or your current one.' });
     }
 
     const user = await User.findById(req.user._id).select('+password');
@@ -142,7 +146,8 @@ exports.changePassword = async (req, res) => {
     await user.save();
 
     createAuditLog({ action: 'PASSWORD_CHANGED', performedBy: user, req }).catch(() => {});
-    res.json({ success: true, message: 'Password changed successfully.' });
+    // Older tokens are now revoked by protect(); hand the caller a fresh one.
+    res.json({ success: true, message: 'Password changed successfully.', token: generateToken(user._id) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -154,11 +159,13 @@ exports.resetPassword = async (req, res) => {
     const target = await User.findById(req.params.id);
     if (!target) return res.status(404).json({ message: 'Employee not found.' });
 
-    if (['ADMIN', 'MD_CEO'].includes(target.role) && req.user.role !== 'MD_CEO') {
-      return res.status(403).json({ message: 'Only MD/CEO can reset Admin passwords.' });
+    // CEO and MD get ADMIN rights at runtime, so they are protected like ADMIN.
+    // protect() maps CEO/MD/MD_CEO to 'ADMIN' on req.user, so only admin-level users pass.
+    if (PRIVILEGED_ROLES.includes(target.role) && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ message: 'Only an Admin or MD/CEO can reset Admin, CEO or MD passwords.' });
     }
 
-    const tempPassword        = `GMS@${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const tempPassword        = `GMS@${require('crypto').randomBytes(6).toString('base64url')}`;
     target.password           = tempPassword;
     target.mustChangePassword = true;
     target.lastModifiedBy     = req.user._id;
@@ -213,4 +220,55 @@ exports.debugMe = async (req, res) => {
 // Legacy — disabled
 exports.registerUser = async (req, res) => {
   res.status(410).json({ message: 'Self-registration is disabled. Contact HR.' });
+};
+
+// ── PUT/DELETE /api/auth/profile-photo ─ users change their own photo ─────────
+const PHOTO_DIR = require('path').join(__dirname, '../../../public/uploads/users/profiles');
+const PHOTO_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+const removeOwnPhotoFile = async (url) => {
+  // Only delete files this feature created, never HR uploads or outside links.
+  if (typeof url !== 'string' || !url.startsWith('/uploads/users/profiles/')) return;
+  const file = require('path').join(PHOTO_DIR, require('path').basename(url));
+  await require('fs').promises.unlink(file).catch(() => {});
+};
+
+exports.updateProfilePhoto = async (req, res) => {
+  try {
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.image || '');
+    if (!match) return res.status(400).json({ message: 'Send a JPG, PNG or WEBP image.' });
+    const buffer = Buffer.from(match[2], 'base64');
+    if (!buffer.length) return res.status(400).json({ message: 'The image is empty.' });
+    if (buffer.length > PHOTO_MAX_BYTES) return res.status(413).json({ message: 'Photo is larger than 2 MB.' });
+
+    const fs = require('fs');
+    await fs.promises.mkdir(PHOTO_DIR, { recursive: true });
+    const name = `${req.user._id}-${Date.now()}${PHOTO_TYPES[match[1]]}`;
+    await fs.promises.writeFile(require('path').join(PHOTO_DIR, name), buffer);
+
+    const user = await User.findById(req.user._id).select('profileImage');
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    const old = user.profileImage;
+    user.profileImage = `/uploads/users/profiles/${name}`;
+    await user.save({ validateModifiedOnly: true });
+    await removeOwnPhotoFile(old);
+    res.json({ profileImage: user.profileImage });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+exports.removeProfilePhoto = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('profileImage');
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    const old = user.profileImage;
+    user.profileImage = undefined;
+    await user.save({ validateModifiedOnly: true });
+    await removeOwnPhotoFile(old);
+    res.json({ profileImage: null });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };

@@ -1,3 +1,4 @@
+import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { dailyWorkApi } from '../../../services/api';
@@ -167,8 +168,7 @@ const EnterpriseDailyWork = () => {
       <FilterToolbar className="flex-col sm:flex-row gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
         <div className="flex-1 min-w-[150px]">
           <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1 mb-1 block">Report Date</label>
-          <input 
-            type="date"
+          <DateInput
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
             className="w-full h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/80 font-bold text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 transition-all"

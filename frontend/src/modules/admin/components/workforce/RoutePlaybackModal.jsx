@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { X, Play, Pause, RotateCcw, MapPin, Clock, Navigation, ShieldCheck, Zap } from 'lucide-react';
 
-const RoutePlaybackModal = ({ isOpen, onClose, employee, playbackData, dateString }) => {
-  if (!isOpen || !employee) return null;
+// Hooks used to run after an early return, so opening the modal crashed with
+// 'Rendered more hooks than during the previous render'. The wrapper keeps hook order stable.
+const RoutePlaybackModal = (props) => (props.isOpen && props.employee ? <RoutePlaybackModalContent {...props} /> : null);
+
+function RoutePlaybackModalContent({ isOpen, onClose, employee, playbackData, dateString }) {
 
   const pathPoints = playbackData?.pathPoints || [];
   const stops = playbackData?.stops || [];
@@ -37,11 +40,11 @@ const RoutePlaybackModal = ({ isOpen, onClose, employee, playbackData, dateStrin
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 modal-backdrop">
       <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-br from-ink-700 to-ink-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="h-11 w-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/20 shadow-inner">
               <Navigation className="h-6 w-6 text-indigo-300" />

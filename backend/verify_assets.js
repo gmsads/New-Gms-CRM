@@ -5,7 +5,7 @@ const DesignAsset = require('./src/domains/design/asset.model');
 require('dotenv').config({ path: '.env.development' });
 
 async function check() {
-  await mongoose.connect(process.env.MONGO_URI || 'mongodb+srv://pramodh:pramodh123@gms.bv44x16.mongodb.net/test');
+  await mongoose.connect(process.env.MONGO_URI /* hard-coded Atlas URI with credentials removed in security audit */);
   
   const orders = await Order.find({
     'lineItems.designerWorkflow.currentStatus': { $in: ['Completed', 'Client-Design Approved'] }

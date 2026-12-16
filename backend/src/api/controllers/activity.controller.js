@@ -1,3 +1,4 @@
+const escapeRegex = require('../../utils/escapeRegex');
 const AuditLog = require('../../domains/hr/auditLog.model');
 
 // ── GET /api/activities ───────────────────────────────────────────────────────────
@@ -15,7 +16,7 @@ exports.getFeed = async (req, res, next) => {
     }
 
     if (targetModel) filter.targetModel = targetModel;
-    if (action) filter.action = new RegExp(action, 'i');
+    if (action) filter.action = new RegExp(escapeRegex(action), 'i');
 
     const skip = (page - 1) * limit;
 
