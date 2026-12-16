@@ -3488,7 +3488,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
                 onClick={async () => {
                   if (window.confirm("Generate a formal Statutory Invoice for this order? This will permanently allocate an invoice number.")) {
                     try {
-                      const { invoiceApi } = await import('../../../../services/api');
+                      const { invoiceApi } = await import('../../../services/api');
                       const res = await invoiceApi.generate(order._id || order.id, user.token);
                       if (res.success) {
                         alert(`Invoice ${res.data.invoiceNumber} generated successfully!`);
