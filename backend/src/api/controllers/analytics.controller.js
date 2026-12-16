@@ -283,3 +283,14 @@ exports.getSalesDailyReport = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// Conversion Analytics: how far the period's leads and prospects got. Scoped in the service.
+const conversion = require('../../services/conversionReport.service');
+exports.getConversionReport = async (req, res) => {
+  try {
+    const data = await conversion.getConversionReport(req.user, req.query.from, req.query.to);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

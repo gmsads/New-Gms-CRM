@@ -148,6 +148,7 @@ const adminMenuConfig = [
       { title: "Owner's Daily Report", path: '/reports/owner-daily', icon: Sunrise },
       { title: 'Daily Sales Report', path: '/reports/sales-daily', icon: ClipboardList },
       { title: 'Field Tracking', path: '/reports/field-tracking', icon: Navigation },
+      { title: 'Conversion Analytics', path: '/analytics/conversion', icon: BarChart2 },
     ]
   },
   {
@@ -165,8 +166,7 @@ const adminMenuConfig = [
       { title: 'Product Catalog', path: '/product-management', icon: Package },
       { title: 'Cost Master', path: '/cost-management', icon: IndianRupee },
       { title: 'Catalogs', path: '/brochures', icon: FileText },
-      { title: 'Sales Reports', path: '/analytics', icon: PieChart },
-      { title: 'Conversion Analytics', path: '/analytics/conversion', icon: BarChart2 }
+      { title: 'Sales Reports', path: '/analytics', icon: PieChart }
     ]
   },
   {

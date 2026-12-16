@@ -56,6 +56,7 @@ const EnterpriseDailyWork = React.lazy(() => import('./modules/admin/pages/Enter
 const OwnerDailyReport = React.lazy(() => import('./modules/reports/pages/OwnerDailyReport'));
 const SalesDailyReport = React.lazy(() => import('./modules/reports/pages/SalesDailyReport'));
 const FieldTracking = React.lazy(() => import('./modules/reports/pages/FieldTracking'));
+const ConversionAnalytics = React.lazy(() => import('./modules/reports/pages/ConversionAnalytics'));
 import { ErrorBoundary } from './components/ErrorBoundary';
 const TeamDataView = React.lazy(() => import('./modules/sales/pages/TeamDataView').then(m => ({ default: m.TeamDataView })));
 import ComingSoon from './components/ui/ComingSoon';
@@ -290,7 +291,7 @@ const AppRoutes = () => {
           <Route path="hr/inactive" element={<ComingSoon title="Inactive Employees" />} />
           <Route path="analytics/revenue" element={<ComingSoon title="Revenue Reports" />} />
           <Route path="analytics/workflow" element={<ComingSoon title="Workflow Reports" />} />
-          <Route path="analytics/conversion" element={<ComingSoon title="Conversion Analytics" />} />
+          <Route path="analytics/conversion" element={<ErrorBoundary><ConversionAnalytics /></ErrorBoundary>} />
           <Route path="audit/activity" element={<ComingSoon title="Activity Logs" />} />
           <Route path="audit/changes" element={<ComingSoon title="Change History" />} />
           <Route path="audit/logins" element={<ComingSoon title="Login History" />} />
