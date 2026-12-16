@@ -53,6 +53,12 @@ const printStyles = `
     .print-hidden {
       display: none !important;
     }
+    /* Undo the on-screen shrink-to-fit so the printed page is full A4. */
+    .quote-sheet-zoom {
+      zoom: 1 !important;
+      width: auto !important;
+      box-shadow: none !important;
+    }
   }
 `;
 
@@ -341,28 +347,28 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-in fade-in duration-200 modal-backdrop">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200 modal-backdrop">
       <style>{printStyles}</style>
       <div className="bg-slate-100 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[96vh] text-slate-800">
         
         {/* Modal Top Bar */}
-        <div className="bg-white border-b px-6 py-4 flex justify-between items-center shrink-0 print-hidden">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-slate-900 flex items-center justify-center">
+        <div className="bg-white border-b px-4 sm:px-6 py-3 sm:py-4 flex justify-between items-center gap-3 shrink-0 print-hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-slate-900 flex items-center justify-center shrink-0">
               <FileText className="h-4 w-4 text-emerald-400" />
             </div>
-            <h2 className="text-lg font-black text-slate-900">{isNonGst ? 'Invoice Preview' : 'Tax Invoice Preview'}</h2>
+            <h2 className="text-base sm:text-lg font-black text-slate-900 truncate">{isNonGst ? 'Invoice Preview' : 'Tax Invoice Preview'}</h2>
           </div>
-          <div className="flex items-center gap-3">
-            <button 
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
               onClick={() => window.print()}
-              className="px-5 py-2 bg-[#0284c7] text-white rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#0369a1] transition-all shadow-md"
+              className="px-3 sm:px-5 py-2 bg-[#0284c7] text-white rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#0369a1] transition-all shadow-md"
             >
-              <Printer className="h-4 w-4" /> Download PDF / Print
+              <Printer className="h-4 w-4" /> <span className="hidden sm:inline">Download PDF / </span>Print
             </button>
             {invoiceId && !clientView && (
               <button onClick={() => setSendOpen(true)} className="px-5 py-2 bg-[#25d366] text-white rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#1ebd5b] transition-all shadow-md">
-                <Send className="h-4 w-4" /> Send to client
+                <Send className="h-4 w-4" /> Send<span className="hidden sm:inline"> to client</span>
               </button>
             )}
             {onClose && !clientView && (
@@ -377,8 +383,10 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
         </div>
 
         {/* Printable Sheet Wrapper */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200/80">
-          <div className="printable-document-sheet bg-white mx-auto shadow-xl rounded-sm w-full max-w-[210mm] min-h-[297mm] p-[12mm] sm:p-[15mm] flex flex-col justify-between font-sans text-slate-800 border border-slate-300">
+        {/* The sheet is always laid out at A4 width and shrunk to fit narrow screens (like the quotation). */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-8 bg-slate-200/80">
+          <ScaledSheet>
+          <div className="printable-document-sheet bg-white mx-auto shadow-xl rounded-sm w-full max-w-[210mm] min-h-[297mm] p-[15mm] flex flex-col justify-between font-sans text-slate-800 border border-slate-300">
             
             {/* Top Section */}
             <div>
@@ -393,7 +401,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
               {/* Header: Logo & Company Address */}
               <div className="flex items-stretch justify-between gap-6 pb-4">
                 {/* Logo Container: Centered Horizontally & Vertically */}
-                <div className="w-[160px] sm:w-[185px] shrink-0 flex items-center justify-center pr-5">
+                <div className="w-[185px] shrink-0 flex items-center justify-center pr-5">
                   {companySnapshot.logoUrl ? (
                     <img src={companySnapshot.logoUrl} alt="Logo" className="max-h-20 w-auto object-contain max-w-full mx-auto my-auto" />
                   ) : (
@@ -404,16 +412,16 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                 </div>
 
                 {/* Company Details Content */}
-                <div className="flex-1 text-left pl-1 sm:pl-3 flex flex-col justify-center">
-                  <h1 className="text-2xl sm:text-[27px] font-extrabold text-[#0284c7] tracking-tight leading-tight">
+                <div className="flex-1 text-left pl-3 flex flex-col justify-center">
+                  <h1 className="text-[27px] font-extrabold text-[#0284c7] tracking-tight leading-tight">
                     {companySnapshot.companyName || profile?.companyName || 'Global Marketing Solutions Pvt Ltd'}
                   </h1>
-                  <p className="text-xs sm:text-[13px] text-slate-700 font-medium leading-relaxed mt-1">
+                  <p className="text-[13px] text-slate-700 font-medium leading-relaxed mt-1">
                     {companySnapshot.address || profile?.address || '2nd floor, Plot no 204, Kamineni Hospital Bypass Rd, Suvidha Arcade, RTC Colony, L. B. Nagar, Hyderabad, Telangana, PIN:500060.'}
                   </p>
                   
                   {/* Row 1: Mobile & Email */}
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs sm:text-[13px] text-slate-800 font-normal mt-2">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px] text-slate-800 font-normal mt-2">
                     <div>
                       <span className="font-bold text-slate-900">Mobile:</span> {companySnapshot.contactPhone || companySnapshot.mobile || profile?.contactPhone || profile?.mobile || '+91 98765 43210'}
                     </div>
@@ -423,7 +431,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                   </div>
 
                   {/* Row 2: GSTIN, PAN */}
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs sm:text-[13px] text-slate-800 font-normal mt-1">
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px] text-slate-800 font-normal mt-1">
                     <div>
                       <span className="font-bold text-slate-900">GSTIN:</span> {companySnapshot.gstin || profile?.gstin || '36AAGCE2149M1Z8'}
                     </div>
@@ -435,7 +443,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
               </div>
 
               {/* Invoice Metadata Bar */}
-              <div className="bg-[#f0f6fa] border-t-[3.5px] border-[#0284c7] py-2 px-5 mt-3 grid grid-cols-3 gap-2 text-xs sm:text-[13px] font-normal text-slate-900">
+              <div className="bg-[#f0f6fa] border-t-[3.5px] border-[#0284c7] py-2 px-5 mt-3 grid grid-cols-3 gap-2 text-[13px] font-normal text-slate-900">
                 <div>
                   <span className="font-bold">Invoice No.:</span> {invoiceNo}
                 </div>
@@ -461,7 +469,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                 const showPlaceOfSupply = placeOfSupply || clientSnapshot.state;
 
                 return (
-                  <div className="grid grid-cols-2 gap-6 py-5 px-1 border-b border-slate-100 text-xs sm:text-[13px]">
+                  <div className="grid grid-cols-2 gap-6 py-5 px-1 border-b border-slate-100 text-[13px]">
                     <div>
                       <h3 className="font-bold text-slate-900 text-xs tracking-wider uppercase mb-1">BILL TO</h3>
                       {companyName ? <p className="font-bold text-slate-900 text-[13.5px]">{companyName}</p> : <p className="font-bold text-slate-400 italic text-xs">No Client Name Specified</p>}
@@ -489,7 +497,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
 
               {/* Table Section */}
               <div className="mt-4">
-                <table className="w-full text-left border-collapse text-xs sm:text-[13px]">
+                <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="border-t-2 border-b-2 border-slate-900 text-slate-900 font-bold">
                       <th className="py-2.5 px-3">ITEMS</th>
@@ -548,7 +556,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
               </div>
 
               {/* Bottom Details Section: Terms & Totals Breakdown */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-6 px-3 text-xs sm:text-[13px]">
+              <div className="grid grid-cols-2 gap-8 pt-6 px-3 text-[13px]">
                 {/* Terms and Conditions */}
                 <div>
                   <h4 className="font-bold text-slate-900 uppercase tracking-wider mb-1">TERMS AND CONDITIONS</h4>
@@ -600,7 +608,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                         </div>
                       )
                     )}
-                    <div className="border-t border-slate-300 my-2 pt-1.5 flex justify-between font-bold text-slate-900 text-sm sm:text-[14px]">
+                    <div className="border-t border-slate-300 my-2 pt-1.5 flex justify-between font-bold text-slate-900 text-[14px]">
                       <span>Total Amount</span>
                       <span>₹ {totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</span>
                     </div>
@@ -628,15 +636,16 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                 <div className="h-12 w-32 border-b border-slate-300 flex items-center justify-end font-serif italic text-slate-400 text-sm">
                 </div>
               )}
-              <p className="text-xs sm:text-[12.5px] font-bold text-slate-900 tracking-wider uppercase mt-1">
+              <p className="text-[12.5px] font-bold text-slate-900 tracking-wider uppercase mt-1">
                 AUTHORISED SIGNATORY FOR
               </p>
-              <p className="text-xs sm:text-[13px] text-slate-800 font-normal mt-0.5">
+              <p className="text-[13px] text-slate-800 font-normal mt-0.5">
                 Global Marketing Solutions
               </p>
             </div>
 
           </div>
+          </ScaledSheet>
         </div>
 
       </div>
