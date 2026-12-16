@@ -423,7 +423,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const [orderCount, setOrderCount] = useState(0);
   const [appointmentCount, setAppointmentCount] = useState(0);
   const [appointmentFollowupCount, setAppointmentFollowupCount] = useState(0);
-  const [approvalCount, setApprovalCount] = useState(0);
+  const [approvalCount, setApprovalCount] = useState(0);            // orders + leaves waiting
+  const [advanceApprovalCount, setAdvanceApprovalCount] = useState(0); // orders only (advance payment)
   const [issueCount, setIssueCount] = useState(0);
   useEffect(() => {
     if (!user?.token || !handlesIssues(user.role)) return undefined;
@@ -442,7 +443,10 @@ const Sidebar = ({ isOpen, setOpen }) => {
       // ── Approvals (Combined Orders + Payments)
       if (['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC'].includes(user.role)) {
         approvalApi.stats(token).then(res => {
-          if (res.success) setApprovalCount(res.pendingCount);
+          if (res.success) {
+            setApprovalCount(res.pendingCount);
+            setAdvanceApprovalCount(res.details?.orders ?? 0);
+          }
         }).catch(console.error);
       }
 
@@ -882,7 +886,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
         const counts = {
           'Approvals': approvalCount,
           'Payment Verification': paymentPendingCount,
-          'Advance Payment Approvals': approvalCount,
+          'Advance Payment Approvals': advanceApprovalCount,
           'Order Verification': orderVerificationCount,
         };
         const put = (items) => items.map((it) => (it.subItems?.length

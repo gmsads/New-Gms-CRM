@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agency-crm-pwa-v3';
+const CACHE_NAME = 'agency-crm-pwa-v4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -87,7 +87,7 @@ self.addEventListener('fetch', (event) => {
           }
         }
         // Nothing in cache and offline
-        return new Response('Offline - Agency CRM is currently unreachable.', {
+        return new Response('Offline - GMS CRM is currently unreachable.', {
           status: 503,
           statusText: 'Service Unavailable',
           headers: new Headers({ 'Content-Type': 'text/plain' })
