@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Megaphone, CheckSquare, Settings,
-  PieChart, Sunrise, ClipboardList, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
+  PieChart, Sunrise, ClipboardList, Navigation, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench
@@ -147,6 +147,7 @@ const adminMenuConfig = [
     subItems: [
       { title: "Owner's Daily Report", path: '/reports/owner-daily', icon: Sunrise },
       { title: 'Daily Sales Report', path: '/reports/sales-daily', icon: ClipboardList },
+      { title: 'Field Tracking', path: '/reports/field-tracking', icon: Navigation },
     ]
   },
   {
@@ -535,7 +536,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
       ]
     }] : []),
     ...(user.role === 'FIELD_EXEC' ? [
-      { title: 'Field Visits', icon: Truck, path: '/field', badge: null }
+      { title: 'Field Visits', icon: Truck, path: '/field', badge: null },
+      { title: 'My Route', icon: Navigation, path: '/reports/field-tracking', badge: null }
     ] : []),
     { title: 'Prospects',     icon: Users,           path: '/prospects',   badge: null },
     { 
@@ -807,6 +809,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Team Approvals',  icon: ShieldCheck,   path: '/manager/team-approvals' },
     { title: 'Team Appointments', icon: Calendar,    path: '/manager/team-appointments' },
     { title: 'Team Day Report', icon: ClipboardList, path: '/reports/sales-daily' },
+    { title: 'Team Field Tracking', icon: Navigation, path: '/reports/field-tracking' },
     { title: 'Team Daily Visit Reports', icon: Clock, path: '/daily-reports' },
     { title: 'Team Prospects',  icon: Users,         path: '/manager/team-prospects' },
     { title: 'Team Orders',     icon: ShoppingCart,  path: '/manager/team-orders' },

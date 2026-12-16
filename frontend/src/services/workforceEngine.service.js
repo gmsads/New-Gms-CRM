@@ -22,7 +22,7 @@ class WorkforceEngineService {
 
     const eligibleRoles = [
       'FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER',
-      'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_EXEC'
+      'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC'
     ];
     if (!eligibleRoles.includes(user.role)) return;
 

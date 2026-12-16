@@ -37,4 +37,8 @@ router.get(
   ctrl.generateReports
 );
 
+// Field Tracking: yourself, your team, or everyone for workforce roles (checked in the service).
+router.get('/field-board', protect, ctrl.getFieldBoard);
+router.get('/field-day/:userId', protect, ctrl.getFieldDay);
+
 module.exports = router;

@@ -50,6 +50,14 @@ exports.endWorkdaySession = async (req, res) => {
  * POST /api/timeline/workday/ping
  * Adaptive background GPS ping containing speed, heading, battery, and internet status
  */
+// The phone's own time for the ping, so pings queued offline land when they were taken.
+// Anything unparseable, in the future, or older than a day falls back to now.
+const pingTime = (v) => {
+  const now = Date.now();
+  const t = v ? new Date(v).getTime() : NaN;
+  return Number.isFinite(t) && t <= now + 60000 && t >= now - 86400000 ? new Date(Math.min(t, now)) : new Date(now);
+};
+
 exports.recordWorkdayPing = async (req, res) => {
   try {
     const user = req.user;
@@ -67,15 +75,15 @@ exports.recordWorkdayPing = async (req, res) => {
       latitude: Number(latitude),
       longitude: Number(longitude),
       accuracy: accuracy ? Number(accuracy) : 0,
-      timestamp: new Date(),
+      timestamp: pingTime(req.body.timestamp),
       status: speed > 3 ? 'Moving (Adaptive Tracking)' : 'Stationary (Adaptive Tracking)',
       locationName: locationName || `${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)}`,
       batteryLevel: batteryLevel ? Number(batteryLevel) : null,
       deviceInfo: req.headers['user-agent'] || 'PWA Engine'
     });
 
-    // Also explicitly pass to timelineEngine in case hook is not triggered synchronously
-    timelineEngine.processLocationPing(pingDoc).catch(() => {});
+    // The LocationPing post-save hook already hands the ping to timelineEngine; calling it here too
+    // processed every ping twice (doubled distance, duplicate stops).
 
     res.status(201).json({ success: true, data: pingDoc });
   } catch (err) {
@@ -180,6 +188,27 @@ exports.generateReports = async (req, res) => {
     });
 
     res.status(200).json({ success: true, data: reportData });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Field Tracking (raw pings -> stops, travel, gaps). Scope decided in the service.
+const fieldTracking = require('../../services/fieldTracking.service');
+
+exports.getFieldBoard = async (req, res) => {
+  try {
+    res.json({ success: true, data: await fieldTracking.getBoard(req.user, req.query.date) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.getFieldDay = async (req, res) => {
+  try {
+    const data = await fieldTracking.getDay(req.user, req.params.userId, req.query.date);
+    if (data.error) return res.status(data.error).json({ success: false, message: data.message });
+    res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

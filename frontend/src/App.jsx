@@ -55,6 +55,7 @@ const WorkforceTimelineDashboard = React.lazy(() => import('./modules/admin/page
 const EnterpriseDailyWork = React.lazy(() => import('./modules/admin/pages/EnterpriseDailyWork'));
 const OwnerDailyReport = React.lazy(() => import('./modules/reports/pages/OwnerDailyReport'));
 const SalesDailyReport = React.lazy(() => import('./modules/reports/pages/SalesDailyReport'));
+const FieldTracking = React.lazy(() => import('./modules/reports/pages/FieldTracking'));
 import { ErrorBoundary } from './components/ErrorBoundary';
 const TeamDataView = React.lazy(() => import('./modules/sales/pages/TeamDataView').then(m => ({ default: m.TeamDataView })));
 import ComingSoon from './components/ui/ComingSoon';
@@ -275,6 +276,9 @@ const AppRoutes = () => {
 
           {/* Each salesperson's day: the API decides who sees whom (own, team, or everyone) */}
           <Route path="reports/sales-daily" element={<ErrorBoundary><SalesDailyReport /></ErrorBoundary>} />
+
+          {/* Field tracking from phone locations: the API decides who sees whom */}
+          <Route path="reports/field-tracking" element={<ErrorBoundary><FieldTracking /></ErrorBoundary>} />
 
           {/* Admin Placeholder Routes */}
           <Route path="enterprise-daily-work" element={guard(<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>, ['COO'])} />
