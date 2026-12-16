@@ -1,4 +1,4 @@
-# Render blueprint for the GMS CRM backend (free plan).
+﻿# Render blueprint for the GMS CRM: API (free web service) + website (free static site).
 # In Render: New > Blueprint > pick this repository. Render asks for the values marked sync: false.
 #
 # Notes for the free plan:
@@ -58,3 +58,44 @@ services:
         sync: false
       - key: R2_BUCKET
         sync: false
+
+  # The website (free static site on Render's CDN; does not sleep).
+  # Point the Hostinger CNAME "crm" at gms-crm-web.onrender.com.
+  - type: web
+    name: gms-crm-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeploy: true
+    domains:
+      - crm.globalmarketingsolutions.in
+    envVars:
+      - key: VITE_API_URL
+        value: https://api.globalmarketingsolutions.in/api
+      - key: NODE_VERSION
+        value: "22"
+    # Single-page app: any path that is not a real file opens the app (/orders, /login ...).
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self), microphone=(self), geolocation=(self)
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
