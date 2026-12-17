@@ -1,4 +1,6 @@
 import DateInput from '../../../components/ui/DateInput';
+import DateRangeFields from '../../../components/ui/DateRangeFields';
+import { inDateRange } from '../../../components/ui/dateRange';
 import React, { useState, useRef, useEffect } from 'react';
 import { MapPin, CheckCircle2, Clock, Plus, Truck, AlertCircle, RefreshCw, Filter, X, Search, Camera, User, Phone as PhoneIcon, Building, Calendar as CalendarIcon, FileText, MessageCircle, MoreVertical, Navigation, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
@@ -212,10 +214,15 @@ const OperationsDashboard = () => {
   const currentDate = new Date();
   const [yearFilter, setYearFilter] = useState(currentDate.getFullYear().toString());
   const [monthFilter, setMonthFilter] = useState((currentDate.getMonth() + 1).toString().padStart(2, '0'));
+  // Custom dates (From – To). Picking dates sets Year/Month to All, and the other way round.
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
+  const rangeOn = !!(dateRange.from || dateRange.to);
+  const pickDates = (r) => { setDateRange(r); if (r.from || r.to) { setYearFilter('All'); setMonthFilter('All'); } };
 
   const visits = data?.data || [];
   
   const filtered = visits.filter(v => {
+    if (rangeOn) return inDateRange(v.scheduledDate, dateRange.from, dateRange.to);
     if (!v.scheduledDate) return yearFilter === 'All' && monthFilter === 'All';
     const vDate = new Date(v.scheduledDate);
     if (isNaN(vDate.getTime())) return yearFilter === 'All' && monthFilter === 'All';
@@ -426,10 +433,11 @@ const OperationsDashboard = () => {
               <h2 className="text-xl font-black text-slate-900 tracking-tight">Visit Collections</h2>
               <p className="text-sm font-medium text-slate-500 mt-1">Manage and track your field operations</p>
             </div>
-            <div className="flex items-center gap-3 w-full sm:w-auto">
+            <div className="flex flex-wrap items-end gap-3 w-full sm:w-auto">
+              <DateRangeFields from={dateRange.from} to={dateRange.to} onChange={pickDates} className="w-full sm:w-[320px]" fieldClassName="!rounded-xl" />
               <select 
                 value={yearFilter} 
-                onChange={e => setYearFilter(e.target.value)}
+                onChange={e => { setYearFilter(e.target.value); setDateRange({ from: '', to: '' }); }}
                 className="h-10 px-4 flex-1 sm:flex-none rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 outline-none focus:border-[#003366] focus:ring-2 focus:ring-[#003366]/20 transition-all shadow-sm appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%2394a3b8%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_0.8rem_center] bg-[length:0.6rem] pr-8"
               >
                 <option value="All">All Years</option>
@@ -439,7 +447,7 @@ const OperationsDashboard = () => {
               </select>
               <select 
                 value={monthFilter} 
-                onChange={e => setMonthFilter(e.target.value)}
+                onChange={e => { setMonthFilter(e.target.value); setDateRange({ from: '', to: '' }); }}
                 className="h-10 px-4 flex-1 sm:flex-none rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 outline-none focus:border-[#003366] focus:ring-2 focus:ring-[#003366]/20 transition-all shadow-sm appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%2394a3b8%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[position:right_0.8rem_center] bg-[length:0.6rem] pr-8"
               >
                 <option value="All">All Months</option>

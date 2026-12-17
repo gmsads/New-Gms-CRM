@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { prospectApi } from '../../../services/api';
+import DateRangeFields from '../../../components/ui/DateRangeFields';
+import { inDateRange } from '../../../components/ui/dateRange';
 
 const STAGE_COLORS = {
   Lead: 'bg-gray-100 text-gray-700',
@@ -31,6 +33,11 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
   const [monthFilter, setMonthFilter] = useState('All Months');
   const [employeeFilter, setEmployeeFilter] = useState('All Employees');
   const [yearFilter, setYearFilter] = useState('All');
+  // Custom dates (From – To). Picking dates clears Year/Month, and the other way round.
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
+  const pickDates = (r) => { setDateRange(r); if (r.from || r.to) { setYearFilter('All'); setMonthFilter('All Months'); } };
+  const pickYear = (v) => { setYearFilter(v); setDateRange({ from: '', to: '' }); };
+  const pickMonth = (v) => { setMonthFilter(v); setDateRange({ from: '', to: '' }); };
   const [showFilters, setShowFilters] = useState(false);
   const [openStatusMenu, setOpenStatusMenu] = useState(null);
   const fileInputRef = React.useRef(null);
@@ -95,7 +102,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
   // Execs only ever see their own prospects, so a person filter would be noise for them.
   const canFilterPeople = !['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT'].includes(user?.role);
   const years = Array.from(new Set(prospects.map(p => new Date(p.createdAt || p.updatedAt).getFullYear()).filter(Number.isFinite))).sort((a, b) => b - a);
-  const activeFilters = [yearFilter !== 'All', monthFilter !== 'All Months', stageFilter !== 'All', employeeFilter !== 'All Employees'].filter(Boolean).length;
+  const activeFilters = [yearFilter !== 'All', monthFilter !== 'All Months', !!(dateRange.from || dateRange.to), stageFilter !== 'All', employeeFilter !== 'All Employees'].filter(Boolean).length;
   const months = ['All Months', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   const uniqueEmployees = Array.from(new Set(
@@ -115,12 +122,13 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
         matchMonth = pMonth === monthFilter;
       }
       
+      const matchDates = inDateRange(p.createdAt || p.updatedAt, dateRange.from, dateRange.to);
       const empName = (typeof p.assignedTo === 'object' ? p.assignedTo?.name : p.assignedTo) || p.executiveName || 'Not Assigned';
       const matchEmployee = employeeFilter === 'All Employees' || empName === employeeFilter;
       
       const hideInactive = sortByFollowUp ? !['Sale Confirmed', 'Canceled', 'Order Confirmed'].includes(p.status) : true;
       
-      return matchSearch && matchStage && matchYear && matchMonth && matchEmployee && hideInactive;
+      return matchSearch && matchStage && matchYear && matchMonth && matchDates && matchEmployee && hideInactive;
     })
     .sort((a, b) => {
       const order = { 'In-progress': 1, 'Sale Confirmed': 2, 'Canceled': 3 };
@@ -160,17 +168,21 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
         <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-3 sm:mt-0 sm:mb-4`}>
           <label className="flex flex-col gap-1.5 min-w-0">
             <span className="text-xs sm:text-sm font-semibold text-slate-600">Year</span>
-            <select value={yearFilter} onChange={e => setYearFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
+            <select value={yearFilter} onChange={e => pickYear(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
               <option value="All">All years</option>
               {years.map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1.5 min-w-0">
             <span className="text-xs sm:text-sm font-semibold text-slate-600">Month</span>
-            <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
+            <select value={monthFilter} onChange={e => pickMonth(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
               {months.map(m => <option key={m} value={m}>{m === 'All Months' ? 'All months' : m}</option>)}
             </select>
           </label>
+          <div className="col-span-2 flex flex-col gap-1.5 min-w-0">
+            <span className="text-xs sm:text-sm font-semibold text-slate-600">Or pick dates</span>
+            <DateRangeFields from={dateRange.from} to={dateRange.to} onChange={pickDates} fieldClassName="!h-11 sm:!h-10" />
+          </div>
           <label className={`flex flex-col gap-1.5 min-w-0 ${canFilterPeople ? '' : 'col-span-2 lg:col-span-1'}`}>
             <span className="text-xs sm:text-sm font-semibold text-slate-600">Lead source</span>
             <select value={stageFilter} onChange={e => setStageFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">

@@ -5,6 +5,7 @@ import useReport from '../../design/reports/useReport';
 import { Card, Empty, LoadError, Skeleton } from '../../design/reports/ReportKit';
 import { downloadCsv } from '../../design/reports/designFormat';
 import { hoursText } from './prodFormat';
+import DateRangeFields from '../../../components/ui/DateRangeFields';
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function range(key) {
@@ -14,7 +15,7 @@ function range(key) {
   if (key === '30') return { from: ymd(new Date(now.getTime() - 29 * 864e5)), to: ymd(now) };
   return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now) };
 }
-const RANGES = [['month', 'This month'], ['last-month', 'Last month'], ['7', 'Last 7 days'], ['30', 'Last 30 days']];
+const RANGES = [['month', 'This month'], ['last-month', 'Last month'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['custom', 'Pick dates']];
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
 const day = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
@@ -31,7 +32,8 @@ function Stat({ label, value, note, tone = 'text-ink-950' }) {
 /** How production did over a period: jobs finished, on time, redos, and each printer. */
 export default function ProdReports({ token }) {
   const [key, setKey] = useState('month');
-  const params = range(key);
+  const [custom, setCustom] = useState(() => range('month'));
+  const params = key === 'custom' && custom.from && custom.to ? custom : range(key === 'custom' ? 'month' : key);
   const { data, loading, error, retry } = useReport(() => productionApi.reports(params, token), `${params.from}~${params.to}`);
 
   const csv = () => downloadCsv(`production-${params.from}-to-${params.to}.csv`,
@@ -47,6 +49,7 @@ export default function ProdReports({ token }) {
               className={`h-10 shrink-0 whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold ${key === k ? 'bg-ink-700 text-white' : 'bg-white text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50'}`}>{label}</button>
           ))}
         </div>
+        {key === 'custom' && <DateRangeFields from={custom.from} to={custom.to} onChange={setCustom} className="w-full sm:w-[320px]" fieldClassName="!rounded-xl" />}
         <button type="button" onClick={csv} disabled={!data?.jobs?.length} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50 disabled:opacity-50">
           <Download className="h-4 w-4" aria-hidden="true" />Download CSV
         </button>

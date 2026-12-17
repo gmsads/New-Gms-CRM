@@ -1,4 +1,5 @@
 import DateInput from '../components/ui/DateInput';
+import DateRangeFields from '../components/ui/DateRangeFields';
 import React, { useState, useEffect } from 'react';
 import { 
   Calendar, Users, MapPin, Clock, Search, Filter, CheckCircle2, 
@@ -33,6 +34,9 @@ const DailyReports = () => {
   const [selectedExecutive, setSelectedExecutive] = useState('All Executives');
   const [specificDate, setSpecificDate] = useState(new Date().toISOString().split('T')[0]);
   const [searchQuery, setSearchQuery] = useState('');
+  // Custom dates (From – To). Used instead of Year / Month / Specific date while set.
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
+  const rangeOn = !!(dateRange.from && dateRange.to);
 
   // Data State
   const [reports, setReports] = useState([]);
@@ -55,7 +59,8 @@ const DailyReports = () => {
       if (selectedYear !== 'All Years') params.year = selectedYear;
       if (selectedMonth !== 'All Months') params.month = selectedMonth;
       if (selectedExecutive !== 'All Executives') params.executive = selectedExecutive;
-      if (specificDate) params.specificDate = specificDate;
+      if (rangeOn) { params.fromDate = dateRange.from; params.toDate = dateRange.to; }
+      else if (specificDate) params.specificDate = specificDate;
       if (searchQuery) params.search = searchQuery;
 
       const res = await visitApi.getDailyReports(params, token);
@@ -86,7 +91,7 @@ const DailyReports = () => {
     if (user) {
       fetchReports();
     }
-  }, [selectedYear, selectedMonth, selectedExecutive, specificDate]);
+  }, [selectedYear, selectedMonth, selectedExecutive, specificDate, dateRange.from, dateRange.to]);
 
   // Handle manual search
   const handleSearchChange = (e) => {
@@ -174,6 +179,7 @@ const DailyReports = () => {
               value={selectedYear}
               onChange={(e) => {
                 setSelectedYear(e.target.value);
+                setDateRange({ from: '', to: '' });
                 if (activeExecutiveReport && selectedExecutive === 'All Executives') setActiveExecutiveReport(null);
               }}
               className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#003366] focus:bg-white focus:ring-4 focus:ring-[#003366]/10 transition-all shadow-sm"
@@ -191,6 +197,7 @@ const DailyReports = () => {
               value={selectedMonth}
               onChange={(e) => {
                 setSelectedMonth(e.target.value);
+                setDateRange({ from: '', to: '' });
                 if (activeExecutiveReport && selectedExecutive === 'All Executives') setActiveExecutiveReport(null);
               }}
               className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#003366] focus:bg-white focus:ring-4 focus:ring-[#003366]/10 transition-all shadow-sm"
@@ -235,11 +242,29 @@ const DailyReports = () => {
                 value={specificDate}
                 onChange={(e) => {
                   setSpecificDate(e.target.value);
+                  setDateRange({ from: '', to: '' });
                   if (activeExecutiveReport && selectedExecutive === 'All Executives') setActiveExecutiveReport(null);
                 }}
                 className="w-full h-11 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#003366] focus:bg-white focus:ring-4 focus:ring-[#003366]/10 transition-all shadow-sm"
               />
             </div>
+          </div>
+
+          {/* Custom dates: a From and a To calendar */}
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+              Or pick dates:
+            </label>
+            <DateRangeFields
+              from={dateRange.from}
+              to={dateRange.to}
+              onChange={(r) => {
+                setDateRange(r);
+                if (r.from || r.to) { setSpecificDate(''); setSelectedYear('All Years'); setSelectedMonth('All Months'); }
+                if (activeExecutiveReport && selectedExecutive === 'All Executives') setActiveExecutiveReport(null);
+              }}
+              fieldClassName="!h-11 !rounded-xl"
+            />
           </div>
         </div>
 

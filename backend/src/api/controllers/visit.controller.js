@@ -203,13 +203,21 @@ exports.getLocationPings = async (req, res) => {
 
 exports.getDailyReports = async (req, res) => {
   try {
-    const { year, month, executive, specificDate, search } = req.query;
+    const { year, month, executive, specificDate, search, fromDate, toDate } = req.query;
 
     // 1. Build Date Range
     let startDate = null;
     let endDate = null;
 
-    if (specificDate && specificDate !== 'All Dates' && specificDate.trim() !== '') {
+    // Custom dates: whole IST days, From to To (both included).
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    if (DAY.test(fromDate || '') && DAY.test(toDate || '')) {
+      const [a, b] = fromDate <= toDate ? [fromDate, toDate] : [toDate, fromDate];
+      startDate = new Date(`${a}T00:00:00+05:30`);
+      endDate = new Date(new Date(`${b}T00:00:00+05:30`).getTime() + 864e5 - 1);
+    }
+
+    if (!startDate && specificDate && specificDate !== 'All Dates' && specificDate.trim() !== '') {
       // Parse yyyy-mm-dd or dd-mm-yyyy
       let d = null;
       if (specificDate.includes('-')) {
