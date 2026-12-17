@@ -9,6 +9,7 @@ import { formatINRConcise } from '../../../utils/numberFormatters';
 import { dashLink } from '../../../utils/dashLink';
 import { todayKey } from '../../attendance/attendanceFormat';
 import { ROLE_LABEL } from '../../performance/pages/perfFormat';
+import DepartmentBoard from '../components/DepartmentBoard';
 
 // Owner's Daily Report: the one screen an owner opens every morning.
 // Money first, then what needs a decision, then how the team did and who is in.
@@ -134,7 +135,6 @@ export default function OwnerDailyReport() {
   const day = data ? dayRange(data.date) : null;
   const vs = data?.isToday ? 'yesterday' : 'day before';
   const decisionsTotal = d ? DECISIONS.reduce((s, x) => s + (x.key === 'lateDeliveries' ? d.lateDeliveries.count : d[x.key]), 0) : 0;
-  const working = data ? data.team.filter((t) => t.active).length : 0;
   const expected = a ? a.total - a.leave : 0;
 
   const steps = p ? [
@@ -237,54 +237,11 @@ export default function OwnerDailyReport() {
             </section>
           </div>
 
-          {/* The team, best day first */}
-          <section className="rounded-3xl bg-white ring-1 ring-paper-200" aria-labelledby="team-h">
-            <div className="flex items-baseline justify-between p-5 pb-3">
-              <h2 id="team-h" className="font-display text-lg font-bold text-ink-950">Sales team</h2>
-              <span className="text-xs text-paper-500">{working} of {data.team.length} did sales work</span>
-            </div>
-            {data.team.length === 0 ? <p className="px-5 pb-5 text-sm text-paper-500">No sales staff yet. Add employees under HR to see them here.</p> : (
-              <>
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead><tr className="text-left text-xs text-paper-500 border-y border-paper-100">
-                      <th className="px-5 py-2 font-medium">Person</th><th className="px-3 py-2 font-medium">Today</th>
-                      <th className="px-3 py-2 font-medium text-right">Calls</th><th className="px-3 py-2 font-medium text-right">Meetings</th>
-                      <th className="px-3 py-2 font-medium text-right">Quotes</th><th className="px-3 py-2 font-medium text-right">Orders</th>
-                      <th className="px-3 py-2 font-medium text-right">Sales</th><th className="px-3 py-2 font-medium text-right">Cash</th>
-                      <th className="px-5 py-2 font-medium w-48">Month pace</th>
-                    </tr></thead>
-                    <tbody>
-                      {data.team.map((t) => (
-                        <tr key={t.id} className={`border-b border-paper-100 last:border-0 ${t.active ? '' : 'text-paper-400'}`}>
-                          <td className="px-5 py-3"><div className={`font-semibold ${t.active ? 'text-ink-950' : 'text-paper-500'}`}>{t.name}</div><div className="text-xs text-paper-500">{ROLE_LABEL(t.role)}</div></td>
-                          <td className="px-3 py-3"><AttChip s={t.attendance} /></td>
-                          <td className="px-3 py-3 text-right tabular-nums">{t.calls}{t.calls ? <span className="text-xs text-paper-400"> /{t.connected}</span> : null}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{t.appointments}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{t.quotations}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{t.orders}</td>
-                          <td className="px-3 py-3 text-right tabular-nums font-semibold">{t.value ? inr(t.value) : '–'}</td>
-                          <td className="px-3 py-3 text-right tabular-nums">{t.collected ? inr(t.collected) : '–'}</td>
-                          <td className="px-5 py-3">{t.pace ? <PaceBar achieved={t.pace.achieved} target={t.pace.target} expected={t.pace.expected} /> : <span className="text-xs text-paper-400">No target</span>}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <ul className="md:hidden divide-y divide-paper-100">
-                  {data.team.map((t) => (
-                    <li key={t.id} className="px-5 py-4 space-y-2">
-                      <div className="flex items-center justify-between gap-2"><div className="font-semibold text-ink-950 truncate">{t.name}</div><AttChip s={t.attendance} /></div>
-                      <div className="grid grid-cols-4 gap-2 text-center text-xs text-paper-500">
-                        {[['Calls', t.calls], ['Meetings', t.appointments], ['Orders', t.orders], ['Sales', t.value ? inr(t.value) : '–']].map(([k, v]) => <div key={k}><div className="font-semibold text-sm text-ink-900 tabular-nums">{v}</div>{k}</div>)}
-                      </div>
-                      {t.pace && <PaceBar achieved={t.pace.achieved} target={t.pace.target} expected={t.pace.expected} />}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
+          {/* Every department, person by person (Sales keeps the month pace) */}
+          {data.departments?.length ? (
+            <DepartmentBoard departments={data.departments} owed={data.money.owed} inr={inr} AttChip={AttChip} isToday={data.isToday}
+              renderPace={(p) => <PaceBar achieved={p.achieved} target={p.target} expected={p.expected} />} />
+          ) : null}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-3xl bg-white ring-1 ring-paper-200 p-5" aria-labelledby="att-h">

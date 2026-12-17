@@ -26,6 +26,7 @@ const User = require('../domains/users/user.model');
 const self = require('./selfAttendance.service');
 const { CANCELLED, LATE_MATCH, DAY_MS } = require('./orderAttention');
 const { isLate, lateMinutes } = require('./lateness');
+const { getDepartments } = require('./departmentDailyReport.service');
 // Same rule as the performance score: a call counts as connected from this many seconds.
 const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
 
@@ -291,6 +292,9 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     return row;
   }).sort((x, y) => y.value - x.value || y.collected - x.collected || (y.calls + y.appointments * 5) - (x.calls + x.appointments * 5));
 
+  // Every department, person by person.
+  const departments = await getDepartments({ start, end, people, stateOf, team: teamRows });
+
   // Company month: sum of the revenue targets that cover the chosen day.
   const companyTarget = monthTargets.reduce((s, t) => s + (t.targetValue || 0), 0);
   const trendDays = Array.from({ length: 7 }, (_, i) => addDays(key, i - 6));
@@ -327,6 +331,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     },
     attendance,
     team: teamRows,
+    departments,
     topOrders: topOrders.map((o) => ({
       id: String(o._id), orderNumber: o.orderNumber, client: o.clientSnapshot?.company || o.clientSnapshot?.name || '—',
       value: o.grandTotal || 0, advance: o.advancePaid || 0, due: o.balanceDue || 0, type: o.orderType || null, by: o.u?.[0]?.name || '—',
