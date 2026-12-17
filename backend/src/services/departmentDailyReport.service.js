@@ -10,6 +10,7 @@ const Prospect = require('../domains/sales/prospects/prospect.model');
 const Visit = require('../domains/field/visits/visit.model');
 const VendorPayment = require('../domains/vendors/vendorPayment.model');
 const Task = require('../domains/sales/task.model');
+const cashBook = require('./cashBook.service');
 
 const LIVE = { isDeleted: { $ne: true } };
 const CLOSED_ORDER = ['Draft', 'Pending_Approval', 'Cancelled', 'Canceled'];
@@ -233,6 +234,7 @@ exports.getDepartments = async ({ start, end, people, stateOf, team }) => {
     { $match: { isDeleted: { $ne: true }, status: { $in: ['Pending', 'Overdue'] } } },
     { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } },
   ]);
+  const book = await cashBook.getDay(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(start));
   const paidOut = vendorPays.reduce((s, r) => s + r.amount, 0);
   const paidOutCash = vendorPays.filter((r) => r._id.method === 'Cash').reduce((s, r) => s + r.amount, 0);
   departments.push({
@@ -249,6 +251,11 @@ exports.getDepartments = async ({ start, end, people, stateOf, team }) => {
       cashInHandChange: (cash?.cash || 0) - paidOutCash,
       vendorDue: vendorDue?.amount || 0,
       vendorDueCount: vendorDue?.count || 0,
+    },
+    book: {
+      totals: book.totals, cashInHand: book.cashInHand, expenses: book.expenses, credit: book.credit, otherIncome: book.otherIncome,
+      accounts: book.accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, opening: a.opening, in: a.in, out: a.out, closing: a.closing, notStarted: a.notStarted })),
+      receiptRule: book.receiptRule,
     },
     groups: [group('accounts', 'Accounts team', take(byRoles(ACCOUNTS_ROLES)), ACCOUNTS_COLS)],
   });

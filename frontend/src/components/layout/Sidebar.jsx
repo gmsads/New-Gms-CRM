@@ -5,7 +5,7 @@ import {
   PieChart, Sunrise, ClipboardList, Navigation, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
-  Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench
+  Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
@@ -237,6 +237,7 @@ const adminMenuConfig = [
       { title: 'Transactions', path: '/finance/transactions', icon: IndianRupee },
       { title: 'Refunds', path: '/finance/refunds', icon: IndianRupee },
       { title: 'Bank Accounts', path: '/finance/banks', icon: Landmark },
+      { title: 'Cash Book', path: '/finance/cash-book', icon: BookOpen },
       { title: 'Vendor Payments', path: '/vendors/payments', icon: Truck },
       { title: 'Revenue Reports', path: '/analytics/revenue', icon: BarChart2 }
     ]
@@ -568,6 +569,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Payments',      icon: IndianRupee,     path: '/approvals',  badge: paymentPendingCount > 0 ? paymentPendingCount.toString() : null },
     { title: 'Vendor Payments', icon: Truck,       path: '/vendors/payments', badge: null },
     { title: 'Bank Accounts', icon: Landmark,      path: '/finance/banks', badge: null },
+    { title: 'Cash Book',     icon: BookOpen,      path: '/finance/cash-book', badge: null },
     { title: 'Tasks',         icon: CheckSquare,     path: '/tasks',      badge: null },
     { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null },
 //     { title: 'Settings',      icon: Settings,        path: '/settings',   badge: null },

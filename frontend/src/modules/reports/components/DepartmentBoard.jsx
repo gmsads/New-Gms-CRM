@@ -104,6 +104,7 @@ export default function DepartmentBoard({ departments = [], owed, inr, AttChip, 
   if (!d) return null;
   const people = (x) => x.groups.reduce((s, g) => s + g.rows.length, 0);
   const m = d.money;
+  const b = d.book;
 
   return (
     <section className="rounded-3xl bg-white ring-1 ring-paper-200" aria-labelledby="dept-h">
@@ -123,18 +124,56 @@ export default function DepartmentBoard({ departments = [], owed, inr, AttChip, 
       <div role="tabpanel" className="pb-4">
         {m && (
           <div className="px-5 pt-4 space-y-3">
+            {b && b.accounts.length > 0 ? (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <MoneyLine label="Opening balance" value={inr(b.totals.opening)} sub={`Cash in hand ${inr(b.cashInHand.opening)}`} />
+                  <MoneyLine label="Money in" value={inr(b.totals.in)} tone="text-go-700" sub={`${inr(m.received)} from clients, ${inr(m.receivedCash)} in cash`} />
+                  <MoneyLine label="Money out" value={inr(b.totals.out)} tone="text-stop-700" sub={`${inr(m.vendorPaid)} vendors, ${inr(b.expenses.total)} expenses`} />
+                  <MoneyLine label="Closing balance" value={inr(b.totals.closing)} sub={`Cash in hand ${inr(b.cashInHand.closing)}`} />
+                </div>
+                <div className="overflow-x-auto rounded-2xl ring-1 ring-paper-100">
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-left text-xs text-paper-500 bg-paper-50">
+                      <th className="px-4 py-2 font-medium">Account</th><th className="px-3 py-2 font-medium text-right">Opening</th>
+                      <th className="px-3 py-2 font-medium text-right">In</th><th className="px-3 py-2 font-medium text-right">Out</th><th className="px-4 py-2 font-medium text-right">Closing</th>
+                    </tr></thead>
+                    <tbody>
+                      {b.accounts.map((a) => (
+                        <tr key={a.id} className="border-t border-paper-100">
+                          <td className="px-4 py-2"><span className="font-semibold text-ink-950">{a.name}</span> <span className="text-xs text-paper-400">{a.type}</span></td>
+                          {a.notStarted ? <td colSpan={4} className="px-4 py-2 text-right text-xs text-paper-400">Opens later</td> : (
+                            <>
+                              <td className="px-3 py-2 text-right tabular-nums">{inr(a.opening)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-go-700">{a.in ? inr(a.in) : '–'}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-stop-700">{a.out ? inr(a.out) : '–'}</td>
+                              <td className="px-4 py-2 text-right tabular-nums font-semibold text-ink-950">{inr(a.closing)}</td>
+                            </>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              <p className="rounded-2xl bg-gold-50 px-4 py-3 text-xs text-gold-900">
+                Add your cash box and bank accounts, with their opening balance, under <Link to="/finance/banks" className="font-semibold underline">Bank accounts</Link> to see opening and closing balances here.
+              </p>
+            )}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <MoneyLine label="Money received" value={inr(m.received)} sub={`${m.receivedCount} payments, ${inr(m.receivedCash)} in cash`} tone="text-go-700" />
-              <MoneyLine label="Paid to vendors" value={inr(m.vendorPaid)} sub={`${m.vendorPaidCount} payments, ${inr(m.vendorPaidCash)} in cash`} tone="text-stop-700" />
-              <MoneyLine label="Net for the day" value={`${m.net < 0 ? '−' : ''}${inr(Math.abs(m.net))}`} sub={`Cash in hand ${m.cashInHandChange < 0 ? 'down' : 'up'} ${inr(Math.abs(m.cashInHandChange))}`} />
-              <MoneyLine label="Credit given (clients owe us)" value={inr(owed?.amount)} sub={`${owed?.orders || 0} orders${owed?.over60 ? `, ${inr(owed.over60)} over 60 days` : ''}`} />
+              <MoneyLine label="Expenses" value={inr(b?.expenses.total)} tone={b?.expenses.total ? 'text-stop-700' : 'text-ink-950'}
+                sub={b?.expenses.byCategory.length ? b.expenses.byCategory.slice(0, 2).map((c) => `${c.category} ${inr(c.amount)}`).join(', ') : `This month ${inr(b?.expenses.monthTotal)}`} />
+              <MoneyLine label="Vendor payments" value={inr(m.vendorPaid)} sub={`${m.vendorPaidCount} payments, ${inr(m.vendorDue)} still owed`} />
+              <MoneyLine label="Credit given to others" value={inr(b?.credit.givenToday)} sub={`${inr(b?.credit.outstanding)} not yet returned`} />
+              <MoneyLine label="Clients owe us" value={inr(owed?.amount)} sub={`${owed?.orders || 0} orders${owed?.over60 ? `, ${inr(owed.over60)} over 60 days` : ''}`} />
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <MoneyLine label="We owe vendors" value={inr(m.vendorDue)} sub={`${m.vendorDueCount} unpaid bills`} />
-            </div>
-            <p className="flex gap-2 rounded-2xl bg-gold-50 px-4 py-3 text-xs text-gold-900">
+            <p className="flex gap-2 text-xs text-paper-500">
               <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Opening and closing bank balances and daily office expenses can't be shown yet: the CRM doesn't record expenses, or which bank account a client payment went into. <Link to="/finance/banks" className="font-semibold underline">Bank accounts</Link></span>
+              <span>
+                Expenses, credit and transfers come from the <Link to="/finance/cash-book" className="font-semibold text-ink-700 underline">Cash book</Link>.
+                {b?.receiptRule?.cash ? ` Client payments are counted into: cash to ${b.receiptRule.cash}, other methods to ${b.receiptRule.other}.` : ''}
+              </span>
             </p>
           </div>
         )}

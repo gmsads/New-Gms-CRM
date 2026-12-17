@@ -30,6 +30,7 @@ const ServiceExecutiveDashboard = React.lazy(() => import('./modules/service/exe
 const Analytics = React.lazy(() => import('./modules/admin/pages/BusinessIntelligence'));
 const VendorLayout = React.lazy(() => import('./modules/operations/vendors/layouts/VendorLayout'));
 const BankAccounts = React.lazy(() => import('./modules/finance/pages/BankAccounts'));
+const CashBook = React.lazy(() => import('./modules/finance/pages/CashBook'));
 const IT = React.lazy(() => import('./modules/it/pages/ITDashboard'));
 const AdminHR = React.lazy(() => import('./modules/admin/pages/AdminHRControl'));
 const ProductManagement = React.lazy(() => import('./modules/admin/pages/ProductManagement'));
@@ -286,6 +287,7 @@ const AppRoutes = () => {
           <Route path="operations/targets" element={guard(<ErrorBoundary><TargetAssignment /></ErrorBoundary>, ['COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'], ['TARGET_ASSIGNMENT'])} />
           <Route path="operations/teams" element={guard(<ErrorBoundary><TeamAssignment /></ErrorBoundary>)} />
           <Route path="finance/banks" element={guard(<ErrorBoundary><BankAccounts /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
+          <Route path="finance/cash-book" element={guard(<ErrorBoundary><CashBook /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
           <Route path="finance/transactions" element={<ComingSoon title="Transactions" />} />
           <Route path="finance/refunds" element={<ComingSoon title="Refunds" />} />
           <Route path="hr/inactive" element={<ComingSoon title="Inactive Employees" />} />
