@@ -8,6 +8,7 @@ import api from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import UserAvatar from '../../../components/common/UserAvatar';
 import { LOGO_GRADIENT } from '../../../components/ui/brand';
+import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { money, num, ROLE_LABEL, monthKey, shiftMonth } from '../../performance/pages/perfFormat';
 
 // HR Report: one month of attendance, lateness and leave per person, plus headcount,
@@ -99,6 +100,8 @@ export default function HRReports() {
   const { user } = useAuth();
   const token = user?.token;
   const [month, setMonth] = useState(monthKey());
+  const [mode, setMode] = useState('month'); // 'month' | 'custom'
+  const [dates, setDates] = useState({ from: '', to: '' });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -106,16 +109,26 @@ export default function HRReports() {
 
   useEffect(() => {
     let live = true;
-    api.get(`/analytics/hr?month=${month}`, token)
+    if (mode === 'custom' && !(dates.from && dates.to)) return undefined;
+    const q = mode === 'custom' ? `from=${dates.from}&to=${dates.to}` : `month=${month}`;
+    api.get(`/analytics/hr?${q}`, token)
       .then((r) => { if (live) { setData(r.data); setError(''); } })
       .catch((e) => { if (live) setError(e.message || 'Could not load the HR report.'); });
     return () => { live = false; };
-  }, [token, month, reload]);
+  }, [token, month, mode, dates.from, dates.to, reload]);
 
   const go = (by) => { setData(null); setMonth((m) => shiftMonth(m, by)); };
   const d = data;
   const t = d?.totals;
   const thisMonth = month === monthKey();
+  const custom = d?.month.kind === 'custom';
+  const span = custom ? 'in these dates' : 'this month';
+  const pickMode = (m) => {
+    setData(null);
+    setMode(m);
+    if (m === 'custom' && !dates.from) setDates({ from: `${month}-01`, to: thisMonth ? new Date().toLocaleDateString('en-CA') : new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).toLocaleDateString('en-CA') });
+  };
+  const tab = (on) => `h-9 px-3 rounded-lg text-sm font-semibold ${on ? 'bg-white text-ink-950 shadow-sm' : 'text-paper-600 hover:text-ink-900'}`;
   const rows = d ? d.people.filter((p) => p.tracked).filter((p) => !onlyIssues || p.lateDays > 0 || p.absentDays > 0 || (p.attendancePct ?? 100) < 90) : [];
   const maxDaily = 100;
 
@@ -129,10 +142,20 @@ export default function HRReports() {
             <p className="text-sm text-paper-500">Attendance, leave, people and hiring{d ? `, ${d.month.label}` : ''}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <div role="tablist" aria-label="Period" className="flex gap-1 rounded-xl bg-paper-100 p-1">
+            <button type="button" role="tab" aria-selected={mode === 'month'} onClick={() => pickMode('month')} className={tab(mode === 'month')}>Month</button>
+            <button type="button" role="tab" aria-selected={mode === 'custom'} onClick={() => pickMode('custom')} className={tab(mode === 'custom')}>Custom dates</button>
+          </div>
+          {mode === 'custom' ? (
+            <DateRangeFields from={dates.from} to={dates.to} onChange={(r) => { setData(null); setDates(r); }} className="w-full sm:w-[340px]" fieldClassName="!h-11 !rounded-xl" />
+          ) : (
+          <>
           <button type="button" onClick={() => go(-1)} className="h-11 w-11 rounded-xl ring-1 ring-paper-200 bg-white flex items-center justify-center text-ink-700 hover:bg-paper-50" aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></button>
           <div className="h-11 min-w-[150px] px-4 rounded-xl ring-1 ring-paper-200 bg-white flex items-center justify-center font-semibold text-ink-950">{d?.month.label || month}</div>
           <button type="button" onClick={() => go(1)} disabled={thisMonth} className="h-11 w-11 rounded-xl ring-1 ring-paper-200 bg-white flex items-center justify-center text-ink-700 hover:bg-paper-50 disabled:opacity-40" aria-label="Next month"><ChevronRight className="h-4 w-4" /></button>
+          </>
+          )}
           <button type="button" onClick={() => setReload((n) => n + 1)} className="h-11 w-11 rounded-xl ring-1 ring-paper-200 bg-white flex items-center justify-center text-ink-700 hover:bg-paper-50" aria-label="Refresh"><RefreshCw className="h-4 w-4" /></button>
         </div>
       </header>
@@ -166,7 +189,7 @@ export default function HRReports() {
               ) : <Empty>No leave requests waiting.</Empty>}
             </Section>
 
-            <Section id="late" title="Late again and again" sub="Late on 3 or more days this month.">
+            <Section id="late" title="Late again and again" sub={`Late on 3 or more days ${span}.`}>
               {d.repeatLate.length ? (
                 <ul className="divide-y divide-paper-100">
                   {d.repeatLate.map((p) => <PersonLine key={p.id} p={p} right={<><div className="font-semibold text-gold-700">{p.lateDays} days</div><div className="text-xs text-paper-500">{p.avgLateMinutes} min on average</div></>} />)}
@@ -194,7 +217,7 @@ export default function HRReports() {
             </div>
           </Section>
 
-          <Section id="ppl" title="Everyone's month" sub="Each square is one working day."
+          <Section id="ppl" title={custom ? 'Everyone, day by day' : "Everyone's month"} sub="Each square is one working day."
             action={<label className="flex items-center gap-2 text-sm text-paper-600 whitespace-nowrap"><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} className="h-4 w-4 rounded" />Only people with issues</label>}>
             {rows.length ? (
               <div className="overflow-x-auto -mx-2">
@@ -215,14 +238,14 @@ export default function HRReports() {
                   </tbody>
                 </table>
               </div>
-            ) : <Empty>{onlyIssues ? 'No one has late, absent or low-attendance days.' : 'No attendance was recorded this month.'}</Empty>}
+            ) : <Empty>{onlyIssues ? 'No one has late, absent or low-attendance days.' : `No attendance was recorded ${span}.`}</Empty>}
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-paper-600">
               {['ON_TIME', 'LATE', 'HALF_DAY', 'WFH', 'LEAVE', 'ABSENT', 'UNMARKED'].map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className={`h-3 w-2.5 rounded-[3px] ${DAY_STATE[k].cls}`} />{DAY_STATE[k].label}</span>)}
             </div>
             {d.notTracked.length > 0 && (
               <div className="mt-4 flex gap-2 rounded-2xl bg-gold-50 px-4 py-3 text-sm text-gold-900">
                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
-                <span>{d.notTracked.length} people have no attendance at all this month, so they are left out of the numbers above: {d.notTracked.slice(0, 8).map((p) => p.name).join(', ')}{d.notTracked.length > 8 ? ` and ${d.notTracked.length - 8} more` : ''}.</span>
+                <span>{d.notTracked.length} people have no attendance at all {span}, so they are left out of the numbers above: {d.notTracked.slice(0, 8).map((p) => p.name).join(', ')}{d.notTracked.length > 8 ? ` and ${d.notTracked.length - 8} more` : ''}.</span>
               </div>
             )}
           </Section>
@@ -262,7 +285,7 @@ export default function HRReports() {
               )}
             </Section>
 
-            <Section id="head" title="People" sub={`${num(d.headcount.start)} at the start of the month, ${num(d.headcount.end)} now.`}>
+            <Section id="head" title="People" sub={`${num(d.headcount.start)} at the start${custom ? '' : ' of the month'}, ${num(d.headcount.end)} ${d.month.isCurrent ? 'now' : 'at the end'}.`}>
               <div className="grid grid-cols-3 gap-3">
                 <Tile icon={UserPlus} label="Joined" value={num(d.headcount.joined.length)} />
                 <Tile icon={UserMinus} label="Resigned" value={num(d.headcount.exits.length)} sub={d.headcount.attritionPct ? `${d.headcount.attritionPct}% of staff` : null} />

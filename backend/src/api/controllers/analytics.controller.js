@@ -299,7 +299,8 @@ exports.getConversionReport = async (req, res) => {
 const hrReport = require('../../services/hrReport.service');
 exports.getHrReport = async (req, res) => {
   try {
-    const data = await hrReport.getHrReport(req.user, req.query.month);
+    const { month, from, to } = req.query;
+    const data = await hrReport.getHrReport(req.user, { month, from, to });
     res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

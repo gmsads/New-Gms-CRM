@@ -138,7 +138,6 @@ const menuConfig = [
 // Sub-item titles double as permission keys (see permissionMapping), so keep them stable.
 const adminMenuConfig = [
   { section: 'Overview', title: 'Dashboard', icon: LayoutDashboard, path: '/' },
-  { section: 'Overview', title: 'Approvals', icon: ShieldCheck, path: '/approvals' },
   {
     section: 'Overview',
     title: 'Reports',

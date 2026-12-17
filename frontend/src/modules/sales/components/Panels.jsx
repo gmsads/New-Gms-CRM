@@ -18,6 +18,8 @@ import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
 import CustomerInformationForm from '../../../components/common/CustomerInformationForm';
+import DateRangeFields from '../../../components/ui/DateRangeFields';
+import { inDateRange } from '../../../components/ui/dateRange';
 import OrderCard from './OrderCard';
 
 import { API_BASE } from '../../../utils/apiBase';
@@ -171,6 +173,11 @@ export const OrderList = ({
   });
   const [monthFilter, setMonthFilter] = useState(searchParams.get('month') || 'All Months');
   const [yearFilter, setYearFilter] = useState(searchParams.get('year') || 'All Years');
+  // Custom dates (From – To). Picking dates clears Year/Month, and the other way round.
+  const [dateRange, setDateRange] = useState({ from: searchParams.get('dateFrom') || '', to: searchParams.get('dateTo') || '' });
+  const pickDates = (r) => { setDateRange(r); if (r.from || r.to) { setYearFilter('All Years'); setMonthFilter('All Months'); } };
+  const pickYear = (v) => { setYearFilter(v); setDateRange({ from: '', to: '' }); };
+  const pickMonth = (v) => { setMonthFilter(v); setDateRange({ from: '', to: '' }); };
   const [employeeFilter, setEmployeeFilter] = useState(searchParams.get('employee') || 'All Employees');
   const [showFilters, setShowFilters] = useState(false);
   const months = ['All Months', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -178,6 +185,7 @@ export const OrderList = ({
   const activeFiltersCount = [
     yearFilter !== 'All Years',
     monthFilter !== 'All Months',
+    !!(dateRange.from || dateRange.to),
     typeFilter !== 'All',
     paymentFilter !== 'All',
     employeeFilter !== 'All Employees'
@@ -196,6 +204,8 @@ export const OrderList = ({
         paymentStatus: paymentFilter,
         month: monthFilter,
         year: yearFilter,
+        dateFrom: dateRange.from,
+        dateTo: dateRange.to,
         employee: employeeFilter,
         verificationStatus: verificationTab,
         hideCompleted
@@ -207,13 +217,15 @@ export const OrderList = ({
       if (paymentFilter !== 'All') params.set('paymentStatus', paymentFilter); else params.delete('paymentStatus');
       if (monthFilter !== 'All Months') params.set('month', monthFilter); else params.delete('month');
       if (yearFilter !== 'All Years') params.set('year', yearFilter); else params.delete('year');
+      if (dateRange.from) params.set('dateFrom', dateRange.from); else params.delete('dateFrom');
+      if (dateRange.to) params.set('dateTo', dateRange.to); else params.delete('dateTo');
       if (employeeFilter !== 'All Employees') params.set('employee', employeeFilter); else params.delete('employee');
       if (verificationTab !== 'All') params.set('verificationStatus', verificationTab); else params.delete('verificationStatus');
 
       setSearchParams(params, { replace: true });
     }, 350);
     return () => clearTimeout(timer);
-  }, [search, typeFilter, paymentFilter, monthFilter, yearFilter, employeeFilter, verificationTab, hideCompleted]);
+  }, [search, typeFilter, paymentFilter, monthFilter, yearFilter, dateRange.from, dateRange.to, employeeFilter, verificationTab, hideCompleted]);
 
   const filteredOrders = serverSideFiltering ? (orders || []).filter(o => {
     const isSalesExec = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user?.role);
@@ -236,9 +248,12 @@ export const OrderList = ({
     }
     const empName = o.salesExec?.name || o.salesExec;
     const matchEmployee = employeeFilter === 'All Employees' || String(empName || '').toLowerCase() === String(employeeFilter).toLowerCase();
+    const oDate = o.createdAt || o.date;
+    const matchYear = yearFilter === 'All Years' || new Date(oDate || Date.now()).getFullYear() === Number(yearFilter);
+    const matchDates = inDateRange(oDate, dateRange.from, dateRange.to);
     const matchHide = hideCompleted ? !['Completed', 'Cancelled'].includes(o.status) : true;
     const matchVerification = verificationTab === 'All' || o.verificationStatus === 'Pending';
-    return matchSearch && matchType && matchPayment && matchMonth && matchEmployee && matchHide && matchVerification;
+    return matchSearch && matchType && matchPayment && matchMonth && matchYear && matchDates && matchEmployee && matchHide && matchVerification;
   });
 
   const observer = useRef();
@@ -302,7 +317,7 @@ export const OrderList = ({
           <div className={`${showFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mt-3 sm:mt-0 sm:mb-4`}>
             <div className="flex flex-col gap-1.5 min-w-0">
               <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Year:</label>
-              <select value={yearFilter} onChange={e => setYearFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
+              <select value={yearFilter} onChange={e => pickYear(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 <option>All Years</option>
                 <option>2026</option>
                 <option>2025</option>
@@ -310,9 +325,13 @@ export const OrderList = ({
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">
               <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Month:</label>
-              <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
+              <select value={monthFilter} onChange={e => pickMonth(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 {months.map(m => <option key={m} value={m}>{m}</option>)}
               </select>
+            </div>
+            <div className="col-span-2 flex flex-col gap-1.5 min-w-0">
+              <span className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Or pick dates:</span>
+              <DateRangeFields from={dateRange.from} to={dateRange.to} onChange={pickDates} />
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">
               <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Order Type:</label>

@@ -17,7 +17,7 @@ const JobOpening = require('../domains/hr/jobOpening.model');
 const Candidate = require('../domains/hr/candidate.model');
 const Payslip = require('../domains/hr/payslip.model');
 const { EXEMPT_ROLES } = require('./selfAttendance.service');
-const { monthWindow, RULES } = require('./performanceReport.service');
+const { periodWindow, RULES } = require('./performanceReport.service');
 const { lateMinutes, DEFAULT_DAY } = require('./lateness');
 const { DAY_MS } = require('./orderAttention');
 
@@ -43,11 +43,12 @@ function keysBetween(a, b) {
   return out;
 }
 
-exports.getHrReport = async (viewer, month, now = new Date()) => {
-  const win = monthWindow(month, TZ, now);
+exports.getHrReport = async (viewer, period, now = new Date()) => {
+  const win = periodWindow(period, TZ, now);
   const { start, end } = win;
   const todayKey = istKey(now);
-  const showPay = PAY_ROLES.includes(viewer.role);
+  // Payslips are per month, so pay totals only show when a whole month is chosen.
+  const showPay = PAY_ROLES.includes(viewer.role) && win.kind === 'month';
 
   // Staff: everyone except owners/vendors, active now or left during the month.
   const users = await User.find({
@@ -224,7 +225,7 @@ exports.getHrReport = async (viewer, month, now = new Date()) => {
   const in30 = new Date(now.getTime() + 30 * DAY_MS);
 
   const report = {
-    month: { key: win.key, label: win.label, isCurrent: win.isCurrent, isFuture: win.isFuture },
+    month: { key: win.key, kind: win.kind, label: win.label, from: win.firstKey, to: win.lastKey, isCurrent: win.isCurrent, isFuture: win.isFuture },
     totals,
     departments,
     people: people.map(({ calendar, ...p }) => ({ ...p, calendar })),

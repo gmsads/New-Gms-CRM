@@ -842,6 +842,9 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
       if (customFilters.paymentStatus && customFilters.paymentStatus !== 'All') params.paymentStatus = customFilters.paymentStatus;
       if (customFilters.month && customFilters.month !== 'All Months') params.month = customFilters.month;
       if (customFilters.year && customFilters.year !== 'All Years') params.year = customFilters.year;
+      // Custom dates: whole IST days, the To day included.
+      if (customFilters.dateFrom) params.from = new Date(`${customFilters.dateFrom}T00:00:00+05:30`).toISOString();
+      if (customFilters.dateTo) params.to = new Date(new Date(`${customFilters.dateTo}T00:00:00+05:30`).getTime() + 864e5).toISOString();
       if (customFilters.employee && customFilters.employee !== 'All Employees') params.salesExecName = customFilters.employee;
       if (customFilters.verificationStatus && customFilters.verificationStatus !== 'All') params.verificationStatus = customFilters.verificationStatus;
       if (customFilters.hideCompleted) params.hideCompleted = 'true';
