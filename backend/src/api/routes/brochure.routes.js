@@ -9,8 +9,8 @@ router.use(protect);
 router.get('/', ctrl.list);
 router.get('/categories', ctrl.listCategories);
 router.get('/history', ctrl.history);
-router.post('/', upload.fields([{ name: 'brochure', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), ctrl.create);
-router.patch('/:id', upload.fields([{ name: 'brochure', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]), ctrl.update);
+router.post('/', upload.brochureUpload, ctrl.create);
+router.patch('/:id', upload.brochureUpload, ctrl.update);
 router.delete('/:id', ctrl.remove);
 router.post('/send', ctrl.send);
 

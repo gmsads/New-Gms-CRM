@@ -476,10 +476,14 @@ class AppointmentWorkflowService {
       .sort({ createdAt: 1 });
   }
 
-  async getStats(user) {
+  // scope 'mine': only appointments this user created (their own Appointments menu).
+  // scope 'team': the team's appointments, not counting ones this user created.
+  async getStats(user, { scope } = {}) {
     try {
       const query = { status: 'PENDING' };
-      if (user) {
+      if (user && scope === 'mine') {
+        query.createdBy = user._id;
+      } else if (user) {
         const accessibleIds = await getAccessibleUserIds(user);
         if (accessibleIds) {
           query.$or = [
@@ -488,6 +492,7 @@ class AppointmentWorkflowService {
           ];
         }
       }
+      if (user && scope === 'team') query.$and = [{ createdBy: { $ne: user._id } }];
       const pendingCount = await appointmentRepo.countDocuments(query);
       return { pendingCount };
     } catch (err) {

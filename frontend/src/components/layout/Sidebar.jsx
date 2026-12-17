@@ -433,6 +433,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const [prospectCount, setProspectCount] = useState(0);
   const [orderCount, setOrderCount] = useState(0);
   const [appointmentCount, setAppointmentCount] = useState(0);
+  const [teamAppointmentCount, setTeamAppointmentCount] = useState(0);
   const [appointmentFollowupCount, setAppointmentFollowupCount] = useState(0);
   const [approvalCount, setApprovalCount] = useState(0);            // orders + leaves waiting
   const [advanceApprovalCount, setAdvanceApprovalCount] = useState(0); // orders only (advance payment)
@@ -477,9 +478,18 @@ const Sidebar = ({ isOpen, setOpen }) => {
 
       // ── Appointments
       if (['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'FIELD_EXEC', 'SALES_EXEC', 'SR_SALES_EXEC', 'AGENT'].includes(user.role)) {
-        if (['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role)) {
+        if (['ADMIN', 'MD_CEO'].includes(user.role)) {
           appointmentApi.stats(token).then(res => {
             if (res.success) setAppointmentCount(res.pendingCount);
+          }).catch(console.error);
+        }
+        // Sales managers: their own appointments on 'Appointments', the team's on 'Team Appointments'.
+        if (['SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role)) {
+          appointmentApi.stats({ scope: 'mine' }, token).then(res => {
+            if (res.success) setAppointmentCount(res.pendingCount);
+          }).catch(console.error);
+          appointmentApi.stats({ scope: 'team' }, token).then(res => {
+            if (res.success) setTeamAppointmentCount(res.pendingCount);
           }).catch(console.error);
         }
       }
@@ -808,7 +818,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
       ]
     },
     { title: 'Team Approvals',  icon: ShieldCheck,   path: '/manager/team-approvals' },
-    { title: 'Team Appointments', icon: Calendar,    path: '/manager/team-appointments' },
+    { title: 'Team Appointments', icon: Calendar,    path: '/manager/team-appointments', badge: teamAppointmentCount > 0 ? teamAppointmentCount.toString() : null },
     { title: 'Team Day Report', icon: ClipboardList, path: '/reports/sales-daily' },
     { title: 'Team Field Tracking', icon: Navigation, path: '/reports/field-tracking' },
     { title: 'Team Daily Visit Reports', icon: Clock, path: '/daily-reports' },

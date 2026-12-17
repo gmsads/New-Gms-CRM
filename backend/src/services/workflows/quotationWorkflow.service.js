@@ -61,6 +61,30 @@ class QuotationWorkflowService {
     if (template) {
       quoteData.templateSnapshot = template.toObject();
     }
+    // Bank and QR choices made on this quotation (shown or hidden, UPI ID, QR picture).
+    const pay = data.paymentDetails;
+    delete quoteData.paymentDetails;
+    if (pay && typeof pay === 'object') {
+      const snap = quoteData.templateSnapshot || {};
+      const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+      if (pay.showBank === false) {
+        snap.bankAccounts = [];
+        snap.bankDetails = {};
+      } else if (pay.bank && typeof pay.bank === 'object' && str(pay.bank.accountNumber, 30)) {
+        snap.bankAccounts = [];
+        snap.bankDetails = {
+          accountName: str(pay.bank.accountName), accountNumber: str(pay.bank.accountNumber, 30),
+          ifscCode: str(pay.bank.ifsc, 20).toUpperCase(), bankName: str(pay.bank.bankName), branch: str(pay.bank.branch),
+        };
+      }
+      const img = str(pay.qrImageUrl, 400000);
+      snap.qrCode = {
+        enabled: pay.showQR !== false && !!(str(pay.upiId, 80) || img),
+        upiId: str(pay.upiId, 80),
+        imageUrl: /^(data:image\/(png|jpe?g|webp);base64,|https?:\/\/|\/uploads\/)/.test(img) ? img : '',
+      };
+      quoteData.templateSnapshot = snap;
+    }
 
     // Set audit fields
     quoteData.createdBy = creatorId;

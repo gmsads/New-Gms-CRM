@@ -19,6 +19,7 @@ router.use(protect);
 
 router.get('/',        can('orders:read'),   ctrl.list);
 router.get('/search',  can('orders:read'),   ctrl.searchClient);
+router.get('/returning', can('orders:read'), ctrl.returningClient);
 router.get('/stats',   can('orders:read'),   ctrl.stats);
 router.get('/:id',     can('orders:read'),   ownSalesOrder, ctrl.getOne);
 

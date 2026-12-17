@@ -112,3 +112,30 @@ const designUpload = (fieldName) => (req, res, next) => {
 module.exports.designUpload = designUpload;
 module.exports.DESIGN_MAX_MB = DESIGN_MAX_MB;
 module.exports.DESIGN_EXTENSIONS = DESIGN_EXTENSIONS;
+
+// ── Brochures (catalogs) ───────────────────────────────────────────────────────
+// Catalog PDFs are often bigger than the 10 MB general limit, so they get their own.
+const BROCHURE_MAX_MB = Number(process.env.BROCHURE_UPLOAD_MAX_MB) || 50;
+const brochureMulter = multer({
+  storage,
+  limits: { fileSize: BROCHURE_MAX_MB * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const ok = file.fieldname === 'thumbnail' ? ['.jpg', '.jpeg', '.png', '.webp'] : ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+    if (ok.includes(ext)) return cb(null, true);
+    const err = new Error(`${ext || 'This'} files can't be used here. Allowed: ${ok.join(', ')}`);
+    err.status = 400;
+    cb(err, false);
+  },
+});
+const brochureUpload = (req, res, next) => {
+  brochureMulter.fields([{ name: 'brochure', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }])(req, res, (err) => {
+    if (!err) return keepFiles(req, res, () => sanitizeBody(req, res, next));
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ success: false, message: `This file is too big. The limit is ${BROCHURE_MAX_MB} MB.` });
+    }
+    return res.status(err.status || 400).json({ success: false, message: err.message });
+  });
+};
+module.exports.brochureUpload = brochureUpload;
+module.exports.BROCHURE_MAX_MB = BROCHURE_MAX_MB;

@@ -222,7 +222,7 @@ const CostManagement = () => {
                     {ct.name}
                   </th>
                 ))}
-                <th className="px-6 py-5 text-xs font-black text-slate-500 uppercase tracking-widest bg-slate-100/50">Base Cost</th>
+                <th className="px-6 py-5 text-xs font-black text-slate-500 uppercase tracking-widest bg-slate-100/50 whitespace-nowrap min-w-[120px]">Base Cost</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -241,16 +241,11 @@ const CostManagement = () => {
                 </tr>
               ) : filteredPrices.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/50 transition-all duration-300">
-                  <td className="sticky left-0 bg-white group-hover:bg-slate-50/50 z-10 px-6 py-5 border-r border-slate-100 min-w-[240px]">
-                    <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-bold text-xs border border-indigo-100">
-                        {item.variant}
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900 leading-none">{item.product}</p>
-                        <p className="text-[10px] font-black text-indigo-500 uppercase mt-1 tracking-tighter">Variant: {item.variant}</p>
-                      </div>
-                    </div>
+                  <td className="sticky left-0 bg-white group-hover:bg-slate-50/50 z-10 px-6 py-5 border-r border-slate-100 min-w-[220px] max-w-[280px]">
+                    <p className="font-bold text-slate-900 leading-snug">{item.product}</p>
+                    {item.variant && item.variant !== item.product && (
+                      <p className="mt-1 text-[11px] font-semibold text-indigo-500 break-all">{item.variant}</p>
+                    )}
                   </td>
                   
                   {/* Dynamic Pricing Cells */}
@@ -263,8 +258,8 @@ const CostManagement = () => {
                     />
                   ))}
                   
-                  <td className="px-6 py-5 bg-slate-50 font-black text-slate-600 text-sm">
-                    ₹{item.baseCost.toLocaleString()}
+                  <td className="px-6 py-5 bg-slate-50 font-black text-slate-600 text-sm whitespace-nowrap tabular-nums">
+                    ₹{Number(item.baseCost || 0).toLocaleString('en-IN')}
                   </td>
                 </tr>
               ))}

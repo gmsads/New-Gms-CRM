@@ -4,7 +4,7 @@ import { SharedAppointmentCard } from '../ui/SharedAppointmentCard';
 import { AppointmentEmptyState } from '../ui/AppointmentEmptyState';
 import { useAuth } from '../../../../../context/AuthContext';
 
-export const AppointmentsPage = ({ appointments, loading, onAssign, onCreateOrder }) => {
+export const AppointmentsPage = ({ appointments, loading, onAssign, onCreateOrder, isTeamMode = false }) => {
   const { user } = useAuth();
   
   if (loading) {
@@ -52,14 +52,14 @@ export const AppointmentsPage = ({ appointments, loading, onAssign, onCreateOrde
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Appointments Management</h1>
           <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">
-            {canAssign ? 'Team Appointments' : 'Appointments Created By Me'}
+            {isTeamMode ? 'Team Appointments' : 'Appointments I created'}
           </p>
         </div>
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {appointments.length === 0 ? (
-          <AppointmentEmptyState message="No appointments scheduled" />
+          <AppointmentEmptyState message={isTeamMode ? "No team appointments" : "You have not created any appointments yet"} />
         ) : (
           appointments.map(apt => (
             <SharedAppointmentCard 

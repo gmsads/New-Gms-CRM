@@ -45,6 +45,9 @@ exports.create = async (req, res) => {
     const brochureId = `BRC-${String(count + 1).padStart(3, '0')}`;
     
     let { fileUrl, thumbnailUrl, ...restBody } = req.body;
+    // Files must come as uploads; never store file contents inside the database record.
+    if (typeof fileUrl === 'string' && fileUrl.startsWith('data:')) fileUrl = undefined;
+    if (typeof thumbnailUrl === 'string' && thumbnailUrl.startsWith('data:')) thumbnailUrl = undefined;
     
     const hostUrl = `${req.protocol}://${req.get('host')}`;
     
@@ -58,6 +61,7 @@ exports.create = async (req, res) => {
       }
     }
 
+    if (!fileUrl) return res.status(400).json({ success: false, message: 'Please choose a brochure file.' });
     const brochure = new Brochure({
       ...restBody,
       fileUrl,
@@ -81,6 +85,9 @@ exports.update = async (req, res) => {
     }
     
     let { fileUrl, thumbnailUrl, ...restBody } = req.body;
+    // Files must come as uploads; never store file contents inside the database record.
+    if (typeof fileUrl === 'string' && fileUrl.startsWith('data:')) fileUrl = undefined;
+    if (typeof thumbnailUrl === 'string' && thumbnailUrl.startsWith('data:')) thumbnailUrl = undefined;
     const existing = await Brochure.findById(req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Brochure not found' });
     

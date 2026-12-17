@@ -385,40 +385,39 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
     language: initialData?.language || 'English' 
   });
   const [loading, setLoading] = useState(false);
-  const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
-  const [uploadingFile, setUploadingFile] = useState(false);
 
-  const handleFileChange = async (e, type) => {
+  // Files are sent as a normal file upload (not as text inside JSON), so big PDFs work.
+  const [files, setFiles] = useState({ brochure: null, thumbnail: null });
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    brochureApi.categories(user.token)
+      .then((r) => setCategories((r.data || []).filter((c) => c.status !== 'INACTIVE').map((c) => c.name)))
+      .catch(() => {});
+  }, [user.token]);
+  const categoryOptions = [...new Set([...(categories.length ? categories : ['Sign Boards', 'Flex Printing', 'LED Boards', 'Digital Marketing', 'Branding']), formData.category].filter(Boolean))];
+
+  const handleFileChange = (e, type) => {
     const file = e.target.files[0];
     if (!file) return;
-
-    if (type === 'thumbnail') setUploadingThumbnail(true);
-    else setUploadingFile(true);
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (type === 'thumbnail') {
-        setFormData(prev => ({ ...prev, thumbnailUrl: reader.result }));
-        setUploadingThumbnail(false);
-      } else {
-        setFormData(prev => ({ ...prev, fileUrl: reader.result }));
-        setUploadingFile(false);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 50 * 1024 * 1024) { alert('This file is too big. The limit is 50 MB.'); e.target.value = ''; return; }
+    if (type === 'thumbnail') {
+      setFiles((f) => ({ ...f, thumbnail: file }));
+      setFormData((prev) => ({ ...prev, thumbnailUrl: URL.createObjectURL(file) }));
+    } else {
+      setFiles((f) => ({ ...f, brochure: file }));
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.fileUrl) return alert('Please upload a brochure file');
+    if (!files.brochure && !formData.fileUrl) return alert('Please choose a brochure file');
     setLoading(true);
     try {
-      let res;
-      if (isEdit) {
-        res = await brochureApi.update(initialData._id, formData, user.token);
-      } else {
-        res = await brochureApi.create(formData, user.token);
-      }
+      const body = new FormData();
+      ['title', 'category', 'description', 'language'].forEach((k) => body.append(k, formData[k] || ''));
+      if (files.brochure) body.append('brochure', files.brochure);
+      if (files.thumbnail) body.append('thumbnail', files.thumbnail);
+      const res = isEdit ? await brochureApi.update(initialData._id, body, user.token) : await brochureApi.create(body, user.token);
       if (res.success) {
         onSaved();
         onClose();
@@ -441,7 +440,7 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
            <button onClick={onClose} className="h-12 w-12 rounded-2xl bg-white border flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all"><XCircle className="h-6 w-6" /></button>
         </div>
         
-        <form onSubmit={handleSubmit} className="p-10 grid grid-cols-2 gap-8">
+        <form onSubmit={handleSubmit} className="p-6 sm:p-10 grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-8 max-h-[75vh] overflow-y-auto">
            <div className="space-y-6">
               <div>
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 block">Catalog Title *</label>
@@ -450,7 +449,7 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
               <div>
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 block">Category *</label>
                 <select className="w-full h-12 px-4 rounded-xl border bg-slate-50 outline-none font-bold" value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})}>
-                  <option>Sign Boards</option><option>Flex Printing</option><option>LED Boards</option><option>Digital Marketing</option><option>Branding</option>
+                  {categoryOptions.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div>
@@ -465,14 +464,14 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
                 <div className="relative h-12">
                    <input 
                      type="file" 
-                     accept=".pdf,image/*" 
+                     accept=".pdf,.jpg,.jpeg,.png,.webp" 
                      onChange={(e) => handleFileChange(e, 'file')}
                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" 
                    />
-                   <div className={`h-full w-full border-2 border-dashed rounded-xl flex items-center px-4 gap-2 transition-colors ${formData.fileUrl ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
-                      {uploadingFile ? <RefreshCw className="h-4 w-4 animate-spin text-blue-500" /> : <Upload className={`h-4 w-4 ${formData.fileUrl ? 'text-emerald-500' : 'text-slate-400'}`} />}
+                   <div className={`h-full w-full border-2 border-dashed rounded-xl flex items-center px-4 gap-2 transition-colors ${files.brochure || formData.fileUrl ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
+                      <Upload className={`h-4 w-4 ${files.brochure || formData.fileUrl ? 'text-emerald-500' : 'text-slate-400'}`} />
                       <span className="text-xs font-bold text-slate-600 truncate">
-                        {formData.fileUrl ? (formData.fileUrl.startsWith('data:') ? 'New file selected ✓' : 'Existing file ✓') : 'Choose brochure file...'}
+                        {files.brochure ? `${files.brochure.name} (${(files.brochure.size / 1048576).toFixed(1)} MB) ✓` : formData.fileUrl ? 'Existing file ✓' : 'Choose brochure file (PDF or image, up to 50 MB)'}
                       </span>
                    </div>
                 </div>
@@ -491,7 +490,7 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
                         <img src={formData.thumbnailUrl} className="h-full w-full object-cover rounded-2xl" />
                       ) : (
                         <>
-                          {uploadingThumbnail ? <RefreshCw className="h-5 w-5 animate-spin text-blue-500" /> : <Image className="h-5 w-5 text-slate-300" />}
+                          <Image className="h-5 w-5 text-slate-300" />
                           <span className="text-[10px] font-bold text-slate-400 uppercase">Click to upload</span>
                         </>
                       )}
@@ -504,7 +503,7 @@ const BrochureUploadModal = ({ user, initialData, onClose, onSaved }) => {
               </div>
            </div>
 
-           <div className="col-span-2 pt-6">
+           <div className="sm:col-span-2 pt-2 sm:pt-6">
               <button disabled={loading} type="submit" className="w-full h-14 bg-slate-900 text-white rounded-2xl font-black flex items-center justify-center gap-3 hover:bg-blue-600 transition-all shadow-xl">
                  {loading ? <RefreshCw className="h-6 w-6 animate-spin" /> : <><CheckCircle className="h-6 w-6" /> {isEdit ? 'Save Changes' : 'Publish Catalog'}</>}
               </button>

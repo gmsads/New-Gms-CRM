@@ -8,17 +8,9 @@ exports.getTemplate = async (req, res) => {
       template = new Template({
         name: 'Standard Template',
         isDefault: true,
-        companyName: 'GMS CRM Ltd.',
-        address: '123 Business Avenue, Tech Park',
-        gstNumber: '27AABCU9603R1ZX',
-        panNumber: 'AABCU9603R',
-        regNumber: 'REG-2024-GMS-881',
-        bankDetails: {
-          bankName: 'HDFC Bank',
-          accountNumber: '50200012345678',
-          ifscCode: 'HDFC0001234',
-          branch: 'Main Branch'
-        },
+        companyName: 'Your Company Name', // a clear placeholder until the admin sets the real one
+        // No sample GST, address or bank details: made-up numbers must never print on a real quotation.
+        // The admin fills these in under Quotation branding.
 
         taxSettings: {
           enableGst: true,

@@ -103,7 +103,7 @@ exports.getTimeline = async (req, res) => {
 // ── GET /api/appointments/stats ───────────────────────────────────────────────
 exports.getStats = async (req, res) => {
   try {
-    const stats = await appointmentWorkflow.getStats(req.user);
+    const stats = await appointmentWorkflow.getStats(req.user, { scope: req.query.scope });
     res.json({ success: true, ...stats });
   } catch (err) {
     fail(res, err, 'stats');

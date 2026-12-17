@@ -1288,3 +1288,25 @@ exports.addPayment = async (req, res) => {
     res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 };
+
+// GET /api/orders/returning?prospect=<id>&phone=<10 digits>&exclude=<orderId>
+// Has this client ordered before? Then a new order is a renewal (renewal prices).
+// Answers only yes/no and how many, so it can check the whole company's orders.
+exports.returningClient = async (req, res) => {
+  try {
+    const or = [];
+    const { prospect, client, exclude } = req.query;
+    const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
+    if (isId(prospect)) or.push({ prospect });
+    if (isId(client)) or.push({ client });
+    const digits = String(req.query.phone || '').replace(/\D/g, '').slice(-10);
+    if (digits.length === 10) or.push({ 'clientSnapshot.phone': { $regex: `${digits}$` } });
+    if (!or.length) return res.json({ success: true, data: { returning: false, count: 0 } });
+    const filter = { $or: or, status: { $nin: ['Cancelled', 'Canceled'] } };
+    if (isId(exclude)) filter._id = { $ne: exclude };
+    const count = await Order.countDocuments(filter);
+    return res.json({ success: true, data: { returning: count > 0, count } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};

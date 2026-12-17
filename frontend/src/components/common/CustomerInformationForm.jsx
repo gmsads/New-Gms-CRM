@@ -1,73 +1,93 @@
 import React from 'react';
+import PincodePlaces from './PincodePlaces';
 
-const AddressFields = ({ prefix, title, address, onAddressChange, disabled, errors }) => (
-  <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-100 mt-4">
-    <h4 className="font-semibold text-slate-800 text-sm border-b pb-2">{title}</h4>
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div className="md:col-span-2">
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Address Line 1</label>
-        <input
-          value={address?.line1 || ''}
-          onChange={(e) => onAddressChange('line1', e.target.value)}
-          disabled={disabled}
-          placeholder="House/Flat No., Building Name, Street"
-          className={`h-9 w-full rounded border ${errors[`${prefix}Line1`] ? "border-red-500 bg-red-50" : "border-slate-300"} bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500`}
-        />
-        {errors[`${prefix}Line1`] && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors[`${prefix}Line1`]}</p>}
-      </div>
-      <div className="md:col-span-2">
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Address Line 2</label>
-        <input
-          value={address?.line2 || ''}
-          onChange={(e) => onAddressChange('line2', e.target.value)}
-          disabled={disabled}
-          placeholder="Locality, Area (Optional)"
-          className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
-        />
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Landmark</label>
-        <input
-          value={address?.landmark || ''}
-          onChange={(e) => onAddressChange('landmark', e.target.value)}
-          disabled={disabled}
-          placeholder="Near by landmark"
-          className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
-        />
-      </div>
-      <div>
-        <labellabel className="block text-xs font-semibold text-slate-600 mb-1">City*</labellabel>
-        <input
-          value={address?.city || ''}
-          onChange={(e) => onAddressChange('city', e.target.value)}
-          disabled={disabled}
-          className={`h-9 w-full rounded border ${errors[`${prefix}City`] ? "border-red-500 bg-red-50" : "border-slate-300"} bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500`}
-        />
-        {errors[`${prefix}City`] && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors[`${prefix}City`]}</p>}
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1">State</label>
-        <input
-          value={address?.state || ''}
-          onChange={(e) => onAddressChange('state', e.target.value)}
-          disabled={disabled}
-          className={`h-9 w-full rounded border ${errors[`${prefix}State`] ? "border-red-500 bg-red-50" : "border-slate-300"} bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500`}
-        />
-        {errors[`${prefix}State`] && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors[`${prefix}State`]}</p>}
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1">Pincode</label>
-        <input
-          value={address?.pincode || ''}
-          onChange={(e) => onAddressChange('pincode', e.target.value)}
-          disabled={disabled}
-          className={`h-9 w-full rounded border ${errors[`${prefix}Pincode`] ? "border-red-500 bg-red-50" : "border-slate-300"} bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500`}
-        />
-        {errors[`${prefix}Pincode`] && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors[`${prefix}Pincode`]}</p>}
+const inputCls = (bad) => `h-9 w-full rounded border ${bad ? 'border-red-500 bg-red-50' : 'border-slate-300'} bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500`;
+const ErrorText = ({ children }) => (children ? <p className="text-[10px] text-red-500 mt-0.5 font-bold">{children}</p> : null);
+
+// PIN code first: picking the area / village fills area, city and state, so only the
+// door / plot number is left to type.
+const AddressFields = ({ prefix, title, address, onAddressChange, disabled, errors }) => {
+  const err = (k) => errors[`${prefix}${k}`];
+  const pickPlace = (pl) => onAddressChange({
+    area: pl.area,
+    line2: [pl.area, pl.taluk].filter(Boolean).join(', '),
+    city: pl.taluk || pl.district,
+    district: pl.district,
+    state: pl.state,
+    pincode: pl.pincode,
+  });
+  return (
+    <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-100 mt-4">
+      <h4 className="font-semibold text-slate-800 text-sm border-b pb-2">{title}</h4>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Pincode</label>
+          <input
+            value={address?.pincode || ''}
+            onChange={(e) => onAddressChange('pincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
+            disabled={disabled}
+            inputMode="numeric"
+            placeholder="6-digit PIN code"
+            className={inputCls(err('Pincode'))}
+          />
+          <ErrorText>{err('Pincode')}</ErrorText>
+        </div>
+        <PincodePlaces pincode={address?.pincode} value={address?.area || ''} onPick={pickPlace} disabled={disabled} />
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Door / plot no., building, street</label>
+          <input
+            value={address?.line1 || ''}
+            onChange={(e) => onAddressChange('line1', e.target.value)}
+            disabled={disabled}
+            placeholder="e.g. Plot 12, Sai Residency, Road No. 3"
+            className={inputCls(err('Line1'))}
+          />
+          <ErrorText>{err('Line1')}</ErrorText>
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Area / locality</label>
+          <input
+            value={address?.line2 || ''}
+            onChange={(e) => onAddressChange('line2', e.target.value)}
+            disabled={disabled}
+            placeholder="Filled from the PIN code, or type it"
+            className={inputCls(false)}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Landmark</label>
+          <input
+            value={address?.landmark || ''}
+            onChange={(e) => onAddressChange('landmark', e.target.value)}
+            disabled={disabled}
+            placeholder="Near by landmark"
+            className={inputCls(false)}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">City*</label>
+          <input
+            value={address?.city || ''}
+            onChange={(e) => onAddressChange('city', e.target.value)}
+            disabled={disabled}
+            className={inputCls(err('City'))}
+          />
+          <ErrorText>{err('City')}</ErrorText>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">State</label>
+          <input
+            value={address?.state || ''}
+            onChange={(e) => onAddressChange('state', e.target.value)}
+            disabled={disabled}
+            className={inputCls(err('State'))}
+          />
+          <ErrorText>{err('State')}</ErrorText>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const CustomerInformationForm = ({ data = {}, onChange, readOnly = false, errors = {} }) => {
   const handleChange = (field, value) => {
@@ -77,7 +97,8 @@ const CustomerInformationForm = ({ data = {}, onChange, readOnly = false, errors
 
   const handleBillingChange = (field, value) => {
     if (readOnly) return;
-    const newBilling = { ...(data.billingAddress || {}), [field]: value };
+    const patch = typeof field === 'object' ? field : { [field]: value };
+    const newBilling = { ...(data.billingAddress || {}), ...patch };
     const updates = { billingAddress: newBilling };
     
     // Auto sync shipping if checked
@@ -99,7 +120,8 @@ const CustomerInformationForm = ({ data = {}, onChange, readOnly = false, errors
 
   const handleShippingChange = (field, value) => {
     if (readOnly || data.shippingSameAsBilling !== false) return;
-    const newShipping = { ...(data.shippingAddress || {}), [field]: value };
+    const patch = typeof field === 'object' ? field : { [field]: value };
+    const newShipping = { ...(data.shippingAddress || {}), ...patch };
     onChange('shippingAddress', newShipping);
   };
 

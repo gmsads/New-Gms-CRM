@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import PincodePlaces from '../../../components/common/PincodePlaces';
 import { X, Building2, User, Phone, Mail, MapPin, Tag, Flag, Megaphone, FileText, PhoneCall, Check } from 'lucide-react';
 
 /**
@@ -184,6 +185,21 @@ export default function CreateLeadModal({ isOpen, onClose, onSave, campaigns = [
                 <label className="font-medium text-muted-foreground">Pincode</label>
                 <input type="text" name="pincode" value={form.pincode} onChange={handleChange} placeholder="e.g. 400001" className="w-full mt-1 p-2 border rounded-xl bg-background text-foreground outline-none font-mono" />
               </div>
+
+              <PincodePlaces
+                className="sm:col-span-2"
+                pincode={form.pincode}
+                value={form.area || ''}
+                onPick={(pl) => setForm((f) => ({
+                  ...f,
+                  area: pl.area,
+                  // Keep what was typed (door / plot no.) and add the picked area after it.
+                  address: !f.address ? pl.area : (f.address.includes(pl.area) ? f.address : f.address + ', ' + pl.area),
+                  city: pl.taluk || pl.district,
+                  district: pl.district,
+                  state: pl.state,
+                }))}
+              />
             </div>
           </div>
 

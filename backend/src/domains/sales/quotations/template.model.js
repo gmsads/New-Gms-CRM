@@ -53,7 +53,8 @@ const quotationTemplateSchema = new mongoose.Schema({
   
   qrCode: {
     enabled: { type: Boolean, default: false },
-    upiId: { type: String }
+    upiId: { type: String },
+    imageUrl: { type: String }, // uploaded scan-to-pay QR picture (optional)
   },
   defaultValidityDays: { type: Number, default: 15 },
   

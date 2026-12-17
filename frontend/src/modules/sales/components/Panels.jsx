@@ -918,6 +918,19 @@ export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose
   );
 };
 
+// Order types (price lists). A client who has ordered before gets the matching renewal type.
+const BASE_ORDER_TYPES = [
+  { key: 'retail', name: 'Retail' },
+  { key: 'agent', name: 'Agent / Channel partner' },
+  { key: 'corporate', name: 'Corporate' },
+];
+const RENEWAL_ORDER_TYPES = [
+  { key: 'renewal', name: 'Retail renewal' },
+  { key: 'agentRenewal', name: 'Agent renewal' },
+  { key: 'corporateRenewal', name: 'Corporate renewal' },
+];
+const RENEWAL_OF = { retail: 'renewal', agent: 'agentRenewal', corporate: 'corporateRenewal' };
+
 // ─── Create Order Modal ───────────────────────────────────────────────────────
 export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, existingOrder }) => {
   const getDefaultDeliveryDate = () => {
@@ -953,7 +966,9 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     deliveryDate: existingOrder?.deliveryDate ? existingOrder.deliveryDate.split('T')[0] : getDefaultDeliveryDate(),
   });
 
-  const [lockedOrderType, setLockedOrderType] = useState(null);
+  const [lockedOrderType, setLockedOrderType] = useState(null); // eslint-disable-line no-unused-vars
+  // Has this client ordered before? Then the order uses renewal prices.
+  const [returning, setReturning] = useState({ checked: false, returning: false, count: 0 });
 
   React.useEffect(() => {
     if (!existingOrder && client && (client.createdAt || client.registrationDate || client.clientType)) {
@@ -1263,6 +1278,34 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     }
   };
 
+  // Look up whether this client has ordered before (by prospect or phone number).
+  const clientId = client?._id;
+  const phone10 = String(formData.phone || '').replace(/\D/g, '');
+  React.useEffect(() => {
+    if (!user?.token || (!clientId && phone10.length !== 10)) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      const params = {};
+      if (clientId) params.prospect = clientId;
+      if (phone10.length === 10) params.phone = phone10;
+      if (existingOrder?._id) params.exclude = existingOrder._id;
+      orderApi.returning(params, user.token)
+        .then((r) => { if (live && r.success) setReturning({ checked: true, ...r.data }); })
+        .catch(() => {});
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [clientId, phone10, existingOrder?._id, user?.token]);
+
+  // A returning client on a new order: switch to the renewal price list once.
+  const switchedToRenewal = React.useRef(false);
+  React.useEffect(() => {
+    if (existingOrder || !returning.returning || switchedToRenewal.current) return;
+    const next = RENEWAL_OF[formData.orderType];
+    if (!next) return;
+    switchedToRenewal.current = true;
+    handleChange({ target: { name: 'orderType', value: next } });
+  }, [returning.returning, formData.orderType, existingOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -1436,17 +1479,25 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                   className={`h-9 w-full rounded border ${errors.orderType ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-green-500`}
                 >
                   <option value="">Select Type...</option>
-                  {(clientTypes.length === 0
-                    ? [
-                        { _id: 'retail', key: 'retail', name: 'Retail' },
-                        { _id: 'corporate', key: 'corporate', name: 'Corporate' },
-                        { _id: 'agent', key: 'agent', name: 'Agent' }
-                      ]
-                    : clientTypes.filter(ct => ['retail', 'corporate', 'agent'].includes(ct.key?.toLowerCase()) || ['retail', 'corporate', 'agent'].includes(ct.name?.toLowerCase()))
-                  ).map(ct => (
-                    <option key={ct._id || ct.key} value={ct.key}>{ct.name}</option>
-                  ))}
+                  {returning.returning ? (
+                    <>
+                      <optgroup label="Returning client (renewal prices)">
+                        {RENEWAL_ORDER_TYPES.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
+                      </optgroup>
+                      <optgroup label="New client prices">
+                        {BASE_ORDER_TYPES.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
+                      </optgroup>
+                    </>
+                  ) : BASE_ORDER_TYPES.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
+                  {formData.orderType && ![...BASE_ORDER_TYPES, ...RENEWAL_ORDER_TYPES].some(t => t.key === formData.orderType) && (
+                    <option value={formData.orderType}>{clientTypes.find(c => c.key === formData.orderType)?.name || formData.orderType}</option>
+                  )}
                 </select>
+                {returning.returning && (
+                  <p className="text-[10px] text-emerald-700 mt-0.5 font-bold">
+                    Returning client ({returning.count} earlier order{returning.count === 1 ? '' : 's'}): renewal prices apply.
+                  </p>
+                )}
                 {errors.orderType && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.orderType}</p>}
               </div>
             </div>
@@ -2054,18 +2105,13 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
           </div>
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Client Type (For Pricing) *</label>
             <select name="clientType" value={formData.clientType} onChange={handleChange} className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]">
-              {clientTypes.length === 0 ? (
-                <>
-                  <option value="Retail">Retail</option>
-                  <option value="Renewal">Renewal</option>
-                  <option value="Corporate">Corporate</option>
-                  <option value="Corporate-Renewal">Corporate-Renewal</option>
-                  <option value="Agent">Agent</option>
-                  <option value="Agent-Renewal">Agent-Renewal</option>
-                </>
-              ) : clientTypes.map(ct => (
-                <option key={ct._id} value={ct.name}>{ct.name}</option>
-              ))}
+              {/* New clients are one of three types; renewal prices are picked on the order once they buy again. */}
+              <option value="Retail">Retail</option>
+              <option value="Agent">Agent / Channel partner</option>
+              <option value="Corporate">Corporate</option>
+              {formData.clientType && !['Retail', 'Agent', 'Corporate'].includes(formData.clientType) && (
+                <option value={formData.clientType}>{formData.clientType}</option>
+              )}
             </select>
           </div>
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Budget</label><input name="budget" value={formData.budget} onChange={handleChange} placeholder="e.g. 5000" className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none focus:border-[#003366]" /></div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { numberToWords } from '../../utils/numberToWords';
 import { SHEET_WIDTH, money } from './quoteDocUtils';
+import PaymentQr from './PaymentQr';
 
 const INK = '#111827';
 const MUTED = '#4b5563';
@@ -242,9 +243,11 @@ function PaymentAndWords({ brand, quote }) {
           <p className="text-[11px] leading-snug whitespace-pre-line" style={{ color: MUTED }}>{quote.notes}</p>
         </div>
       )}
-      {(brand.bank || brand.upiId) && (
+      {(brand.bank || brand.upiId || brand.qrImage) && (
         <div className="rounded-md p-3 text-[10.5px] leading-relaxed avoid-break" style={{ border: `1px solid ${RULE}`, color: INK }}>
           <Label>Payment details</Label>
+          <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
           {brand.bank && (
             <div className="grid gap-x-3" style={{ gridTemplateColumns: 'auto 1fr' }}>
               {[['Account name', brand.bank.name], ['Bank', [brand.bank.bankName, brand.bank.branch].filter(Boolean).join(', ')], ['A/c no.', brand.bank.number], ['IFSC', brand.bank.ifsc]]
@@ -262,6 +265,14 @@ function PaymentAndWords({ brand, quote }) {
               <span style={{ color: FAINT }}>UPI </span><span className="font-semibold">{brand.upiId}</span>
             </p>
           )}
+          </div>
+          {(brand.qrImage || brand.upiId) && (
+            <div className="shrink-0 text-center">
+              <PaymentQr imageUrl={brand.qrImage} upiId={brand.upiId} payee={brand.name} amount={quote.total} size={84} />
+              <p className="mt-0.5 text-[9px]" style={{ color: FAINT }}>Scan to pay</p>
+            </div>
+          )}
+          </div>
         </div>
       )}
     </div>

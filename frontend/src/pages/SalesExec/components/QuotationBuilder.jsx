@@ -5,6 +5,8 @@ import { productApi, quotationApi } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { ProductCatalogueModal } from './ProductCatalogueModal';
 import { ViewQuotationModal } from '../../../components/common/DocumentPreviews';
+import PaymentQr from '../../../components/quotationDoc/PaymentQr';
+import { prepareImage } from '../../../modules/admin/pages/brandingImage';
 
 const QuotationBuilder = ({ prospect, onClose, onSave }) => {
   const { user } = useAuth();
@@ -49,14 +51,11 @@ const QuotationBuilder = ({ prospect, onClose, onSave }) => {
   const [showQR, setShowQR] = useState(false);
   const [showAdditional, setShowAdditional] = useState(false);
 
-  const [upiId, setUpiId] = useState('gms@hdfcbank');
-  const [bankDetails, setBankDetails] = useState({
-    accountName: 'GMS ADVERTISING PRIVATE LIMITED',
-    accountNo: '50200088735232',
-    ifsc: 'HDFC0000047',
-    bankName: 'HDFC BANK',
-    branch: 'S.P Road Branch'
-  });
+  // Bank and UPI come from Quotation branding; they can be changed for this quotation only.
+  const [upiId, setUpiId] = useState('');
+  const [qrImage, setQrImage] = useState('');
+  const [qrBusy, setQrBusy] = useState(false);
+  const [bankDetails, setBankDetails] = useState({ accountName: '', accountNo: '', ifsc: '', bankName: '', branch: '' });
 
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [addGst, setAddGst] = useState(false);
@@ -87,14 +86,17 @@ const QuotationBuilder = ({ prospect, onClose, onSave }) => {
           const tData = tempRes.data;
           setTemplate(tData);
           
-          if (tData.bankDetails) {
+          const accts = Array.isArray(tData.bankAccounts) ? tData.bankAccounts : [];
+          const acct = accts.find((a) => a?.active !== false && a?.isDefault) || accts.find((a) => a?.active !== false && a?.accountNumber);
+          const bd = acct
+            ? { accountName: acct.accountName, accountNumber: acct.accountNumber, ifscCode: acct.ifsc || acct.ifscCode, bankName: acct.bankName, branch: acct.branch }
+            : (tData.bankDetails || {});
+          if (bd.accountNumber) {
             setBankDetails({
-              accountName: tData.bankDetails.accountName || 'GMS ADVERTISING PRIVATE LIMITED',
-              accountNo: tData.bankDetails.accountNumber || '50200088735232',
-              ifsc: tData.bankDetails.ifscCode || 'HDFC0000047',
-              bankName: tData.bankDetails.bankName || 'HDFC BANK',
-              branch: tData.bankDetails.branch || 'S.P Road Branch'
+              accountName: bd.accountName || '', accountNo: bd.accountNumber || '', ifsc: bd.ifscCode || bd.ifsc || '',
+              bankName: bd.bankName || '', branch: bd.branch || ''
             });
+            setShowBank(true);
           }
           
           let initialTerms = '';
@@ -124,11 +126,10 @@ const QuotationBuilder = ({ prospect, onClose, onSave }) => {
             setNotes(tData.footerNotes || tData.footerText || '');
           }
           
-          if (tData.qrCode?.upiId) {
-            setUpiId(tData.qrCode.upiId);
-            if (tData.qrCode.enabled) {
-              setShowQR(true);
-            }
+          if (tData.qrCode?.upiId || tData.qrCode?.imageUrl) {
+            setUpiId(tData.qrCode.upiId || '');
+            setQrImage(tData.qrCode.imageUrl || '');
+            if (tData.qrCode.enabled !== false) setShowQR(true);
           }
         }
       } catch (err) {
@@ -330,7 +331,8 @@ Sales Executive`;
         status,
         notes: showNotes ? notes : '',
         terms,
-        validUntil: validityDate ? new Date(validityDate) : undefined
+        validUntil: validityDate ? new Date(validityDate) : undefined,
+        paymentDetails: paymentDetails()
       };
       
       const res = await quotationApi.create(payload, user?.token);
@@ -350,11 +352,44 @@ Sales Executive`;
   };
 
   // -- Helper to render local preview modal matching exact Quotation PDF format --
+  const paymentDetails = () => ({
+    showBank,
+    bank: { accountName: bankDetails.accountName, accountNumber: bankDetails.accountNo, ifsc: bankDetails.ifsc, bankName: bankDetails.bankName, branch: bankDetails.branch },
+    showQR,
+    upiId: upiId.trim(),
+    qrImageUrl: qrImage,
+  });
+  // The template with this quotation's bank and QR choices applied (same rules as the server).
+  const snapshotWithPayment = () => {
+    const snap = { ...(template || {}) };
+    const pay = paymentDetails();
+    if (!pay.showBank) { snap.bankAccounts = []; snap.bankDetails = {}; }
+    else if (pay.bank.accountNumber) {
+      snap.bankAccounts = [];
+      snap.bankDetails = { accountName: pay.bank.accountName, accountNumber: pay.bank.accountNumber, ifscCode: pay.bank.ifsc, bankName: pay.bank.bankName, branch: pay.bank.branch };
+    }
+    snap.qrCode = { enabled: pay.showQR && !!(pay.upiId || pay.qrImageUrl), upiId: pay.upiId, imageUrl: pay.qrImageUrl };
+    return snap;
+  };
+
+  const pickQr = async (file) => {
+    if (!file) return;
+    setQrBusy(true);
+    try {
+      const { url } = await prepareImage(file, { maxWidth: 600, maxHeight: 600 });
+      setQrImage(url);
+    } catch (err) {
+      alert(err.message || 'Could not use this picture.');
+    } finally {
+      setQrBusy(false);
+    }
+  };
+
   const renderPreviewModal = () => {
     if (!isPreviewOpen) return null;
     
     const previewQuoteObj = {
-      templateSnapshot: template || {},
+      templateSnapshot: snapshotWithPayment(),
       prospect: {
         ...(prospect || {}),
         company: clientCompany,
@@ -751,19 +786,29 @@ Sales Executive`;
                   {showQR ? 'Hide Payment QR' : '+ Add Payment QR'}
                 </button>
                 {showQR && (
-                  <div className="border border-gray-200 rounded-xl p-4 bg-gray-50/50 mt-2 flex items-center gap-4 animate-in slide-in-from-top-2 duration-200">
-                    <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold text-[9px] border border-indigo-300 shadow shadow-indigo-100 p-2 text-center">
-                      UPI QR MOCK
+                  <div className="border border-gray-200 rounded-xl p-4 bg-gray-50/50 mt-2 flex flex-col sm:flex-row sm:items-center gap-4 animate-in slide-in-from-top-2 duration-200">
+                    <div className="w-28 h-28 shrink-0 rounded-xl border border-gray-200 bg-white grid place-items-center overflow-hidden">
+                      {(qrImage || upiId.trim())
+                        ? <PaymentQr imageUrl={qrImage} upiId={upiId.trim()} payee={template?.companyName} amount={finalTotal} size={104} />
+                        : <span className="text-[10px] text-gray-400 text-center px-2">Enter a UPI ID or upload a QR</span>}
                     </div>
-                    <div className="flex-1">
-                      <label className="text-[10px] text-gray-400 font-bold block mb-1">UPI ID FOR QR GENERATION</label>
-                      <input 
-                        type="text" 
-                        value={upiId} 
-                        onChange={e => setUpiId(e.target.value)} 
-                        className="w-full h-9 px-3 border border-gray-300 rounded-lg text-xs font-semibold outline-none focus:border-indigo-500" 
+                    <div className="flex-1 min-w-0">
+                      <label className="text-[10px] text-gray-400 font-bold block mb-1">UPI ID</label>
+                      <input
+                        type="text"
+                        value={upiId}
+                        onChange={e => setUpiId(e.target.value)}
+                        placeholder="e.g. company@okaxis"
+                        className="w-full h-9 px-3 border border-gray-300 rounded-lg text-xs font-semibold outline-none focus:border-indigo-500"
                       />
-                      <p className="text-[10px] text-gray-400 mt-1 font-medium">This UPI ID will generate a scan-and-pay QR code on the final document.</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                          {qrBusy ? 'Loading…' : qrImage ? 'Change QR picture' : 'Upload QR picture'}
+                          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { pickQr(e.target.files[0]); e.target.value = ''; }} />
+                        </label>
+                        {qrImage && <button type="button" onClick={() => setQrImage('')} className="h-8 px-2 text-xs font-semibold text-red-600 hover:underline">Remove picture</button>}
+                      </div>
+                      <p className="text-[10px] text-gray-400 mt-1 font-medium">{qrImage ? 'Your uploaded QR prints on the quotation.' : 'A scan-to-pay QR with the total amount is made from this UPI ID.'}</p>
                     </div>
                   </div>
                 )}

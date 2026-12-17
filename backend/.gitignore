@@ -28,3 +28,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# First-admin login file from createFirstAdmin.js (holds a temporary password)
+admin-login.txt

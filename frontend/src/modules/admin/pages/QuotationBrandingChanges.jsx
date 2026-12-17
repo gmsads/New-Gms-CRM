@@ -34,7 +34,7 @@ const pickForm = (src = {}) => ({
   logoUrl: src.logoUrl || '',
   authorizedSignatureUrl: src.authorizedSignatureUrl || src.signatureUrl || '',
   bankDetails: { ...EMPTY_BANK, ...(src.bankDetails || {}) },
-  qrCode: { enabled: src.qrCode?.enabled !== false, upiId: src.qrCode?.upiId || '' },
+  qrCode: { enabled: src.qrCode?.enabled !== false, upiId: src.qrCode?.upiId || '', imageUrl: src.qrCode?.imageUrl || '' },
   termsAndConditions: src.termsAndConditions?.length ? [...src.termsAndConditions] : [''],
   footerNotes: src.footerNotes || src.footerText || '',
   defaultValidityDays: Number(src.defaultValidityDays) || 15,
@@ -359,9 +359,12 @@ const QuotationBrandingChanges = () => {
     try {
       const opts = field === 'logoUrl'
         ? { maxWidth: 900, maxHeight: 360, trim: true }
-        : { maxWidth: 700, maxHeight: 260, removeWhite: cleanSignature };
+        : field === 'qrImage'
+          ? { maxWidth: 600, maxHeight: 600 }
+          : { maxWidth: 700, maxHeight: 260, removeWhite: cleanSignature };
       const { url } = await prepareImage(file, opts);
-      set(field, url);
+      if (field === 'qrImage') setForm((f) => ({ ...f, qrCode: { ...f.qrCode, imageUrl: url } }));
+      else set(field, url);
     } catch (err) {
       setImgError((e) => ({ ...e, [field]: err.message }));
     } finally {
@@ -580,8 +583,18 @@ const QuotationBrandingChanges = () => {
               </Field>
               <label className="flex items-center gap-2 text-[13px] text-paper-700 self-end h-11">
                 <input type="checkbox" checked={form.qrCode.enabled} onChange={(e) => set('qrCode', { ...form.qrCode, enabled: e.target.checked })} className="h-4 w-4 rounded border-paper-300 text-ink-600" />
-                Show UPI ID on quotations
+                Show UPI ID and payment QR on quotations
               </label>
+              <ImageField
+                label="Payment QR picture"
+                emptyText="Upload your QR"
+                value={form.qrCode.imageUrl}
+                busy={imgBusy === 'qrImage'}
+                error={imgError.qrImage}
+                hint="Optional. The QR from your bank or UPI app. Without it, a QR is made from the UPI ID."
+                onPick={(f) => pickImage('qrImage', f)}
+                onRemove={() => set('qrCode', { ...form.qrCode, imageUrl: '' })}
+              />
             </div>
           </Section>
 

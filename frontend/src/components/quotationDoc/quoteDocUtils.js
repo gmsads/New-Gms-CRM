@@ -115,6 +115,7 @@ export const brandFrom = (profile = {}, snapshot = {}) => {
     cin: clean(b.cin || b.regNumber),
     bank: bank.number ? bank : null,
     upiId: b.qrCode?.enabled === false ? '' : upiId,
+    qrImage: b.qrCode?.enabled === false ? '' : (b.qrCode?.imageUrl || acct?.qrCodeUrl || ''),
     signature: b.authorizedSignatureUrl || b.signatureUrl || '',
     terms: termsList(b.termsAndConditions),
     footer: clean(b.footerNotes || b.footerText),

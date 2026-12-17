@@ -24,14 +24,14 @@ export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
   const [showAssign, setShowAssign] = useState(null);
   const [showCreateOrder, setShowCreateOrder] = useState(null);
 
-  useEffect(() => {
+  // My Appointments: only what I created. Team mode: the team's. Reloads keep the same filter.
+  const reload = React.useCallback(() => {
     if (!user) return;
-    const filters = isTeamMode 
+    fetchAppointments(isTeamMode
       ? { salesExec: globalFilters?.employee, search: globalFilters?.search }
-      : { createdBy: user._id };
-      
-    fetchAppointments(filters);
+      : { createdBy: user._id });
   }, [fetchAppointments, globalFilters, isTeamMode, user]);
+  useEffect(() => { reload(); }, [reload]);
 
   const handleAssign = (apt) => setShowAssign(apt);
   const handleCreateOrder = (apt) => setShowCreateOrder(apt);
@@ -50,7 +50,7 @@ export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
             .catch((e) => alert(`Order ${order.orderNumber || ''} was created, but linking it to this appointment failed: ${e.message}`));
         }
         setShowCreateOrder(null);
-        fetchAppointments();
+        reload();
       }
     } catch (err) {
       alert(err.message || 'Failed to create order');
@@ -67,12 +67,13 @@ export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
         loading={loading} 
         onAssign={handleAssign} 
         onCreateOrder={handleCreateOrder}
+        isTeamMode={isTeamMode}
       />
       {showAssign && (
         <AssignAppointmentModal 
           appointment={showAssign} 
           onClose={() => setShowAssign(null)} 
-          onAssigned={() => fetchAppointments()} 
+          onAssigned={() => reload()} 
         />
       )}
       {showCreateOrder && (

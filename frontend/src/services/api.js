@@ -175,6 +175,7 @@ export const followupApi = {
 export const orderApi = {
   list:           (params, token)   => api.get(`/orders?${new URLSearchParams(params)}`, token),
   searchClient:   (params, token)    => api.get(`/orders/search?${new URLSearchParams(params)}`, token),
+  returning:      (params, token)   => api.get(`/orders/returning?${new URLSearchParams(params)}`, token),
   get:            (id, token)       => api.get(`/orders/${id}`, token),
   stats:          (p1, p2) => {
     const token = typeof p1 === 'string' ? p1 : p2;
