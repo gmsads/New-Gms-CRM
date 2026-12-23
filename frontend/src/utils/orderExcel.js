@@ -2,6 +2,18 @@
 // server (order.routes.js, POST /orders/bulk) allows only Admin and Accounts; buttons follow it.
 export const BULK_IMPORT_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'ACCOUNTS'];
 
+/** What to tell the user after an import: rows read, orders saved, and anything that needs a look. */
+export const importSummary = (rows, res) => {
+  const lines = [`${rows} rows read. ${res.successCount} orders imported.`];
+  if (res.failedCount > 0) {
+    lines.push('', `${res.failedCount} not imported:`, ...(res.errors || []).slice(0, 5).map((e) => `${e.orderNumber}: ${e.error}`));
+    if (res.failedCount > 5) lines.push(`and ${res.failedCount - 5} more`);
+  }
+  const names = res.unknownExecutives || [];
+  if (names.length) lines.push('', `These executives have no matching employee, so their orders are under your name: ${names.join(', ')}.`, 'Add them in Employees and import the same sheet again to correct it.');
+  return lines.join('\n');
+};
+
 let XLSX_CACHE = null;
 const getXLSX = async () => {
   if (!XLSX_CACHE) {

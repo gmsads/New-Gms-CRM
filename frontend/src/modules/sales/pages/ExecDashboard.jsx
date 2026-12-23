@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { formatTime12 } from '../../../utils/timeFormat';
 import ImportExcelModal from '../../../components/ui/ImportExcelModal';
-import { downloadOrderTemplate as downloadTemplateHelper, BULK_IMPORT_ROLES } from '../../../utils/orderExcel';
+import { downloadOrderTemplate as downloadTemplateHelper, BULK_IMPORT_ROLES, importSummary } from '../../../utils/orderExcel';
 import { 
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
   BarChart, Bar, XAxis, YAxis, CartesianGrid
@@ -883,11 +883,8 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
     if (res.failedCount > 0 && res.successCount === 0) {
       const errDetails = (res.errors || []).slice(0, 5).map(e => `Order ${e.orderNumber}: ${e.error}`).join('\n');
       throw new Error(`Failed to import all ${res.failedCount} orders.\nReasons:\n${errDetails}`);
-    } else if (res.failedCount > 0) {
-      alert(`Imported ${res.successCount} orders successfully. ${res.failedCount} skipped/failed.\nFirst error: ${res.errors?.[0]?.error || ''}`);
-    } else {
-      alert(`Successfully imported ${res.successCount || data.length} orders!`);
     }
+    alert(importSummary(data.length, res));
     fetchOrders(true, [], localFilters);
   };
   

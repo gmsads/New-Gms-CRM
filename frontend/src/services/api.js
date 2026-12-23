@@ -91,6 +91,8 @@ export const employeeApi = {
 };
 
 // Helper to chunk bulk import payloads into batches of 100 to prevent 504 Gateway Timeouts
+// An order can take several rows, so a batch never ends in the middle of one.
+const orderKey = (row) => String(row?.['Order ID'] || row?.['Order Number'] || row?.['Order No'] || row?.orderNumber || row?.['Serial Number'] || row?.['S.No'] || '').trim().toLowerCase();
 const chunkOrderRecords = (records, targetChunkSize = 100) => {
   if (!Array.isArray(records) || records.length <= targetChunkSize) return [records];
   const chunks = [];
@@ -100,10 +102,9 @@ const chunkOrderRecords = (records, targetChunkSize = 100) => {
     const row = records[i];
     currentChunk.push(row);
     if (currentChunk.length >= targetChunkSize) {
-      const currentOrderId = String(row['Order ID'] || row['Order Number'] || row.orderNumber || row['Serial Number'] || '').trim().toLowerCase();
-      const nextRow = records[i + 1];
-      const nextOrderId = nextRow ? String(nextRow['Order ID'] || nextRow['Order Number'] || nextRow.orderNumber || nextRow['Serial Number'] || '').trim().toLowerCase() : null;
-      if (!currentOrderId || !nextOrderId || currentOrderId !== nextOrderId) {
+      const next = orderKey(records[i + 1]);
+      // a row without an order number may continue this order, so keep going
+      if (next && next !== orderKey(row)) {
         chunks.push(currentChunk);
         currentChunk = [];
       }
@@ -126,6 +127,7 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false) => {
   let totalSuccess = 0;
   let totalFailed = 0;
   const allErrors = [];
+  const unknownExecutives = new Set();
 
   for (const chunk of chunks) {
     const res = await api.post(endpoint, chunk, token);
@@ -133,6 +135,7 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false) => {
       totalSuccess += res.successCount || 0;
       totalFailed += res.failedCount || 0;
       if (Array.isArray(res.errors)) allErrors.push(...res.errors);
+      (res.unknownExecutives || []).forEach((n) => unknownExecutives.add(n));
     } else {
       throw new Error(res?.message || 'Bulk import failed on chunk');
     }
@@ -142,7 +145,8 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false) => {
     success: true,
     successCount: totalSuccess,
     failedCount: totalFailed,
-    errors: allErrors
+    errors: allErrors,
+    unknownExecutives: [...unknownExecutives]
   };
 };
 

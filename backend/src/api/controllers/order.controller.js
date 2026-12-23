@@ -15,6 +15,7 @@ const safeBody = require('../../utils/safeBody');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
 const attention = require('../../services/orderAttention');
 const orderGroups = require('../../services/orderGroups');
+const { readOrders, employeeFinder } = require('../../services/orderImport.service');
 
 const getReqContext = (req) => ({
   ipAddress: req.ip,
@@ -276,427 +277,65 @@ exports.getOne = async (req, res) => {
 };
 
 // ── POST /api/orders/bulk ───────────────────────────────────────────────────────
+// Old orders from Excel. Reading the sheet lives in services/orderImport.service.js.
 exports.bulkImport = async (req, res) => {
   try {
-    const rawRecords = req.body;
-    if (!Array.isArray(rawRecords)) {
+    if (!Array.isArray(req.body)) {
       return res.status(400).json({ success: false, message: 'Expected an array of orders' });
     }
+    const records = readOrders(req.body, req.user._id);
+    if (!records.length) return res.status(400).json({ success: false, message: 'No orders were found in this sheet.' });
 
-    const parseNum = (val, def = 0) => {
-      if (val === undefined || val === null || val === '') return def;
-      if (typeof val === 'number') return isNaN(val) ? def : val;
-      const str = String(val).replace(/[^0-9.-]+/g, '');
-      const num = parseFloat(str);
-      return isNaN(num) ? def : num;
-    };
+    // ── Link to people and clients already in the CRM
+    const findEmployee = employeeFinder(await User.find({}).select('_id name email phone').lean());
+    const unknownExecutives = new Set();
+    const filled = (list) => [...new Set(list.map((v) => String(v || '').trim()).filter(Boolean))];
+    const snaps = records.map((r) => r.order.clientSnapshot);
+    const or = [
+      { phone: { $in: filled(snaps.map((c) => c.phone)) } },
+      { email: { $in: filled(snaps.map((c) => c.email.toLowerCase())) } },
+      { gstNumber: { $in: filled(snaps.map((c) => c.gstin)) } },
+    ].filter((c) => Object.values(c)[0].$in.length);
+    const prospects = or.length ? await Prospect.find({ $or: or, 'softDelete.isDeleted': { $ne: true } }).select('_id phone email gstNumber').lean() : [];
+    const byKey = new Map();
+    for (const p of prospects) for (const v of [p.phone, p.email, p.gstNumber]) if (v) byKey.set(String(v).trim().toLowerCase(), p._id);
 
-    const parseFlexibleExcelDate = (rawInput) => {
-      if (!rawInput && rawInput !== 0) return null;
-      if (rawInput instanceof Date && !isNaN(rawInput.getTime())) return rawInput;
-
-      // Check if it's an Excel date serial number (numeric value between 20000 and 100000)
-      const numVal = Number(rawInput);
-      if (!isNaN(numVal) && numVal > 20000 && numVal < 100000 && String(rawInput).trim() === String(numVal)) {
-        const dateObj = new Date(Math.round((numVal - 25569) * 86400 * 1000));
-        if (!isNaN(dateObj.getTime())) return dateObj;
-      }
-
-      const str = String(rawInput).trim();
-      if (!str) return null;
-
-      // Handle Indian DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-      const parts = str.split(/[\/\-\.]/);
-      if (parts.length === 3) {
-        let p1 = parseInt(parts[0], 10);
-        let p2 = parseInt(parts[1], 10);
-        let p3 = parseInt(parts[2], 10);
-
-        if (p3 < 100) p3 += (p3 >= 50 ? 1900 : 2000);
-
-        if (p3 >= 1900 && p3 <= 2100) {
-          let day = p1;
-          let month = p2;
-          if (p1 <= 12 && p2 > 12) {
-            month = p1;
-            day = p2;
-          }
-          if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-            const d = new Date(p3, month - 1, day, 12, 0, 0);
-            if (!isNaN(d.getTime())) return d;
-          }
-        } else if (p1 >= 1900 && p1 <= 2100) {
-          const year = p1;
-          const month = p2;
-          const day = p3;
-          if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-            const d = new Date(year, month - 1, day, 12, 0, 0);
-            if (!isNaN(d.getTime())) return d;
-          }
-        }
-      }
-
-      const fallback = new Date(str);
-      if (!isNaN(fallback.getTime())) return fallback;
-      return null;
-    };
+    // ── Orders already here, removed ones too: their number is still taken
+    const numbers = filled(records.map((r) => r.order.orderNumber));
+    const existing = new Map((numbers.length ? await Order.find({ orderNumber: { $in: numbers }, isDeleted: { $in: [true, false, null] } }).setOptions({ includeDeleted: true }) : []).map((o) => [o.orderNumber, o]));
 
     let successCount = 0;
-    let failedCount = 0;
     const errors = [];
+    const save = async ({ order: body, date, executive }) => {
+      try {
+        const owner = findEmployee(executive);
+        if (executive && !owner) unknownExecutives.add(executive);
+        body.salesExec = owner || req.user._id;
+        const snap = body.clientSnapshot;
+        const prospect = [snap.phone, snap.email, snap.gstin].map((v) => v && byKey.get(v.toLowerCase())).find(Boolean);
+        if (prospect) body.prospect = prospect;
+        if (!body.orderNumber) body.orderNumber = await documentNumberingService.generateNextNumber('order');
 
-    // Pre-process & Group records by Order ID to merge multiple requirement rows into lineItems
-    const groupedMap = new Map();
-    const records = [];
-
-    for (const raw of rawRecords) {
-      const orderIdKey = String(raw['Order ID'] || raw['Order Number'] || raw.orderNumber || raw['Serial Number'] || '').trim();
-      
-      let existing = orderIdKey ? groupedMap.get(orderIdKey.toLowerCase()) : null;
-      if (!existing && !orderIdKey && records.length > 0) {
-        existing = records[records.length - 1];
-      }
-
-      const desc = raw['Requirements'] || raw['Requirement'] || raw.description || raw['Order Type'] || raw.orderType || 'Requirement';
-      const qty = Math.max(1, parseNum(raw['Qty'] || raw['Quantity'] || raw.quantity || raw.qty, 1));
-      const rate = Math.max(0, parseNum(raw['Rate'] || raw['Price'] || raw.unitPrice || raw.rate, 0));
-
-      if (existing && (orderIdKey ? groupedMap.has(orderIdKey.toLowerCase()) : true)) {
-        if (desc) {
-          existing.lineItems.push({
-            description: String(desc).trim(),
-            quantity: qty,
-            unitPrice: rate,
-            discount: 0,
-            gstRate: 0
-          });
-        }
-      } else {
-        const newRecord = { ...raw, lineItems: [] };
-        if (desc) {
-          newRecord.lineItems.push({
-            description: String(desc).trim(),
-            quantity: qty,
-            unitPrice: rate,
-            discount: 0,
-            gstRate: 0
-          });
-        }
-        records.push(newRecord);
-        if (orderIdKey) {
-          groupedMap.set(orderIdKey.toLowerCase(), newRecord);
-        }
-      }
-    }
-
-    // Pre-fetch all users into memory for instant O(1) employee lookups
-    const allUsers = await User.find({}).select('_id name email phone');
-    const userMap = new Map();
-    for (const u of allUsers) {
-      if (u.email) userMap.set(String(u.email).toLowerCase().trim(), u._id);
-      if (u.phone) userMap.set(String(u.phone).trim(), u._id);
-      if (u.name) userMap.set(String(u.name).toLowerCase().trim(), u._id);
-    }
-
-    // Pre-fetch all matching prospects into memory
-    const prospectPhones = new Set();
-    const prospectEmails = new Set();
-    const prospectGsts = new Set();
-    const prospectCompanies = new Set();
-    for (const r of records) {
-      const p = r['Contact Number'] || r.phone || r['Phone'] || r.clientSnapshot?.phone;
-      const e = r.email || r['Email'] || r.clientSnapshot?.email;
-      const g = r['GST Number'] || r.gstNumber || r.clientSnapshot?.gstNumber;
-      const c = r['Business Name'] || r.company || r['Company Name'] || r['Company'] || r.clientSnapshot?.company;
-      if (p) prospectPhones.add(String(p).trim());
-      if (e) prospectEmails.add(String(e).trim().toLowerCase());
-      if (g) prospectGsts.add(String(g).trim().toLowerCase());
-      if (c) prospectCompanies.add(String(c).trim().toLowerCase());
-    }
-
-    const pOrConditions = [];
-    if (prospectPhones.size > 0) pOrConditions.push({ phone: { $in: Array.from(prospectPhones) } });
-    if (prospectEmails.size > 0) pOrConditions.push({ email: { $in: Array.from(prospectEmails) } });
-    if (prospectGsts.size > 0) pOrConditions.push({ gstNumber: { $in: Array.from(prospectGsts) } });
-
-    const prospectMapPhone = new Map();
-    const prospectMapEmail = new Map();
-    const prospectMapGst = new Map();
-    const prospectMapCompany = new Map();
-
-    if (pOrConditions.length > 0) {
-      const existingProspects = await Prospect.find({
-        $or: pOrConditions,
-        'softDelete.isDeleted': { $ne: true }
-      }).select('_id phone email gstNumber company');
-      for (const p of existingProspects) {
-        if (p.phone) prospectMapPhone.set(String(p.phone).trim(), p._id);
-        if (p.email) prospectMapEmail.set(String(p.email).trim().toLowerCase(), p._id);
-        if (p.gstNumber) prospectMapGst.set(String(p.gstNumber).trim().toLowerCase(), p._id);
-        if (p.company) prospectMapCompany.set(String(p.company).trim().toLowerCase(), p._id);
-      }
-    }
-
-    // Pre-fetch existing orders by Order Number
-    const orderNumKeys = records
-      .map(r => r['Order ID'] || r['Order Number'] || r.orderNumber)
-      .filter(Boolean)
-      .map(s => String(s).trim());
-
-    const existingOrdersMap = new Map();
-    if (orderNumKeys.length > 0) {
-      const foundOrders = await Order.find({ orderNumber: { $in: orderNumKeys } });
-      for (const o of foundOrders) {
-        existingOrdersMap.set(o.orderNumber, o);
-      }
-    }
-
-    let currentOrderCount = await Order.countDocuments();
-    const currentYear = new Date().getFullYear();
-
-    // Prepare all record objects in memory
-    const preparedRecords = [];
-    for (const record of records) {
-      const body = { ...record };
-
-      // Extract employee identifier
-      const empInput = body['Employee Name'] || body.salesExec || body.employeeName || body.closedBy || body['Closed By'] || body['Sales Person'] || body['Assigned To'] || body['Sales Exec'];
-      let resolvedUserId = null;
-      if (empInput) {
-        const empStr = String(empInput).trim();
-        if (mongoose.Types.ObjectId.isValid(empStr) && String(new mongoose.Types.ObjectId(empStr)) === empStr) {
-          resolvedUserId = empStr;
-        } else if (userMap.has(empStr.toLowerCase())) {
-          resolvedUserId = userMap.get(empStr.toLowerCase());
+        let order = existing.get(body.orderNumber);
+        if (order) {
+          if (!order.isDeleted && order.paymentRecords.some((p) => p.paymentId)) {
+            throw new Error('This order already has payments entered in the CRM, so it was left as it is.');
+          }
+          Object.assign(order, body, { isDeleted: false, deletedAt: null, deletedBy: null });
         } else {
-          const matchedUser = allUsers.find(u => u.name && String(u.name).toLowerCase().includes(empStr.toLowerCase()));
-          if (matchedUser) {
-            resolvedUserId = matchedUser._id;
-            userMap.set(empStr.toLowerCase(), matchedUser._id);
-          }
+          order = new Order(body);
         }
+        await order.save();
+        if (date) await Order.updateOne({ _id: order._id }, { $set: { createdAt: date, updatedAt: date } }, { timestamps: false, overwriteImmutable: true });
+        successCount++;
+      } catch (err) {
+        errors.push({ orderNumber: body.orderNumber || 'Unknown', error: err.message });
       }
-      body.salesExec = resolvedUserId || req.user?._id;
-
-      // Resolve Prospect matching
-      const phone = body['Contact Number'] || body.phone || body['Phone'] || body.clientSnapshot?.phone;
-      const email = body.email || body['Email'] || body.clientSnapshot?.email;
-      const gstNumber = body['GST Number'] || body.gstNumber || body.clientSnapshot?.gstNumber;
-      const company = body['Business Name'] || body.company || body['Company Name'] || body['Company'] || body.clientSnapshot?.company;
-      const clientName = body['Client Name'] || body.clientName || body['Contact Person'] || body.name || body.clientSnapshot?.name || 'Historical Client';
-
-      let prospectId = body.prospect;
-      if (!prospectId) {
-        if (phone && prospectMapPhone.has(String(phone).trim())) {
-          prospectId = prospectMapPhone.get(String(phone).trim());
-        } else if (email && prospectMapEmail.has(String(email).trim().toLowerCase())) {
-          prospectId = prospectMapEmail.get(String(email).trim().toLowerCase());
-        } else if (gstNumber && prospectMapGst.has(String(gstNumber).trim().toLowerCase())) {
-          prospectId = prospectMapGst.get(String(gstNumber).trim().toLowerCase());
-        } else if (company && prospectMapCompany.has(String(company).trim().toLowerCase())) {
-          prospectId = prospectMapCompany.get(String(company).trim().toLowerCase());
-        }
-      }
-
-      body.prospect = prospectId;
-      body.clientSnapshot = {
-        name: String(clientName).trim(),
-        phone: phone ? String(phone).trim() : '',
-        company: company ? String(company).trim() : '',
-        email: email ? String(email).trim() : ''
-      };
-
-      const orderTotal = parseNum(body['Total'] || body.grandTotal || body['Grand Total'] || body.totalAmount || body['Total Amount'] || body.amount || body['Amount'], 0);
-      const finalAmt = parseNum(body['Final Amount'] || body.grandTotal || body['Grand Total'] || orderTotal, 0);
-      const advanceAmt = parseNum(body['Advance'] || body.advancePaid || body['Advance Paid'], 0);
-      const pendingBalStr = body['Pending Balance'];
-      const pendingBal = (pendingBalStr !== undefined && pendingBalStr !== '') ? parseNum(pendingBalStr, 0) : Math.max(0, finalAmt - advanceAmt);
-      const paidTotal = Math.max(0, finalAmt - pendingBal);
-
-      if (!body.lineItems || !Array.isArray(body.lineItems) || body.lineItems.length === 0) {
-        body.lineItems = [{
-          description: body['Requirements'] || body['Requirement'] || body.description || body['Client Type'] || body['Order Type'] || body.orderType || 'Historical Order Data',
-          quantity: Math.max(1, parseNum(body['Qty'] || body['Quantity'], 1)),
-          unitPrice: Math.max(0, parseNum(body['Rate'], finalAmt || orderTotal)),
-          gstRate: 0,
-          discount: 0
-        }];
-      } else {
-        const lineSum = body.lineItems.reduce((acc, li) => acc + (li.quantity * li.unitPrice), 0);
-        if (lineSum === 0 && finalAmt > 0 && body.lineItems[0]) {
-          body.lineItems[0].unitPrice = finalAmt / (body.lineItems[0].quantity || 1);
-        }
-      }
-
-      body.lineItems.forEach(li => {
-        if (li.discount > 100) li.discount = 0;
-      });
-
-      const rawDate = body['Order Date'] || body.createdAt || body.date || body['Date'];
-      let parsedDate = parseFlexibleExcelDate(rawDate);
-
-      const rawAdvDate = body['Advance Date'] || body.advanceDate;
-      let parsedAdvDate = parseFlexibleExcelDate(rawAdvDate) || parsedDate || new Date();
-
-      const rawPayDate = body['Payment Date'] || body.paymentDate;
-      let parsedPayDate = parseFlexibleExcelDate(rawPayDate) || parsedAdvDate || parsedDate || new Date();
-
-      let methodStr = String(body['Payment Method'] || body.paymentMethod || 'Bank Transfer').trim();
-      const methodLower = methodStr.toLowerCase();
-      if (methodLower.includes('cash')) methodStr = 'Cash';
-      else if (methodLower.includes('upi') || methodLower.includes('paytm') || methodLower.includes('bhim')) methodStr = 'UPI';
-      else if (methodLower.includes('phonepe')) methodStr = 'PhonePe';
-      else if (methodLower.includes('gpay') || methodLower.includes('google')) methodStr = 'GPay';
-      else if (methodLower.includes('cheque') || methodLower.includes('chq')) methodStr = 'Cheque';
-      else if (methodLower.includes('bank') || methodLower.includes('neft') || methodLower.includes('rtgs') || methodLower.includes('imps') || methodLower.includes('transfer')) methodStr = 'Bank Transfer';
-      else methodStr = 'Other';
-
-      const chequeNo = String(body['Cheque Number'] || body.chequeNumber || '').trim();
-
-      body.paymentRecords = [];
-      if (advanceAmt > 0) {
-        body.paymentRecords.push({
-          amount: advanceAmt,
-          method: methodStr,
-          chequeNumber: chequeNo,
-          notes: 'Advance Payment',
-          receivedAt: parsedAdvDate,
-          verifiedAt: parsedAdvDate,
-          status: 'Verified',
-          receivedBy: req.user?._id,
-          verifiedBy: req.user?._id
-        });
-      }
-
-      const remainingPaid = parseFloat((paidTotal - advanceAmt).toFixed(2));
-      if (remainingPaid > 0) {
-        body.paymentRecords.push({
-          amount: remainingPaid,
-          method: methodStr,
-          chequeNumber: chequeNo,
-          notes: 'Balance Payment',
-          receivedAt: parsedPayDate,
-          verifiedAt: parsedPayDate,
-          status: 'Verified',
-          receivedBy: req.user?._id,
-          verifiedBy: req.user?._id
-        });
-      } else if (body.paymentRecords.length === 0 && (paidTotal > 0 || chequeNo || body['Payment Method'])) {
-        body.paymentRecords.push({
-          amount: paidTotal > 0 ? paidTotal : finalAmt,
-          method: methodStr,
-          chequeNumber: chequeNo,
-          notes: 'Historical Payment Record',
-          receivedAt: parsedPayDate,
-          verifiedAt: parsedPayDate,
-          status: 'Verified',
-          receivedBy: req.user?._id,
-          verifiedBy: req.user?._id
-        });
-      }
-
-      body.orderType = body['Client Type'] || body['Order Type'] || body.orderType || 'Historical';
-      const rawStatusStr = String(body['Order Status'] || body.status || body['Status'] || 'Completed').trim().toLowerCase();
-      let normalizedStatus = 'Completed';
-      if (rawStatusStr.includes('cancel')) normalizedStatus = 'Cancelled';
-      else if (rawStatusStr.includes('draft')) normalizedStatus = 'Draft';
-      else if (rawStatusStr.includes('confirm')) normalizedStatus = 'Confirmed';
-      else if (rawStatusStr.includes('production') || rawStatusStr.includes('progress')) normalizedStatus = 'In_Production';
-      else if (rawStatusStr.includes('review')) normalizedStatus = 'Design_Review';
-      else if (rawStatusStr.includes('deliver')) normalizedStatus = 'Delivered';
-      else if (rawStatusStr.includes('pending') && !rawStatusStr.includes('balance')) normalizedStatus = 'Pending_Approval';
-      else normalizedStatus = 'Completed';
-
-      body.status = normalizedStatus;
-
-      if (body['Order ID'] || body['Order Number'] || body.orderNumber) {
-        body.orderNumber = String(body['Order ID'] || body['Order Number'] || body.orderNumber).trim();
-      } else {
-        body.orderNumber = await documentNumberingService.generateNextNumber('order');
-      }
-
-      const isCompleted = normalizedStatus === 'Completed' || body.orderType === 'Historical';
-      if (isCompleted) {
-        body.status = 'Completed';
-        body.designStatus = 'Completed';
-        body.verificationStatus = 'Verified';
-        body.paymentStatus = 'Paid';
-
-        if (Array.isArray(body.lineItems)) {
-          body.lineItems = body.lineItems.map(item => ({
-            ...item,
-            designerStatus: 'Completed',
-            designerWorkflow: {
-              ...(item.designerWorkflow || {}),
-              workflowType: item.designerWorkflow?.workflowType || 'DESIGN_CREATED',
-              currentStatus: 'Completed',
-              statusHistory: [
-                ...(item.designerWorkflow?.statusHistory || []),
-                { status: 'Completed', changedAt: parsedDate || new Date(), note: 'Historical order auto-completed and disabled' }
-              ]
-            },
-            productionWorkflow: {
-              ...(item.productionWorkflow || {}),
-              status: 'Completed',
-              handoverStatus: 'Handed Over',
-              producedQuantity: item.quantity || 1,
-              qcStatus: 'Approved',
-              startedAt: parsedDate || new Date(),
-              actualCompletion: parsedDate || new Date()
-            },
-            serviceWorkflow: {
-              ...(item.serviceWorkflow || {}),
-              status: 'Service Completed',
-              startedAt: parsedDate || new Date(),
-              completedAt: parsedDate || new Date()
-            },
-            operationStatus: 'completed',
-            serviceStatus: 'completed'
-          }));
-        }
-      }
-
-      preparedRecords.push({ body, parsedDate });
-    }
-
-    // Save in concurrent batches of 25 for massive speedup
+    };
     const BATCH_SIZE = 25;
-    for (let i = 0; i < preparedRecords.length; i += BATCH_SIZE) {
-      const batch = preparedRecords.slice(i, i + BATCH_SIZE);
-      await Promise.all(batch.map(async ({ body, parsedDate }) => {
-        try {
-          let order = existingOrdersMap.get(body.orderNumber);
-          if (order) {
-            Object.assign(order, body);
-            if (parsedDate) {
-              order.createdAt = parsedDate;
-              order.updatedAt = parsedDate;
-            }
-            await order.save();
-            if (parsedDate) {
-              await Order.updateOne({ _id: order._id }, { $set: { createdAt: parsedDate, updatedAt: parsedDate } }, { timestamps: false });
-            }
-          } else {
-            order = new Order(body);
-            if (parsedDate) {
-              order.createdAt = parsedDate;
-              order.updatedAt = parsedDate;
-            }
-            await order.save();
-            if (parsedDate) {
-              await Order.updateOne({ _id: order._id }, { $set: { createdAt: parsedDate, updatedAt: parsedDate } }, { timestamps: false });
-            }
-            existingOrdersMap.set(body.orderNumber, order);
-          }
-          successCount++;
-        } catch (err) {
-          failedCount++;
-          errors.push({ orderNumber: body.orderNumber || 'Unknown', error: err.message });
-        }
-      }));
-    }
+    for (let i = 0; i < records.length; i += BATCH_SIZE) await Promise.all(records.slice(i, i + BATCH_SIZE).map(save));
 
-    res.status(201).json({ success: true, successCount, failedCount, errors });
+    res.status(201).json({ success: true, successCount, failedCount: errors.length, errors, unknownExecutives: [...unknownExecutives] });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

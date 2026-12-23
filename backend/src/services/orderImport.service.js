@@ -1,0 +1,270 @@
+/**
+ * Turns rows of an old-orders Excel sheet into orders ready to save.
+ * Two layouts are understood:
+ *   - our own template / export ("Order ID", "Client Name"...), where Total is for the whole order
+ *   - the old CRM's export ("Order No", "Customer"...), where Total is for each item
+ * One order can take several rows; rows with the same order number belong together.
+ */
+const squash = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const text = (v) => String(v ?? '').trim();
+
+// Every heading we accept for a field, best one first (compared without case, spaces or dots)
+const HEADINGS = {
+  orderNumber: ['Order ID', 'Order Number', 'Order No', 'Order #'],
+  serial: ['Serial Number', 'S.No', 'Sl No', 'Sr No'],
+  date: ['Order Date', 'createdAt', 'Date'],
+  executive: ['Employee Name', 'Executive', 'Sales Executive', 'salesExec', 'Closed By', 'Sales Person', 'Assigned To', 'Sales Exec'],
+  company: ['Business Name', 'Business', 'Company Name', 'Company'],
+  client: ['Client Name', 'Customer', 'Customer Name', 'Contact Person', 'Name'],
+  phone: ['Contact Number', 'Contact', 'Phone', 'Phone Number', 'Mobile', 'Mobile Number', 'Contact No'],
+  email: ['Email', 'Email ID'],
+  address: ['Business Address', 'Address', 'Location'],
+  gst: ['GST Number', 'GST No', 'GSTIN'],
+  source: ['Lead Source'],
+  otherSource: ['Other Lead Source'],
+  orderType: ['Client Type', 'Order Type'],
+  requirement: ['Requirements', 'Requirement', 'Custom Requirement'],
+  description: ['Description'],
+  qty: ['Qty', 'Quantity'],
+  rate: ['Rate', 'Price', 'unitPrice'],
+  total: ['Total', 'Total Amount', 'Amount'],
+  discount: ['Discount'],
+  final: ['Final Amount', 'Grand Total'],
+  delivery: ['Delivery Date'],
+  status: ['Order Status', 'Status'],
+  remark: ['Remark', 'Remarks'],
+  isCompleted: ['Is Completed'],
+  service: ['Service Assigned'],
+  advance: ['Advance', 'Advance Paid'],
+  balance: ['Pending Balance', 'Balance', 'Balance Due'],
+  advanceDate: ['Advance Date'],
+  paymentDate: ['Payment Date'],
+  method: ['Payment Method'],
+  cheque: ['Cheque Number', 'Cheque No'],
+  createdBy: ['Created By'],
+  payments: ['Payments'],
+};
+const FIELDS = Object.entries(HEADINGS).map(([k, list]) => [k, list.map(squash)]);
+
+function readRow(raw) {
+  const cells = {};
+  for (const [k, v] of Object.entries(raw || {})) if (text(v) !== '' && typeof v !== 'object') cells[squash(k)] = v;
+  const row = {};
+  for (const [field, names] of FIELDS) {
+    const hit = names.find((n) => cells[n] !== undefined);
+    if (hit) row[field] = typeof cells[hit] === 'string' ? cells[hit].trim() : cells[hit];
+  }
+  row.totalIsForOrder = squash('Order ID') in cells; // our own template
+  return row;
+}
+
+const num = (v) => {
+  const n = parseFloat(String(v ?? '').replace(/[^0-9.-]+/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+const has = (v) => v !== undefined && text(v) !== '';
+const r2 = (n) => Math.round(n * 100) / 100;
+
+function readDate(v) {
+  if (!has(v)) return null;
+  const serial = Number(v);
+  if (serial > 20000 && serial < 100000) return new Date(Math.round((serial - 25569) * 864e5));
+  const p = text(v).split(/[/\-.]/).map((x) => parseInt(x, 10));
+  if (p.length === 3 && p.every(Number.isFinite)) {
+    let [d, m, y] = p;
+    if (d >= 1900) [y, m, d] = p;
+    else if (d <= 12 && m > 12) [m, d] = p; // month first
+    if (y < 100) y += y >= 50 ? 1900 : 2000;
+    if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) return new Date(y, m - 1, d, 12);
+  }
+  const other = new Date(text(v));
+  return Number.isNaN(other.getTime()) ? null : other;
+}
+
+function readMethod(v, cheque) {
+  const s = text(v).toLowerCase();
+  if (!s) return has(cheque) ? 'Cheque' : 'Other';
+  if (s.includes('cash')) return 'Cash';
+  if (/upi|paytm|bhim/.test(s)) return 'UPI';
+  if (s.includes('phonepe')) return 'PhonePe';
+  if (/gpay|google/.test(s)) return 'GPay';
+  if (/cheque|chq/.test(s)) return 'Cheque';
+  if (/bank|neft|rtgs|imps|transfer/.test(s)) return 'Bank Transfer';
+  return 'Other';
+}
+
+/** "14-03-2026: ₹60000 (Cash); 04-04-2026: ₹11500 (UPI)" */
+const readPayments = (v) => text(v).split(';').map((x) => {
+  const m = x.match(/^\s*([^:]+):\s*[^\d-]*([\d.,]+)\s*(?:\((.*)\))?/);
+  return m && { date: readDate(m[1]), amount: num(m[2]), method: readMethod(m[3]) };
+}).filter((p) => p && p.amount > 0);
+
+/** Rows that belong to one order. A row without an order number continues the one above only if it names no client or date. */
+function groupRows(rawRows) {
+  const groups = [];
+  const byKey = new Map();
+  for (const raw of rawRows) {
+    const row = readRow(raw);
+    if (!['orderNumber', 'serial', 'company', 'client', 'phone', 'requirement', 'description', 'total', 'final'].some((k) => has(row[k]))) continue; // empty row
+    const key = squash(row.orderNumber) || (has(row.serial) ? `serial-${squash(row.serial)}` : '');
+    let group = key && byKey.get(key);
+    if (!group && !key && groups.length && !['company', 'client', 'phone', 'date'].some((k) => has(row[k]))) group = groups[groups.length - 1];
+    if (!group) { group = []; groups.push(group); if (key) byKey.set(key, group); }
+    group.push(row);
+  }
+  return groups;
+}
+
+const DESIGN_DONE = (at) => ({ workflowType: 'DESIGN_CREATED', currentStatus: 'Completed', statusHistory: [{ status: 'Completed', changedAt: at, note: 'Brought in from an old orders sheet' }] });
+const PRODUCTION_DONE = (qty, at) => ({ status: 'Completed', handoverStatus: 'Handed Over', producedQuantity: qty, qcStatus: 'Approved', startedAt: at, actualCompletion: at });
+const SERVICE_DONE = (at) => ({ status: 'Service Completed', startedAt: at, completedAt: at });
+
+/** How far an item has moved: design, production, service or done. */
+function stageOf(row, orderStatus) {
+  if (has(row.isCompleted)) {
+    if (/^(y|true|1)/i.test(text(row.isCompleted))) return 'done';
+    const s = `${text(row.remark)} ${text(row.status)}`.toLowerCase();
+    if (s.includes('design')) return 'design';
+    if (s.includes('print')) return 'production';
+    if (s.includes('nstallation')) return 'service';
+    return 'design';
+  }
+  return orderStatus === 'Completed' ? 'done' : 'design';
+}
+function applyStage(item, stage, at) {
+  const reached = ['design', 'production', 'service', 'done'].indexOf(stage);
+  if (reached >= 1) { item.designerStatus = 'Completed'; item.designerWorkflow = DESIGN_DONE(at); }
+  if (reached >= 2) { item.productionWorkflow = PRODUCTION_DONE(item.quantity, at); item.operationStatus = 'completed'; }
+  if (reached >= 3) { item.serviceWorkflow = SERVICE_DONE(at); item.serviceStatus = 'completed'; }
+  return item;
+}
+
+function statusFromWords(v) {
+  const s = text(v).toLowerCase();
+  if (s.includes('cancel')) return 'Cancelled';
+  if (s.includes('draft')) return 'Draft';
+  if (s.includes('confirm')) return 'Confirmed';
+  if (/production|progress/.test(s)) return 'In_Production';
+  if (s.includes('review')) return 'Design_Review';
+  if (s.includes('deliver')) return 'Delivered';
+  if (s.includes('pending') && !s.includes('balance')) return 'Pending_Approval';
+  return 'Completed';
+}
+
+/** One group of rows -> the order's fields. Its grand total always equals the sheet's final amount. */
+function buildOrder(rows, importerId) {
+  const top = rows[0];
+  const date = readDate(top.date);
+  const at = date || new Date();
+  const paid = readPayments(rows.find((r) => has(r.payments))?.payments);
+  const paidList = paid.reduce((s, p) => s + p.amount, 0);
+  const advance = Math.max(0, num(top.advance));
+
+  // ── Items
+  const wordsStatus = statusFromWords(top.status);
+  const stages = rows.map((r) => stageOf(r, wordsStatus));
+  const items = rows.map((r, i) => {
+    const quantity = num(r.qty) >= 1 ? num(r.qty) : 1;
+    let unitPrice = Math.max(0, num(r.rate));
+    let gstRate = 0;
+    if (!top.totalIsForOrder && has(r.total)) {
+      const total = Math.max(0, num(r.total));
+      const base = quantity * unitPrice;
+      if (base > 0 && Math.abs(total / base - 1.18) < 0.001) gstRate = 18;
+      else if (Math.abs(total - base) > 0.01) unitPrice = total / quantity;
+    }
+    const parts = [text(r.requirement), text(r.description)].filter(Boolean);
+    const description = (parts[0] && parts[1] && squash(parts[0]).includes(squash(parts[1])) ? [parts[0]] : parts).join(' - ') || text(top.orderType) || 'Order item';
+    const item = { description, quantity, unitPrice, discount: 0, gstRate };
+    const due = readDate(r.delivery);
+    if (due) item.deliveryDate = due;
+    return applyStage(item, stages[i], at);
+  });
+
+  // ── Bring the items to the sheet's final amount
+  const sum = () => items.reduce((s, i) => s + i.quantity * i.unitPrice * (1 + i.gstRate / 100), 0);
+  let lines = sum();
+  let final = Math.max(0, num(top.final));
+  if (!has(top.final) || !final) final = Math.max(0, lines - num(top.discount)) || advance + paidList;
+  if (lines > 0 && items.every((i) => !i.gstRate) && Math.abs(final / lines - 1.18) < 0.001) { items.forEach((i) => { i.gstRate = 18; }); lines = sum(); }
+  if (lines <= 0) items[0].unitPrice = final / items[0].quantity;
+  else if (final < lines - 0.01) { const off = Math.min(100, (1 - final / lines) * 100); items.forEach((i) => { i.discount = off; }); }
+  else if (final > lines + 0.01) items.push(applyStage({ description: 'Other charges', quantity: 1, unitPrice: r2(final - lines), discount: 0, gstRate: 0 }, 'done', at));
+
+  // ── Payments: what is not in the payments list came as the advance
+  const balance = has(top.balance) ? Math.min(final, Math.max(0, num(top.balance))) : Math.max(0, final - (advance || paidList));
+  const received = r2(final - balance);
+  const advanceDate = readDate(top.advanceDate) || at;
+  const method = readMethod(top.method, top.cheque);
+  const record = (amount, when, how, notes) => ({
+    amount: r2(amount), method: how, chequeNumber: text(top.cheque), notes,
+    receivedAt: when, verifiedAt: when, status: 'Verified', receivedBy: importerId, verifiedBy: importerId,
+  });
+  const paymentRecords = [];
+  let left = received;
+  const first = paid.length ? Math.max(0, received - paidList) : Math.min(received, advance || received);
+  if (first > 0.009) { paymentRecords.push(record(first, advanceDate, method, 'Advance Payment')); left = r2(left - first); }
+  for (const p of paid) {
+    const amount = Math.min(p.amount, left);
+    if (amount <= 0.009) break;
+    paymentRecords.push(record(amount, p.date || advanceDate, p.method, 'Balance Payment'));
+    left = r2(left - amount);
+  }
+  if (left > 0.009) paymentRecords.push(record(left, readDate(top.paymentDate) || advanceDate, method, 'Balance Payment'));
+
+  // ── Status
+  const done = stages.every((s) => s === 'done');
+  let status = wordsStatus;
+  if (done) status = 'Completed';
+  else if (has(top.isCompleted)) status = { design: 'Confirmed', production: 'In_Production', service: 'Ready_To_Deliver' }[stages.find((s) => s !== 'done')];
+
+  const line = (label, v) => has(v) && `${label}: ${text(v)}`;
+  const deliveryDate = readDate(rows.map((r) => r.delivery).find(has));
+  return {
+    date,
+    executive: text(top.executive),
+    email: text(top.email),
+    order: {
+      ...(has(top.orderNumber) && { orderNumber: text(top.orderNumber) }),
+      orderType: text(top.orderType) || 'Historical',
+      clientSnapshot: {
+        name: text(top.client) || text(top.company) || 'Historical Client',
+        company: text(top.company), phone: text(top.phone), email: text(top.email),
+        address: text(top.address), gstin: text(top.gst),
+      },
+      ...(has(top.address) && { deliveryAddress: text(top.address) }),
+      ...(deliveryDate && { deliveryDate }),
+      lineItems: items,
+      paymentRecords,
+      status,
+      designStatus: stages.includes('design') ? 'Pending' : 'Completed',
+      // Old orders were checked long ago, so they never join the "to verify" list
+      ...(!['Draft', 'Pending_Approval', 'Cancelled'].includes(status) && { verificationStatus: 'Verified' }),
+      notes: ['From an old orders sheet', line('Executive', top.executive), line('Created by', top.createdBy), line('Lead source', top.source),
+        line('Other lead source', top.otherSource), line('Service', top.service), line('Status', top.status), line('Remark', top.remark)].filter(Boolean).join('\n'),
+    },
+  };
+}
+
+/** Finds the employee a sheet name means: full name first, then a part of the name when only one person fits. */
+function employeeFinder(users) {
+  const words = (s) => text(s).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !['sir', 'madam'].includes(w));
+  const people = users.map((u) => ({ id: u._id, keys: [squash(u.name), squash(u.email), squash(u.phone)].filter(Boolean), words: words(u.name) }));
+  const seen = new Map();
+  return (name) => {
+    const key = squash(name);
+    if (!key) return null;
+    if (!seen.has(key)) {
+      const short = squash(words(name).join(''));
+      let hit = people.filter((p) => p.keys.includes(key) || p.keys.includes(short));
+      const w = words(name);
+      if (!hit.length && w.length) hit = people.filter((p) => w.every((x) => p.words.includes(x)));
+      seen.set(key, hit.length === 1 ? hit[0].id : null);
+    }
+    return seen.get(key);
+  };
+}
+
+const readOrders = (rawRows, importerId) => groupRows(rawRows).map((rows) => buildOrder(rows, importerId));
+
+module.exports = { readOrders, employeeFinder };

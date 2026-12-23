@@ -136,7 +136,10 @@ class OrderWorkflowService {
       }
 
       // Existing workflow safety restriction for deletion: typically we shouldn't delete Completed orders
-      if (['Completed', 'Delivered'].includes(order.status)) {
+      // An import that could not read the sheet left orders with no client at all; Admin may clear those.
+      const snap = order.clientSnapshot || {};
+      const brokenImport = snap.name === 'Historical Client' && !snap.phone && !snap.company;
+      if (['Completed', 'Delivered'].includes(order.status) && !(brokenImport && ['ADMIN', 'MD_CEO'].includes(user.role))) {
         throw new Error('Cannot delete an order that is already completed or delivered.');
       }
 
