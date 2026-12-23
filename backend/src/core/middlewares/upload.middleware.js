@@ -8,6 +8,7 @@ const storage = multer.diskStorage({
     let folder = 'others';
     if (file.fieldname === 'brochure') folder = 'brochures';
     if (file.fieldname === 'thumbnail') folder = 'thumbnails';
+    if (file.fieldname === 'productImage') folder = 'products';
     if (file.fieldname === 'designAsset') folder = 'design';
     if (file.fieldname === 'documents') folder = 'employees/documents';
     if (file.fieldname === 'profileImage') folder = 'employees/profiles';
@@ -138,4 +139,24 @@ const brochureUpload = (req, res, next) => {
   });
 };
 module.exports.brochureUpload = brochureUpload;
+
+// ── Product pictures ───────────────────────────────────────────────────────────
+const PRODUCT_IMAGE_TYPES = ['.jpg', '.jpeg', '.png', '.webp'];
+const productImageMulter = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (PRODUCT_IMAGE_TYPES.includes(path.extname(file.originalname).toLowerCase())) return cb(null, true);
+    const err = new Error('Use a JPG, PNG or WEBP picture.');
+    err.status = 400;
+    cb(err, false);
+  },
+});
+module.exports.productImageUpload = (req, res, next) => {
+  productImageMulter.single('productImage')(req, res, (err) => {
+    if (!err) return keepFiles(req, res, () => sanitizeBody(req, res, next));
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ success: false, message: 'This picture is too big. The limit is 5 MB.' });
+    return res.status(err.status || 400).json({ success: false, message: err.message });
+  });
+};
 module.exports.BROCHURE_MAX_MB = BROCHURE_MAX_MB;

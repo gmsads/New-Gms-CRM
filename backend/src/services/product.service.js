@@ -2,6 +2,19 @@ const escapeRegex = require('../utils/escapeRegex');
 const Product = require('../domains/products/product.model');
 const Category = require('../domains/products/productCategory.model');
 const auditWorkflow = require('./workflows/auditWorkflow.service');
+const { removeByUrl } = require('../utils/objectStorage');
+
+// Pictures are uploaded files; their contents must never be stored inside the record.
+const checkImage = (data) => {
+  if (data.thumbnail && !/^https?:\/\//i.test(data.thumbnail)) {
+    throw Object.assign(new Error('The product image must be an uploaded picture or a web address.'), { statusCode: 400 });
+  }
+};
+// Deletes a replaced picture, but only one uploaded for products and not used by another product.
+const dropUnusedImage = async (url) => {
+  if (!url || !/\/uploads\/products\/[^/]+$/.test(url)) return;
+  if (!(await Product.exists({ thumbnail: url }))) await removeByUrl(url);
+};
 
 class ProductService {
   async getCategories() {
@@ -98,6 +111,7 @@ class ProductService {
   }
 
   async createProduct(data, userId) {
+    checkImage(data);
     if (!data.sku || typeof data.sku !== 'string' || data.sku.trim() === '') {
       delete data.sku;
     }
@@ -120,7 +134,9 @@ class ProductService {
   }
 
   async updateProduct(id, data, userId) {
-    if (!data.sku || typeof data.sku !== 'string' || data.sku.trim() === '') {
+    checkImage(data);
+    // Only an emptied SKU box clears the SKU; updates that don't mention it (status, prices) keep it.
+    if ('sku' in data && (typeof data.sku !== 'string' || data.sku.trim() === '')) {
       delete data.sku;
       data.$unset = { sku: 1 };
     }
@@ -135,6 +151,7 @@ class ProductService {
     const updated = await Product.findByIdAndUpdate(id, data, { new: true });
     
     await auditWorkflow.trackUpdate('Product', id, userId, oldProduct, updated.toObject());
+    if (oldProduct.thumbnail && oldProduct.thumbnail !== updated.thumbnail) await dropUnusedImage(oldProduct.thumbnail);
     return updated;
   }
 
@@ -143,6 +160,7 @@ class ProductService {
     if (!product) throw new Error('Product not found');
     
     await Product.findByIdAndDelete(id);
+    await dropUnusedImage(product.thumbnail);
 
     await auditWorkflow.log({
       action: 'DELETE',

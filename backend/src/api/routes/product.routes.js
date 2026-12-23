@@ -3,6 +3,7 @@ const router = express.Router();
 const productController = require('../controllers/product.controller');
 const { protect, authorize } = require('../../guards/auth.guard');
 const idempotency = require('../middlewares/idempotency');
+const { productImageUpload } = require('../../core/middlewares/upload.middleware');
 
 router.use(protect);
 
@@ -24,6 +25,10 @@ router.delete('/client-types/:id', authorize('ADMIN', 'SALES_MANAGER'), productC
 // ── Pricing Engine ──────────────────────────────────────────────────────────
 router.post('/calculate-price', productController.calculatePrice);
 router.get('/price-engine', productController.priceEngine);
+
+// ── Picture and Excel import (before /:id) ──────────────────────────────────
+router.post('/image', authorize('ADMIN', 'SALES_MANAGER'), productImageUpload, productController.uploadImage);
+router.post('/import', authorize('ADMIN', 'SALES_MANAGER'), productController.importProducts);
 
 // ── Products ────────────────────────────────────────────────────────────────
 router.get('/', productController.listProducts);

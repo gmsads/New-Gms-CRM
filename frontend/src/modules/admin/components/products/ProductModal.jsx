@@ -5,6 +5,9 @@ import {
   UploadCloud, Plus, Trash2, AlertCircle, CheckCircle2, Layers 
 } from 'lucide-react';
 import useApi from '../../../../hooks/useApi';
+import { useAuth } from '../../../../context/AuthContext';
+import { productApi } from '../../../../services/api';
+import ProductImageField from './ProductImageField';
 
 const PRICING_TYPES = [
   { id: 'FIXED_PRICE', label: 'Fixed Price', desc: 'Single fixed price per unit' },
@@ -32,6 +35,8 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
   const [loading, setLoading] = useState(false);
   const [rentalType, setRentalType] = useState('daily');
   const { request } = useApi();
+  const { user } = useAuth();
+  const [image, setImage] = useState({ url: product?.thumbnail || '', file: null });
 
   // Unified State
   const [formData, setFormData] = useState({
@@ -131,13 +136,18 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
       const method = product ? 'PATCH' : 'POST';
       
       const slabs = formData.pricingRules?.quantitySlabs || [];
-      const derivedMoq = slabs.length > 0 && slabs[0].minQty ? Number(slabs[0].minQty) : 1;
+      const derivedMoq = slabs.length > 0 && slabs[0].minQty ? Number(slabs[0].minQty) : (Number(formData.minimumOrderQuantity) || 1);
       const payload = { ...formData, minimumOrderQuantity: derivedMoq };
-      
-      if (!payload.sku || payload.sku.trim() === '') {
-        delete payload.sku;
-      }
       delete payload.__v;
+
+      if (image.file) {
+        const uploaded = await productApi.uploadImage(image.file, user.token);
+        payload.thumbnail = uploaded.data.url;
+        // If saving fails below, trying again must not upload the picture twice.
+        setImage({ url: uploaded.data.url, file: null });
+      } else if (image.url !== (product?.thumbnail || '')) {
+        payload.thumbnail = image.url;
+      }
       
       const res = await request(method, endpoint, payload);
       if (res && res.success) {
@@ -184,7 +194,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
         </div>
 
         {/* Stepper */}
-        <div className="flex border-b border-slate-100 px-8 bg-white relative z-10 shadow-sm overflow-x-auto">
+        <div className="flex shrink-0 border-b border-slate-100 px-8 bg-white relative z-10 shadow-sm overflow-x-auto">
           {[
             { num: 1, title: 'Basic Info', icon: Package },
             { num: 2, title: 'Total Base Price', icon: Activity },
@@ -255,6 +265,9 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                       value={formData.description}
                       onChange={e => setFormData({ ...formData, description: e.target.value })}
                     />
+                  </div>
+                  <div className="col-span-2">
+                    <ProductImageField value={image} onChange={setImage} />
                   </div>
                 </div>
               </m.div>
@@ -655,15 +668,23 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
             </button>
           ) : <div></div>}
           
+          <div className="flex items-center gap-3">
+          {/* When editing, one small change (say, a new picture) can be saved from any step. */}
+          {product && step < 4 && (
+            <button onClick={handleSubmit} disabled={loading} className="px-6 py-2.5 border border-slate-200 text-blue-700 font-bold rounded-xl hover:bg-blue-50 transition-colors disabled:opacity-50">
+              {loading ? 'Saving...' : 'Save changes'}
+            </button>
+          )}
           {step < 4 ? (
             <button onClick={() => setStep(step + 1)} className="px-8 py-2.5 bg-slate-900 text-white font-bold rounded-xl shadow-lg shadow-slate-300 hover:bg-slate-800 transition-all active:scale-95 flex items-center">
               Next Step <ChevronRight className="h-5 w-5 ml-1" />
             </button>
           ) : (
             <button onClick={handleSubmit} disabled={loading} className="px-8 py-2.5 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all active:scale-95 flex items-center">
-              {loading ? 'Processing...' : 'Save Product Engine'}
+              {loading ? 'Saving...' : 'Save product'}
             </button>
           )}
+          </div>
         </div>
         </m.div>
       </div>

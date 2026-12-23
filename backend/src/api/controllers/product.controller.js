@@ -54,6 +54,24 @@ exports.getProductDetails = async (req, res, next) => {
   }
 };
 
+// Stores the picture and returns its address; the product form then saves that address.
+exports.uploadImage = (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, message: 'Choose a picture first.' });
+  res.status(201).json({ success: true, data: { url: `${req.protocol}://${req.get('host')}/uploads/products/${req.file.filename}` } });
+};
+
+exports.importProducts = async (req, res, next) => {
+  try {
+    const { rows, mode, createCategories, dryRun } = req.body || {};
+    const data = await require('../../services/productImport.service').importProducts({
+      rows, mode: mode === 'skip' ? 'skip' : 'update', createCategories: createCategories !== false, dryRun: dryRun === true,
+    }, req.user._id);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.createProduct = async (req, res, next) => {
   try {
     const data = await productService.createProduct(req.body, req.user._id);

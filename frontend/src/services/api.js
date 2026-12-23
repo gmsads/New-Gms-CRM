@@ -284,6 +284,13 @@ export const productApi = {
   createClientType: (data, token) => api.post('/products/client-types', data, token),
   deleteClientType: (id, token) => api.delete(`/products/client-types/${id}`, token),
   update: (id, data, token) => api.patch(`/products/${id}`, data, token),
+  uploadImage: (file, token) => {
+    const body = new FormData();
+    body.append('productImage', file);
+    return api.post('/products/image', body, token);
+  },
+  // { rows, mode: 'update' | 'skip', createCategories, dryRun }: dryRun only checks the rows.
+  importRows: (data, token) => api.post('/products/import', data, token),
 };
 
 export const quotationApi = {
