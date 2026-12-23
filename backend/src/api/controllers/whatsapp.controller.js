@@ -11,6 +11,7 @@ const messageSwitch = require('../../domains/notifications/services/messageSwitc
 const whatsAppProvider = require('../../domains/notifications/providers/whatsApp.provider');
 const { resolveWhatsAppCredentials } = require('../../domains/notifications/services/whatsappCredentials.service');
 const phoneService = require('../../utils/phone.service');
+const { phoneStillAgreed } = require('../../domains/notifications/services/whatsappOptIn.service');
 const Client = require('../../domains/sales/client.model');
 const Prospect = require('../../domains/sales/prospects/prospect.model');
 const escapeRegex = require('../../utils/escapeRegex');
@@ -67,7 +68,12 @@ exports.getLogs = async (req, res) => {
 // POST /api/whatsapp/logs/:notificationId/retry
 exports.retryLog = async (req, res) => {
   try {
-    const result = await queuePublisher.retry(String(req.params.notificationId));
+    const id = String(req.params.notificationId);
+    const old = await NotificationMetadata.findOne({ notificationId: id }).select('eventName recipientPhone').lean();
+    if (old && messageSwitch.MESSAGES.some((m) => m.event === old.eventName) && !await phoneStillAgreed(old.eventName, old.recipientPhone)) {
+      return res.status(400).json({ success: false, message: 'Not sent. This person is not marked as having agreed to WhatsApp messages.' });
+    }
+    const result = await queuePublisher.retry(id);
     if (!result.success) return res.status(400).json(result);
     res.json({ success: true, message: 'Message queued again.' });
   } catch (err) {

@@ -75,12 +75,21 @@ const setForOrder = async (order, optIn, source) => {
   const linked = await Promise.all([[Client, order.client], [Prospect, order.prospect]]
     .filter(([, ref]) => idOf(ref))
     .map(([Model, ref]) => Model.updateOne({ _id: idOf(ref) }, change)));
-  if (linked.some((r) => r.matchedCount)) return true;
+  // Taking permission back covers every record with this phone, so no other order still messages them.
+  if (optIn && linked.some((r) => r.matchedCount)) return true;
   const digits = String(order.clientSnapshot?.phone || '').replace(/\D/g, '').slice(-10);
-  if (digits.length !== 10) return false;
+  if (digits.length !== 10) return linked.some((r) => r.matchedCount);
   const phone = new RegExp(`${digits}$`);
   const byPhone = await Promise.all([Client, Prospect].map((Model) => Model.updateMany({ phone }, change)));
-  return byPhone.some((r) => r.matchedCount);
+  return [...linked, ...byPhone].some((r) => r.matchedCount);
 };
 
-module.exports = { isOptedIn, setForOrder };
+// "Send again" on an old message: is this phone still marked as agreed?
+const phoneStillAgreed = async (eventName, phone) => {
+  if (!String(eventName).startsWith('VENDOR_')) return isOptedIn({}, phone);
+  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) return false;
+  const Vendor = getModel('Vendor') || require('../../vendors/vendor.model');
+  return !!await Vendor.exists({ contactNumber: new RegExp(`${digits}$`), whatsappOptIn: true, isDeleted: { $ne: true } });
+};
+module.exports = { isOptedIn, setForOrder, phoneStillAgreed };

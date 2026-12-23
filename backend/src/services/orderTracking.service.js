@@ -15,8 +15,14 @@ const OPEN_DAYS_AFTER_FINISH = 90;
 // Campaign vans have no marker of their own in the CRM, so they are known by the job's name.
 // "Van sticker" or "van branding" is a normal print job and must not match.
 const VAN = /\b(mobile|led|display|campaign|promotion(al)?|advertis\w+|road\s?show)\s+(led\s+)?vans?\b|\bvans?\s+(campaign|rental|hire|advertis\w+|promotion)\b/i;
-const VAN_PRINT = /sticker|wrap|vinyl|branding|flex|print/i;
-const isVanJob = (name) => VAN.test(String(name || '')) && !VAN_PRINT.test(name);
+// Only the words right after "van" say it is a print job: "Mobile Van - 1 month, flex" is a campaign.
+const VAN_PRINT = /\bvans?\s+(stickers?|wrap\w*|vinyl|branding|flex|print\w*)\b/i;
+const VAN_DAYS = /\b(days?|months?|campaign|hire|rental)\b/i;
+const NOT_OURS = /\bonly\s+fabrication\b/i; // the client runs their own vehicle
+const isVanJob = (name) => {
+  const text = String(name || '');
+  return VAN.test(text) && !NOT_OURS.test(text) && (!VAN_PRINT.test(text) || VAN_DAYS.test(text));
+};
 
 const ORDER_OF = { design: 1, printing: 2, installation: 3, inprogress: 3, completed: 4 };
 
