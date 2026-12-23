@@ -1,5 +1,5 @@
 import DateInput from '../../../components/ui/DateInput';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { toTitleCase } from '../../../utils/stringUtils';
 import {
@@ -15,6 +15,7 @@ import {
 import { yearOptions } from '../../../utils/years';
 import { ProductCatalogueModal } from '../../../pages/SalesExec/components/ProductCatalogueModal';
 import { exportOrdersToExcel } from '../../../utils/orderExcel';
+import Pager from '../../../components/ui/Pager';
 import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
@@ -105,10 +106,12 @@ export const OrderList = ({
   compact,
   hideCompleted,
   hideVerification,
-  onLoadMore,
-  hasMore = false,
-  loadingMore = false,
   totalCount,
+  totals, // { value, received } of every order matching the filters; without it the shown orders are added up
+  page, // with perPage and onPage: the server sends one page at a time
+  perPage,
+  onPage,
+  fetchAll, // loads every matching order, for Excel and print
   serverSideFiltering = false,
   onFilterChange,
   loading = false,
@@ -257,18 +260,9 @@ export const OrderList = ({
     return matchSearch && matchType && matchPayment && matchMonth && matchYear && matchDates && matchEmployee && matchHide && matchVerification;
   });
 
-  const observer = useRef();
-  const triggerIndex = filteredOrders.length >= 20 ? filteredOrders.length - 5 : filteredOrders.length - 1;
-  const lastOrderElementRef = useCallback(node => {
-    if (loadingMore) return;
-    if (observer.current) observer.current.disconnect();
-    observer.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore) {
-        onLoadMore?.();
-      }
-    }, { threshold: 0.1 });
-    if (node) observer.current.observe(node);
-  }, [loadingMore, hasMore, onLoadMore]);
+  // Changing page starts at the top of the list again.
+  const listTop = useRef(null);
+  const goToPage = (n) => { onPage(n); listTop.current?.scrollIntoView({ block: 'start' }); };
 
   const handleVerifyOrder = async (order) => {
     if (!window.confirm(`Verify payments and confirm order ${order.orderNumber}?`)) return;
@@ -284,12 +278,30 @@ export const OrderList = ({
     }
   };
 
-  const handleExportExcel = () => {
-    exportOrdersToExcel(filteredOrders, `GMS_Orders_Export_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  // Excel and print cover every matching order, not only the page on screen.
+  const [gathering, setGathering] = useState('');
+  const [printOrders, setPrintOrders] = useState(null);
+  const gather = async (what) => {
+    if (!fetchAll) return filteredOrders;
+    setGathering(what);
+    try { return await fetchAll(); } catch (err) { alert(err.message || 'Could not load the orders. Try again.'); return null; } finally { setGathering(''); }
+  };
+  useEffect(() => {
+    if (!printOrders) return undefined;
+    const done = () => setPrintOrders(null);
+    window.addEventListener('afterprint', done);
+    window.print();
+    return () => window.removeEventListener('afterprint', done);
+  }, [printOrders]);
+
+  const handleExportExcel = async () => {
+    const all = await gather('excel');
+    if (all) exportOrdersToExcel(all, `GMS_Orders_Export_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  const handlePrintReport = () => {
-    window.print();
+  const handlePrintReport = async () => {
+    const all = await gather('print');
+    if (all) setPrintOrders(all);
   };
 
   return (
@@ -382,33 +394,33 @@ export const OrderList = ({
           </div>
 
           <div className={`${showFilters ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2 sm:gap-3 mt-3 sm:mt-0`}>
-            <button type="button" onClick={handleExportExcel} className="btn-icon-sm flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#18794D' }}>
-              <FileText className="h-4 w-4" /> Export to Excel
+            <button type="button" onClick={handleExportExcel} disabled={!!gathering} className="btn-icon-sm flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#18794D' }}>
+              <FileText className="h-4 w-4" /> {gathering === 'excel' ? 'Preparing…' : 'Export to Excel'}
             </button>
-            <button type="button" onClick={handlePrintReport} className="btn-icon-sm flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#4B5168' }}>
-              <Printer className="h-4 w-4" /> Print Report
+            <button type="button" onClick={handlePrintReport} disabled={!!gathering} className="btn-icon-sm flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded shadow-sm text-white font-bold text-sm transition-opacity hover:opacity-90 whitespace-nowrap" style={{ background: '#4B5168' }}>
+              <Printer className="h-4 w-4" /> {gathering === 'print' ? 'Preparing…' : 'Print Report'}
             </button>
           </div>
         </div>
       )}
 
-      <div className="rounded-2xl border bg-slate-50/50 shadow-sm print:border-none print:shadow-none">
+      <div ref={listTop} className="scroll-mt-20 rounded-2xl border bg-slate-50/50 shadow-sm print:border-none print:shadow-none">
         <div className="sm:sticky top-0 z-20 rounded-t-2xl px-4 py-4 sm:px-6 sm:py-5 text-white print:border-b-2 print:border-black" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-base sm:text-xl font-bold">{monthFilter !== 'All Months' ? `${monthFilter} ${yearFilter !== 'All Years' ? yearFilter : new Date().getFullYear()}` : 'My Orders'}</h3>
-            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold ring-1 ring-inset ring-white/20 whitespace-nowrap">{filteredOrders.length}{totalCount && totalCount > filteredOrders.length ? ` of ${totalCount}` : ''} orders</span>
+            <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold ring-1 ring-inset ring-white/20 whitespace-nowrap">{onPage ? totalCount : filteredOrders.length} order{(onPage ? totalCount : filteredOrders.length) === 1 ? '' : 's'}</span>
           </div>
           {(() => {
-            const sumTotal = filteredOrders.reduce((s, o) => s + (o.grandTotal || o.amount || 0), 0);
-            const sumPaid = filteredOrders.reduce((s, o) => s + (o.totalPaid || 0), 0);
+            const sumTotal = totals ? totals.value : filteredOrders.reduce((s, o) => s + (o.grandTotal || o.amount || 0), 0);
+            const sumPaid = totals ? totals.received : filteredOrders.reduce((s, o) => s + (o.totalPaid || 0), 0);
             const sumDue = Math.max(0, sumTotal - sumPaid);
             const pct = sumTotal > 0 ? Math.min(100, Math.round((sumPaid / sumTotal) * 100)) : 0;
             return (
               <>
                 <dl className="mt-3 grid grid-cols-3 gap-2 sm:gap-6">
-                  <div><dt className="text-[10px] sm:text-xs text-ink-200">Order value</dt><dd className="text-sm sm:text-lg font-bold tabular-nums">₹{sumTotal.toLocaleString('en-IN')}</dd></div>
-                  <div><dt className="text-[10px] sm:text-xs text-ink-200">Received</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-go-300">₹{sumPaid.toLocaleString('en-IN')}</dd></div>
-                  <div className="text-right sm:text-left"><dt className="text-[10px] sm:text-xs text-ink-200">To collect</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-gold-300">₹{sumDue.toLocaleString('en-IN')}</dd></div>
+                  <div><dt className="text-[10px] sm:text-xs text-ink-200">Order value</dt><dd className="text-sm sm:text-lg font-bold tabular-nums">₹{Math.round(sumTotal).toLocaleString('en-IN')}</dd></div>
+                  <div><dt className="text-[10px] sm:text-xs text-ink-200">Received</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-go-300">₹{Math.round(sumPaid).toLocaleString('en-IN')}</dd></div>
+                  <div className="text-right sm:text-left"><dt className="text-[10px] sm:text-xs text-ink-200">To collect</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-gold-300">₹{Math.round(sumDue).toLocaleString('en-IN')}</dd></div>
                 </dl>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Collected across these orders">
                   <div className="h-full rounded-full bg-go-400" style={{ width: `${pct}%` }} />
@@ -456,11 +468,10 @@ export const OrderList = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3 sm:gap-5 p-3 sm:p-6">
-            {(pageSize ? filteredOrders.slice(0, visible) : filteredOrders).map((order, i) => (
+            {(printOrders || (pageSize ? filteredOrders.slice(0, visible) : filteredOrders)).map((order, i) => (
               <OrderCard
                 key={order._id || order.id || i}
                 order={order}
-                innerRef={i === triggerIndex ? lastOrderElementRef : null}
                 canModify={canModifyOrder(order, user)}
                 showExec={!['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user?.role)}
                 isVerifier={isVerifier}
@@ -480,11 +491,8 @@ export const OrderList = ({
             </button>
           </div>
         )}
-        {loadingMore && (
-          <div className="p-4 py-6 text-center text-slate-500 flex items-center justify-center gap-2 font-semibold bg-slate-50/50 border-t border-slate-100">
-            <RefreshCw className="h-5 w-5 animate-spin text-blue-600" />
-            Loading remaining orders... ({filteredOrders.length} loaded{totalCount ? ` of ${totalCount}` : ''})
-          </div>
+        {onPage && !loading && totalCount > 0 && (
+          <div className="border-t border-paper-200 px-3 py-4 sm:px-6 print:hidden"><Pager page={page} size={perPage} total={totalCount} onPage={goToPage} label="Order pages" /></div>
         )}
       </div>
 

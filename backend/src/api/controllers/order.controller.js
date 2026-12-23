@@ -163,7 +163,18 @@ exports.list = async (req, res) => {
     const limitVal = limit !== undefined && limit !== '' ? parseInt(limit, 10) : null;
     const skipVal = skip !== undefined && skip !== '' ? parseInt(skip, 10) : 0;
 
-    let query = Order.find(filter).sort({ createdAt: -1 });
+    // Money for every order that matches the filters, not only this page. Designers never see money.
+    let totals = null;
+    if (req.query.withTotals === 'true' && req.user.role !== 'DESIGNER') {
+      const [t] = await Order.aggregate([
+        { $match: Order.find(filter).cast(Order) },
+        { $group: { _id: null, value: { $sum: '$grandTotal' }, received: { $sum: '$totalPaid' } } },
+      ]);
+      totals = { value: t?.value || 0, received: t?.received || 0 };
+    }
+
+    // _id keeps orders of the same date in one fixed order, so no order repeats or goes missing between pages.
+    let query = Order.find(filter).sort({ createdAt: -1, _id: -1 });
 
     if (req.query.minimal !== 'true') {
       query = query
@@ -202,6 +213,7 @@ exports.list = async (req, res) => {
       success: true,
       count: orders.length,
       totalCount: totalCount,
+      ...(totals ? { totals } : {}),
       hasMore: limitVal ? (skipVal + orders.length) < totalCount : false,
       data: orders
     });

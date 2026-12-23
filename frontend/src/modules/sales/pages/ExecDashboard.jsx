@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import DatePicker from '../../../components/ui/DatePicker';
 import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
@@ -808,70 +808,70 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
   );
 };
 
+const ORDERS_PER_PAGE = 25;
+
 export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
   const { user } = useAuth();
   const location = useLocation();
   const dash = readDash(location.search);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [page, setPage] = useState(1);
+  const [totals, setTotals] = useState(null);
+  const latest = useRef(0); // only the newest request may fill the screen
   const [totalCount, setTotalCount] = useState(0);
   const [localFilters, setLocalFilters] = useState({});
   const [showImportModal, setShowImportModal] = useState(false);
 
-  const fetchOrders = async (isReset = true, currentOrders = orders, customFilters = localFilters) => { 
-    if (!user?.token) return;
-    if (isReset) {
-      setLoading(true);
-    } else {
-      setLoadingMore(true);
+  const orderParams = (customFilters) => {
+    let params = {};
+    if (!isTeamMode && ['SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user?.role)) {
+      params.salesExec = user._id;
+      params.assignedTo = user._id;
     }
+    if (isTeamMode) {
+      if (globalFilters.employee) params.salesExec = globalFilters.employee;
+      if (globalFilters.search) params.search = globalFilters.search;
+    }
+    if (customFilters.search) params.search = customFilters.search;
+    if (customFilters.orderType && customFilters.orderType !== 'All') params.orderType = customFilters.orderType;
+    if (customFilters.paymentStatus && customFilters.paymentStatus !== 'All') params.paymentStatus = customFilters.paymentStatus;
+    if (customFilters.month && customFilters.month !== 'All Months') params.month = customFilters.month;
+    if (customFilters.year && customFilters.year !== 'All Years') params.year = customFilters.year;
+    // Custom dates: whole IST days, the To day included.
+    if (customFilters.dateFrom) params.from = new Date(`${customFilters.dateFrom}T00:00:00+05:30`).toISOString();
+    if (customFilters.dateTo) params.to = new Date(new Date(`${customFilters.dateTo}T00:00:00+05:30`).getTime() + 864e5).toISOString();
+    if (customFilters.employee && customFilters.employee !== 'All Employees') params.salesExecName = customFilters.employee;
+    if (customFilters.verificationStatus && customFilters.verificationStatus !== 'All') params.verificationStatus = customFilters.verificationStatus;
+    if (customFilters.hideCompleted) params.hideCompleted = 'true';
+    // Filters from a dashboard chart click (period, product, job stage, client group, money).
+    ['from', 'to', 'product', 'stage', 'pay', 'clientGroup', 'live', 'age', 'late', 'client', 'owed'].forEach((k) => { if (dash[k]) params[k] = dash[k]; });
+    return params;
+  };
+
+  const fetchOrders = async (wanted = page) => {
+    if (!user?.token) return;
+    const mine = ++latest.current;
+    setLoading(true);
     try {
-      let params = {};
-      if (!isTeamMode && ['SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user?.role)) {
-        params.salesExec = user._id;
-        params.assignedTo = user._id;
-      }
-      if (isTeamMode) {
-        if (globalFilters.employee) params.salesExec = globalFilters.employee;
-        if (globalFilters.search) params.search = globalFilters.search;
-      }
-      if (customFilters.search) params.search = customFilters.search;
-      if (customFilters.orderType && customFilters.orderType !== 'All') params.orderType = customFilters.orderType;
-      if (customFilters.paymentStatus && customFilters.paymentStatus !== 'All') params.paymentStatus = customFilters.paymentStatus;
-      if (customFilters.month && customFilters.month !== 'All Months') params.month = customFilters.month;
-      if (customFilters.year && customFilters.year !== 'All Years') params.year = customFilters.year;
-      // Custom dates: whole IST days, the To day included.
-      if (customFilters.dateFrom) params.from = new Date(`${customFilters.dateFrom}T00:00:00+05:30`).toISOString();
-      if (customFilters.dateTo) params.to = new Date(new Date(`${customFilters.dateTo}T00:00:00+05:30`).getTime() + 864e5).toISOString();
-      if (customFilters.employee && customFilters.employee !== 'All Employees') params.salesExecName = customFilters.employee;
-      if (customFilters.verificationStatus && customFilters.verificationStatus !== 'All') params.verificationStatus = customFilters.verificationStatus;
-      if (customFilters.hideCompleted) params.hideCompleted = 'true';
-      // Filters from a dashboard chart click (period, product, job stage, client group, money).
-      ['from', 'to', 'product', 'stage', 'pay', 'clientGroup', 'live', 'age', 'late', 'client', 'owed'].forEach((k) => { if (dash[k]) params[k] = dash[k]; });
-
-      const skip = isReset ? 0 : currentOrders.length;
-      const limit = 25;
-
-      const res = await orderApi.list({ ...params, limit, skip }, user.token); 
-      if (res.success) {
-        const newOrders = isReset ? res.data : [...currentOrders, ...res.data];
-        setOrders(newOrders);
-        setTotalCount(res.totalCount || 0);
-        setHasMore(res.hasMore !== undefined ? res.hasMore : (res.data.length === limit && (res.totalCount ? newOrders.length < res.totalCount : true)));
-      } 
+      const res = await orderApi.list({ ...orderParams(localFilters), withTotals: 'true', limit: ORDERS_PER_PAGE, skip: (wanted - 1) * ORDERS_PER_PAGE }, user.token);
+      if (mine !== latest.current || !res.success) return;
+      // The last order of the last page was deleted: step back to the page that is now last.
+      if (!res.data.length && res.totalCount && wanted > 1) return await fetchOrders(Math.ceil(res.totalCount / ORDERS_PER_PAGE));
+      setOrders(res.data);
+      setPage(wanted);
+      setTotalCount(res.totalCount || 0);
+      setTotals(res.totals || null);
     } finally {
-      if (isReset) setLoading(false);
-      else setLoadingMore(false);
+      if (mine === latest.current) setLoading(false);
     }
   };
 
   useEffect(() => { 
-    fetchOrders(true, [], localFilters); 
+    fetchOrders(1); 
   }, [JSON.stringify(globalFilters), JSON.stringify(localFilters), JSON.stringify(dash)]);
 
-  const oFlow = useOrderFlow(user, () => fetchOrders(true, [], localFilters));
+  const oFlow = useOrderFlow(user, () => fetchOrders());
 
   const downloadOrderTemplate = () => {
     downloadTemplateHelper('GMS_Historical_Orders_Template.xlsx');
@@ -885,7 +885,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
       throw new Error(`Failed to import all ${res.failedCount} orders.\nReasons:\n${errDetails}`);
     }
     alert(importSummary(data.length, res));
-    fetchOrders(true, [], localFilters);
+    fetchOrders(1);
   };
   
   return (
@@ -917,15 +917,13 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
         loading={loading}
         onUploadPayment={oFlow.setPaymentOrder} 
         onViewDetails={oFlow.setSelectedOrder} 
-        onLineItemUpdated={() => fetchOrders(true, [], localFilters)}
+        onLineItemUpdated={() => fetchOrders()}
         hideVerification={isTeamMode}
-        onLoadMore={() => {
-          if (!loading && !loadingMore && hasMore) {
-            fetchOrders(false, orders, localFilters);
-          }
-        }}
-        hasMore={hasMore}
-        loadingMore={loadingMore}
+        page={page}
+        perPage={ORDERS_PER_PAGE}
+        onPage={fetchOrders}
+        fetchAll={async () => (await orderApi.list(orderParams(localFilters), user.token)).data || []}
+        totals={totals}
         totalCount={totalCount}
         onFilterChange={setLocalFilters}
         serverSideFiltering={true}
