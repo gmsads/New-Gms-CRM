@@ -21,6 +21,14 @@ const getModel = (name) => {
   }
 };
 
+/** The person on this phone sent STOP on WhatsApp. Only their own START undoes it. */
+const hasStopped = async (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) return false;
+  const Conversation = getModel('WhatsAppConversation') || require('../../whatsapp/conversation.model');
+  return !!await Conversation.exists({ tail: digits, stoppedAt: { $ne: null } });
+};
+
 /**
  * @param {Object} payload  domain event payload (order, payment+order, prospect...)
  * @param {string|null} rawPhone  recipient phone as found in the payload
@@ -28,6 +36,7 @@ const getModel = (name) => {
  */
 const isOptedIn = async (payload = {}, rawPhone = null) => {
   try {
+    if (await hasStopped(rawPhone)) return false;
     // A vendor message needs the vendor's own permission.
     if (payload.vendor) {
       const Vendor = getModel('Vendor') || require('../../vendors/vendor.model');
@@ -88,8 +97,8 @@ const setForOrder = async (order, optIn, source) => {
 const phoneStillAgreed = async (eventName, phone) => {
   if (!String(eventName).startsWith('VENDOR_')) return isOptedIn({}, phone);
   const digits = String(phone || '').replace(/\D/g, '').slice(-10);
-  if (digits.length !== 10) return false;
+  if (digits.length !== 10 || await hasStopped(phone)) return false;
   const Vendor = getModel('Vendor') || require('../../vendors/vendor.model');
   return !!await Vendor.exists({ contactNumber: new RegExp(`${digits}$`), whatsappOptIn: true, isDeleted: { $ne: true } });
 };
-module.exports = { isOptedIn, setForOrder, phoneStillAgreed };
+module.exports = { hasStopped, isOptedIn, setForOrder, phoneStillAgreed };

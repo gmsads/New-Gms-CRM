@@ -9,11 +9,12 @@ const { decrypt } = require('../../../utils/secretBox');
 
 const loadSavedWhatsAppConfig = async (tenantId = null) => {
   try {
-    const query = { provider: 'WHATSAPP', status: 'CONNECTED', isActive: true };
+    const query = { provider: 'WHATSAPP', status: 'CONNECTED' };
     if (tenantId) query.tenantId = tenantId;
     const doc = await IntegrationRegistry.findOne(query).sort({ updatedAt: -1 }).lean();
     if (!doc || !doc.config) return {};
     return {
+      paused: !doc.isActive,
       phoneNumberId: doc.config.phoneNumberId || '',
       wabaId: doc.config.wabaId || '',
       templateLanguage: doc.config.templateLanguage || '',
@@ -28,18 +29,29 @@ const loadSavedWhatsAppConfig = async (tenantId = null) => {
 
 const resolveWhatsAppCredentials = async (config = {}) => {
   const saved = (config.accessToken && config.phoneNumberId) ? {} : await loadSavedWhatsAppConfig(config.tenantId);
+  const templateLanguage = saved.templateLanguage || 'en_US';
+  // Paused means nothing goes out, not even with the credentials in the server settings.
+  if (saved.paused) return { accessToken: '', phoneNumberId: '', templateLanguage, paused: true };
   return {
     accessToken: config.accessToken || saved.accessToken || process.env.META_ACCESS_TOKEN || '',
     phoneNumberId: config.phoneNumberId || saved.phoneNumberId || process.env.META_PHONE_NUMBER_ID || '',
-    templateLanguage: saved.templateLanguage || 'en_US',
+    templateLanguage,
   };
 };
 
-/** App secret used to verify webhook signatures. Env wins over saved settings. */
-const resolveWebhookAppSecret = async () => {
-  if (process.env.META_APP_SECRET) return process.env.META_APP_SECRET;
+/**
+ * What an incoming webhook is checked against. Pausing stops sending only: clients can still
+ * write, so their messages must still be accepted.
+ */
+const resolveWebhookSettings = async () => {
   const saved = await loadSavedWhatsAppConfig();
-  return saved.appSecret || '';
+  return {
+    appSecret: process.env.META_APP_SECRET || saved.appSecret || '',
+    phoneNumberId: saved.phoneNumberId || process.env.META_PHONE_NUMBER_ID || '',
+  };
 };
 
-module.exports = { resolveWhatsAppCredentials, resolveWebhookAppSecret, loadSavedWhatsAppConfig };
+/** For reading a file a client sent, which is allowed while sending is paused. */
+const resolveMediaToken = async () => (await loadSavedWhatsAppConfig()).accessToken || process.env.META_ACCESS_TOKEN || '';
+
+module.exports = { resolveWhatsAppCredentials, resolveWebhookSettings, resolveMediaToken };

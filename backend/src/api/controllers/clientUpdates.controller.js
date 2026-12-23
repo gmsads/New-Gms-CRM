@@ -59,6 +59,7 @@ exports.getOrder = wrap(async (req, res) => {
 exports.setPermission = wrap(async (req, res) => {
   const order = await orderFor(req);
   if (typeof req.body?.whatsappOptIn !== 'boolean') throw httpError(400, 'Say whether the client agreed.');
+  if (req.body.whatsappOptIn && await optIn.hasStopped(order.clientSnapshot?.phone)) throw httpError(400, 'This client sent STOP on WhatsApp. They must send START to get messages again.');
   const saved = await optIn.setForOrder(order, req.body.whatsappOptIn, 'Order details');
   if (!saved) throw httpError(400, 'This order has no client record, so the permission could not be saved.');
   res.json({ success: true, data: { whatsappOptIn: req.body.whatsappOptIn } });
@@ -71,6 +72,7 @@ const decidersOnly = (user) => { if (!delays.DECIDERS.includes(user.role)) throw
 async function blockFor(order, off) {
   if (off) return off;
   if (!order.clientSnapshot?.phone) return 'There is no mobile number on this order';
+  if (await optIn.hasStopped(order.clientSnapshot.phone)) return 'The client sent STOP on WhatsApp';
   return (await optIn.isOptedIn(order, order.clientSnapshot.phone)) ? null : 'The client has not agreed to WhatsApp messages';
 }
 

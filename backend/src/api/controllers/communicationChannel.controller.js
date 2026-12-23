@@ -10,6 +10,7 @@ const { encrypt, decrypt, isEncrypted, isConfigured: encryptionConfigured, maskI
 const whatsAppProvider = require('../../domains/notifications/providers/whatsApp.provider');
 const emailProvider = require('../../domains/notifications/providers/email.provider');
 const smsProvider = require('../../domains/notifications/providers/sms.provider');
+const { graphVersion } = require('../../config/meta');
 const { resolveSmtp, resolveSms } = require('../../domains/notifications/services/channelCredentials.service');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -243,7 +244,7 @@ exports.checkChannel = async (req, res) => {
       message = 'Logged in to the mail server.';
     } else if (key === 'whatsapp') {
       const c = doc.config || {};
-      const version = process.env.META_API_VERSION || 'v19.0';
+      const version = graphVersion();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10000);
       try {

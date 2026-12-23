@@ -5,20 +5,21 @@
  */
 
 const NotificationProvider = require('./notificationProvider.interface');
+const { graphVersion, GRAPH_URL } = require('../../../config/meta');
 const { resolveWhatsAppCredentials } = require('../services/whatsappCredentials.service');
 
 class WhatsAppProvider extends NotificationProvider {
   constructor() {
     super();
-    this.apiVersion = process.env.META_API_VERSION || 'v19.0';
-    this.baseUrl = 'https://graph.facebook.com';
+    this.apiVersion = graphVersion();
+    this.baseUrl = GRAPH_URL;
   }
 
   // config must already hold resolved credentials ({ accessToken, phoneNumberId }).
   validate(payload, config = {}) {
     if (!config.accessToken || !config.phoneNumberId) {
       // No simulated success in any environment: report "not configured".
-      return { valid: false, notConfigured: true, error: 'WhatsApp is not configured (missing Access Token or Phone Number ID).' };
+      return { valid: false, notConfigured: true, error: config.paused ? 'WhatsApp is paused in the Communication Center.' : 'WhatsApp is not configured (missing Access Token or Phone Number ID).' };
     }
 
     if (!payload || !payload.to) {

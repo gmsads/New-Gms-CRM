@@ -5,12 +5,13 @@ import {
   PieChart, Sunrise, ClipboardList, Navigation, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
-  Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen
+  Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import useDesignRole from '../../modules/design/useDesignRole';
-import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, clientUpdatesApi } from '../../services/api';
+import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, clientUpdatesApi, inboxApi } from '../../services/api';
 import { canSendNotices, handlesIssues } from '../../modules/support/supportRoles';
 
 export const getRoleDashboardPath = (role) => {
@@ -458,6 +459,18 @@ const Sidebar = ({ isOpen, setOpen }) => {
     window.addEventListener('refreshSidebarStats', load);
     return () => { live = false; window.removeEventListener('refreshSidebarStats', load); };
   }, [user?.token, decidesDelays]);
+  // WhatsApp chats waiting for a person to reply
+  const seesChats = ['ADMIN', 'MD_CEO', 'MD', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'].includes(user?.role);
+  const [chatCount, setChatCount] = useState(0);
+  useEffect(() => {
+    if (!user?.token || !seesChats) return undefined;
+    let live = true;
+    const load = () => { if (!document.hidden) inboxApi.count(user.token).then((r) => { if (live) setChatCount(r.data?.needsReply || 0); }).catch(() => {}); };
+    load();
+    const timer = setInterval(load, 60000);
+    window.addEventListener('refreshSidebarStats', load);
+    return () => { live = false; clearInterval(timer); window.removeEventListener('refreshSidebarStats', load); };
+  }, [user?.token, seesChats]);
   const [paymentPendingCount, setPaymentPendingCount] = useState(0);
   const [orderVerificationCount, setOrderVerificationCount] = useState(0);
 
@@ -918,6 +931,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const helpMenu = [
     { title: 'Notifications', icon: Bell, path: '/notifications' },
     ...(canSendNotices(user.role) ? [{ title: 'Send notice', icon: Megaphone, path: '/notifications?tab=send' }] : []),
+    ...(seesChats ? [{ title: 'WhatsApp chats', icon: MessageCircle, path: '/inbox', badge: chatCount > 0 ? String(chatCount) : null }] : []),
     ...(decidesDelays ? [{ title: 'Late orders', icon: AlertCircle, path: '/client-updates', badge: lateCount > 0 ? String(lateCount) : null }] : []),
     { title: 'Raise an issue', icon: LifeBuoy, path: '/issues' },
     ...(handlesIssues(user.role) ? [{ title: 'Issues to me', icon: Inbox, path: '/issues/inbox', badge: issueCount > 0 ? String(issueCount) : null }] : []),

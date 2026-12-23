@@ -184,7 +184,7 @@ exports.testIntegration = async (req, res) => {
     if (!token || !phoneId) {
       return res.status(400).json({ success: false, message: 'WhatsApp is not configured: save the Phone Number ID and Access Token first.' });
     }
-    const version = process.env.META_API_VERSION || 'v19.0';
+    const version = require('../../config/meta').graphVersion();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     let resp;

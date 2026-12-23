@@ -345,6 +345,25 @@ export const clientUpdatesApi = {
   delays:        (token)           => api.get('/client-updates/delays', token),
   decide:        (id, data, token) => api.post(`/client-updates/delays/${id}`, data, token),
 };
+export const inboxApi = {
+  list:         (query, token)      => api.get(`/inbox${query}`, token),
+  count:        (token)             => api.get('/inbox/count', token),
+  thread:       (id, before, token) => api.get(`/inbox/${id}${before ? `?before=${encodeURIComponent(before)}` : ''}`, token),
+  reply:        (id, text, token)   => api.post(`/inbox/${id}/messages`, { text }, token),
+  take:         (id, token)         => api.post(`/inbox/${id}/take`, {}, token),
+  done:         (id, token)         => api.post(`/inbox/${id}/done`, {}, token),
+  people:       (token)             => api.get('/inbox/people', token),
+  assign:       (id, userId, token) => api.patch(`/inbox/${id}/assign`, { userId }, token),
+  settings:     (token)             => api.get('/inbox/settings', token),
+  saveSettings: (data, token)       => api.put('/inbox/settings', data, token),
+  tryQuestion:  (question, token)   => api.post('/inbox/settings/try', { question }, token),
+  // A file a client sent. It needs the login, so it cannot be a plain link.
+  file: async (messageId, token) => {
+    const res = await fetch(`${BASE}/inbox/files/${messageId}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Could not open this file.');
+    return res.blob();
+  },
+};
 export const vendorApprovalApi = {
   count:  (token) => api.get('/vendor-approvals/count', token),
   queue:  (token) => api.get('/vendor-approvals/queue', token),

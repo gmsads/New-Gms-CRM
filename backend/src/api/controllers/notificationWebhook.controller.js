@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const NotificationMetadata = require('../../domains/notifications/models/notificationMetadata.model');
 const CommunicationTimeline = require('../../domains/notifications/models/communicationTimeline.model');
 const CommunicationAuditLog = require('../../domains/notifications/models/communicationAuditLog.model');
-const { resolveWebhookAppSecret } = require('../../domains/notifications/services/whatsappCredentials.service');
+const { receive, applyStatus } = require('../../domains/whatsapp/receive.service');
+const { resolveWebhookSettings } = require('../../domains/notifications/services/whatsappCredentials.service');
 
 const safeEqual = (a, b) => {
   const left = Buffer.from(String(a));
@@ -40,8 +41,7 @@ exports.verifyWebhook = (req, res) => {
 // ── POST /api/webhooks/whatsapp ───────────────────────────────────────────────
 // Incoming Delivery Status Updates or Inbound Messages.
 // Every environment: no app secret configured => request is rejected.
-const isValidSignature = async (req) => {
-  const secret = await resolveWebhookAppSecret();
+const isValidSignature = (req, secret) => {
   if (!secret) {
     console.warn('[Webhook] No app secret configured (META_APP_SECRET or saved WhatsApp settings) — rejecting webhook.');
     return false;
@@ -52,13 +52,32 @@ const isValidSignature = async (req) => {
   return safeEqual(header, expected);
 };
 
+const saveClientMessages = async (body, ourPhoneId) => {
+  if (body?.object !== 'whatsapp_business_account') return;
+  for (const value of (body.entry || []).flatMap((e) => e.changes || []).map((c) => c.value)) {
+    if (!Array.isArray(value?.messages)) continue;
+    // Another number on the same Meta account is not this inbox.
+    if (ourPhoneId && String(value.metadata?.phone_number_id) !== String(ourPhoneId)) continue;
+    for (const m of value.messages) {
+      await receive(m, value.contacts?.find((c) => c.wa_id === m.from)?.profile?.name);
+    }
+  }
+};
+
 exports.handleIncoming = async (req, res) => {
   // Reject forged deliveries: anyone could otherwise mark messages delivered/read/failed.
-  if (!(await isValidSignature(req))) {
+  const settings = await resolveWebhookSettings();
+  if (!isValidSignature(req, settings.appSecret)) {
     console.warn('[Webhook] Rejected WhatsApp webhook with invalid signature.');
     return res.sendStatus(401);
   }
-  // Return 200 OK immediately to Meta so webhook delivery is acknowledged
+  // Client messages are saved before answering: if that fails, Meta sends them again.
+  try {
+    await saveClientMessages(req.body, settings.phoneNumberId);
+  } catch (err) {
+    console.error('[Webhook] Could not save a client message:', err);
+    return res.sendStatus(500);
+  }
   res.sendStatus(200);
 
   try {
@@ -78,10 +97,12 @@ exports.handleIncoming = async (req, res) => {
             const timestamp = statusObj.timestamp ? new Date(parseInt(statusObj.timestamp, 10) * 1000) : new Date();
 
             const metadata = await NotificationMetadata.findOne({ providerMessageId });
-            if (!metadata) {
-              console.log(`[Webhook] Received status "${statusStr}" for untracked MsgID ${providerMessageId}`);
+            if (!metadata) { // sent from the inbox, not an automatic message
+              await applyStatus(statusObj);
               continue;
             }
+            // Meta does not promise the order: a late "delivered" must not undo "read".
+            if (metadata.status === 'READ' || (metadata.status === 'DELIVERED' && statusStr === 'sent')) continue;
 
             const normalizedStatus = statusStr.toUpperCase(); // DELIVERED, READ, FAILED
             const updateFields = { status: normalizedStatus };

@@ -109,4 +109,4 @@ async function getTracking(orderId) {
   };
 }
 
-module.exports = { getTracking, isVanJob };
+module.exports = { getTracking, isVanJob, company };
