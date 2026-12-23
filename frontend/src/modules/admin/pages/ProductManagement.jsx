@@ -151,10 +151,10 @@ export default function ProductManagement() {
             action={!products.length && canEdit && <button type="button" className={btnPrimary} onClick={() => setOpen('import')}><Upload className="h-4 w-4" />Import from Excel</button>} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead><tr className="border-b border-paper-100 text-xs text-paper-500">
                 <th className="px-5 py-3 font-medium">Product</th><th className="px-3 py-3 font-medium">Pricing</th>
-                <th className="px-3 py-3 text-right font-medium">Price with GST</th><th className="px-3 py-3 text-right font-medium">Minimum order</th>
+                <th className="px-3 py-3 text-right font-medium">Price with GST</th><th className="px-3 py-3 text-right font-medium sm:max-lg:hidden">Minimum order</th>
                 <th className="px-3 py-3 font-medium">Status</th>{canEdit && <th className="px-5 py-3 text-right font-medium">Actions</th>}
               </tr></thead>
               <tbody className="divide-y divide-paper-100">
@@ -163,11 +163,11 @@ export default function ProductManagement() {
                   const on = p.status === 'Active';
                   return (
                     <tr key={p._id} className="hover:bg-paper-50">
-                      <td className="px-5 py-3">
+                      <td className="px-5 py-3 sm:max-lg:px-3">
                         <div className="flex items-center gap-4">
                           <Picture src={p.thumbnail} />
                           <div className="min-w-0">
-                            <p className="max-w-xs truncate font-semibold text-ink-950" title={p.productName}>{p.productName}</p>
+                            <p className="max-w-[200px] sm:max-w-[150px] truncate font-semibold lg:max-w-xs text-ink-950" title={p.productName}>{p.productName}</p>
                             <p className="text-xs text-paper-500">{p.category?.name || 'No category'}</p>
                             <p className="text-xs text-paper-500">{p.sku || p.productCode}</p>
                           </div>
@@ -175,13 +175,13 @@ export default function ProductManagement() {
                       </td>
                       <td className="px-3 py-3">
                         <p className="text-ink-900">{PRICING_LABELS[p.pricingRules?.type] || 'Not set'}</p>
-                        <p className="max-w-[220px] truncate text-xs text-paper-500" title={priceText(p.pricingRules)}>{priceText(p.pricingRules)}</p>
+                        <p className="max-w-[150px] truncate text-xs lg:max-w-[220px] text-paper-500" title={priceText(p.pricingRules)}>{priceText(p.pricingRules)}</p>
                       </td>
                       <td className="px-3 py-3 text-right">
                         <p className="font-semibold tabular-nums text-ink-950">{money(p.pricingRules?.totalBasePrice)}</p>
                         {margin !== null && <p className={`text-xs tabular-nums ${isLowMargin(p) ? 'text-stop-700' : 'text-go-700'}`}>{margin.toFixed(1)}% margin</p>}
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums text-paper-700">{p.minimumOrderQuantity || 1}</td>
+                      <td className="px-3 py-3 text-right tabular-nums text-paper-700 sm:max-lg:hidden">{p.minimumOrderQuantity || 1}</td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-2">
                           {canEdit && (
@@ -194,7 +194,7 @@ export default function ProductManagement() {
                         </div>
                       </td>
                       {canEdit && (
-                        <td className="px-5 py-3 text-right">
+                        <td className="whitespace-nowrap px-5 py-3 text-right sm:max-lg:px-2">
                           <button type="button" onClick={() => edit(p)} aria-label={`Edit ${p.productName}`} className="rounded-lg p-2 text-ink-600 hover:bg-ink-50"><Edit2 className="h-4 w-4" /></button>
                           <button type="button" onClick={() => setDeleting(p)} aria-label={`Delete ${p.productName}`} className="rounded-lg p-2 text-paper-400 hover:bg-stop-50 hover:text-stop-700"><Trash2 className="h-4 w-4" /></button>
                         </td>

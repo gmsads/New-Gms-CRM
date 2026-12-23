@@ -78,16 +78,16 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
 
   return (
     <LazyMotion features={domAnimation}>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 modal-backdrop">
         <m.div 
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row h-[600px]"
+          className="bg-white w-full max-w-4xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-y-auto md:overflow-hidden flex flex-col md:flex-row max-h-[96dvh] md:h-[600px] md:max-h-[90vh]"
         >
         {/* Left Column: List Categories */}
-        <div className="w-full md:w-1/2 bg-slate-50 border-r border-slate-100 flex flex-col">
-          <div className="px-6 py-5 border-b border-slate-200 flex justify-between items-center bg-white">
+        <div className="w-full md:w-1/2 shrink-0 md:shrink bg-slate-50 border-r border-slate-100 flex flex-col md:min-h-0">
+          <div className="px-4 py-3 md:px-6 md:py-5 border-b border-slate-200 flex justify-between items-center bg-white">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-indigo-100 rounded-xl text-indigo-600">
                 <Layers className="h-5 w-5" />
@@ -97,12 +97,12 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
                 <p className="text-xs text-slate-500 font-medium">{categories.length} total categories</p>
               </div>
             </div>
-            <button onClick={onClose} className="md:hidden p-2 hover:bg-slate-200 rounded-full transition-colors">
+            <button onClick={onClose} aria-label="Close" className="md:hidden p-2 hover:bg-slate-200 rounded-full transition-colors">
               <X className="h-5 w-5 text-slate-500" />
             </button>
           </div>
           
-          <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          <div className="max-h-[38dvh] md:max-h-none md:flex-1 overflow-y-auto p-4 space-y-2">
             {categories.length === 0 ? (
               <div className="text-center py-10 text-slate-500 text-sm font-medium">
                 No categories found. Create one to get started.
@@ -145,8 +145,8 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
         </div>
 
         {/* Right Column: Add Category Form */}
-        <div className="w-full md:w-1/2 flex flex-col bg-white">
-          <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center">
+        <div className="w-full md:w-1/2 shrink-0 md:shrink flex flex-col bg-white md:min-h-0">
+          <div className="px-4 py-3 md:px-6 md:py-5 border-y md:border-t-0 border-slate-100 flex justify-between items-center">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Tag className="h-5 w-5 text-slate-400" /> Add New Category
             </h2>
@@ -155,7 +155,7 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 space-y-5 flex-1 overflow-y-auto">
+          <form onSubmit={handleSubmit} className="p-4 md:p-6 space-y-5 md:flex-1 md:overflow-y-auto">
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Category Name *</label>
               <input 
@@ -190,7 +190,7 @@ export default function CategoryModal({ isOpen, onClose, onSuccess, categories =
               </select>
             </div>
 
-            <div className="pt-6">
+            <div className="md:pt-6">
               <button 
                 type="submit" 
                 disabled={loading} 

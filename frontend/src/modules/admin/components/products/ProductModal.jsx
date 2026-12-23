@@ -167,34 +167,34 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
 
   return (
     <LazyMotion features={domAnimation}>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 modal-backdrop">
         <m.div 
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          className="bg-white w-full max-w-4xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[96dvh] sm:max-h-[90vh] [@media(max-height:500px)]:max-h-[96dvh] [@media(max-height:500px)]:overflow-y-auto"
         >
         {/* Header */}
-        <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+        <div className="px-4 py-3 sm:px-8 sm:py-6 shrink-0 gap-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
           <div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-              {product ? 'Edit Product Configuration' : 'Product Pricing Engine'}
+            <h2 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">
+              {product ? 'Edit product' : 'Add product'}
             </h2>
-            <p className="text-slate-500 font-medium mt-1">Configure multi-variant commercial parameters</p>
+            <p className="hidden sm:block text-slate-500 font-medium mt-1">Details, costs and prices</p>
           </div>
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Live Total Base Price</p>
               <p className="text-xl font-black text-blue-600">₹{totalBasePriceValue.toFixed(2)}</p>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full transition-colors">
+            <button onClick={onClose} aria-label="Close" className="p-2 hover:bg-slate-200 rounded-full transition-colors">
               <X className="h-6 w-6 text-slate-500" />
             </button>
           </div>
         </div>
 
         {/* Stepper */}
-        <div className="flex shrink-0 border-b border-slate-100 px-8 bg-white relative z-10 shadow-sm overflow-x-auto">
+        <div className="grid grid-cols-4 shrink-0 border-b border-slate-100 px-1 sm:px-8 bg-white relative z-10 shadow-sm">
           {[
             { num: 1, title: 'Basic Info', icon: Package },
             { num: 2, title: 'Total Base Price', icon: Activity },
@@ -204,24 +204,24 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
             <button
               key={s.num}
               onClick={() => setStep(s.num)}
-              className={`flex-1 py-4 px-2 flex items-center justify-center gap-2 border-b-2 transition-all whitespace-nowrap ${
+              className={`min-w-0 py-2 md:py-4 px-1 md:px-2 flex flex-col md:flex-row items-center justify-start md:justify-center gap-1 md:gap-2 border-b-2 transition-all ${
                 step === s.num 
                   ? 'border-blue-600 text-blue-600' 
                   : 'border-transparent text-slate-400 hover:text-slate-600'
               }`}
             >
               <s.icon className={`h-5 w-5 flex-shrink-0 ${step === s.num ? 'text-blue-600' : 'text-slate-400'}`} />
-              <span className="font-bold text-xs sm:text-sm tracking-wide uppercase">{s.title}</span>
+              <span className="font-bold text-[11px] sm:text-xs lg:text-sm leading-tight text-center">{s.title}</span>
             </button>
           ))}
         </div>
 
         {/* Content Area */}
-        <div className="p-8 overflow-y-auto flex-1 bg-slate-50/30">
+        <div className="p-4 sm:p-8 overflow-y-auto flex-1 [@media(max-height:500px)]:flex-none [@media(max-height:500px)]:overflow-visible bg-slate-50/30">
           <AnimatePresence mode="wait">
             {step === 1 && (
-              <m.div key="step1" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-6">
-                <div className="grid grid-cols-2 gap-6">
+              <m.div key="step1" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.12 }} className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                   <div>
                     <label className="block text-sm font-bold text-slate-700 mb-2">Product Name</label>
                     <input 
@@ -248,7 +248,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                       )}
                     </select>
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <label className="block text-sm font-bold text-slate-700 mb-2">SKU Code</label>
                     <input 
                       type="text" 
@@ -257,7 +257,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                       onChange={e => setFormData({ ...formData, sku: e.target.value })}
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <label className="block text-sm font-bold text-slate-700 mb-2">Description</label>
                     <textarea 
                       rows={3}
@@ -266,7 +266,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                       onChange={e => setFormData({ ...formData, description: e.target.value })}
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <ProductImageField value={image} onChange={setImage} />
                   </div>
                 </div>
@@ -274,10 +274,10 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
             )}
 
             {step === 3 && (
-              <m.div key="step3" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-8">
+              <m.div key="step3" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.12 }} className="space-y-8">
                 <div>
                   <label className="block text-sm font-bold text-slate-700 mb-3">Select Pricing Architecture</label>
-                  <div className="grid grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
                     {PRICING_TYPES.map(type => (
                       <button
                         key={type.id}
@@ -297,7 +297,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                   </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
                   {formData.pricingRules.type === 'FIXED_PRICE' && (
                     <div className="grid grid-cols-1 gap-6">
                       <div>
@@ -311,7 +311,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                   )}
 
                   {formData.pricingRules.type === 'PER_SFT' && (
-                    <div className="grid grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                       <div>
                         <label className="block text-sm font-bold text-slate-700 mb-2">Rate Per SFT (₹)</label>
                         <input type="number" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -333,15 +333,15 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                     <div>
                       <p className="text-sm font-bold text-slate-700 mb-4">Size Configurations</p>
                       {formData.pricingRules.sizePrices.map((sp, idx) => (
-                        <div key={idx} className="flex gap-4 mb-3">
-                          <input type="text" placeholder="Size (e.g. 12x9)" className="flex-1 px-4 py-2 bg-slate-50 border rounded-lg"
+                        <div key={idx} className="flex gap-2 sm:gap-4 mb-3">
+                          <input type="text" placeholder="Size (e.g. 12x9)" className="min-w-0 flex-1 px-3 sm:px-4 py-2 bg-slate-50 border rounded-lg"
                             value={sp.sizeLabel} onChange={e => {
                               const arr = [...formData.pricingRules.sizePrices];
                               arr[idx].sizeLabel = e.target.value;
                               setFormData({ ...formData, pricingRules: { ...formData.pricingRules, sizePrices: arr } });
                             }}
                           />
-                          <input type="number" placeholder="Price" className="w-32 px-4 py-2 bg-slate-50 border rounded-lg appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          <input type="number" placeholder="Price" className="w-24 sm:w-32 px-3 sm:px-4 py-2 bg-slate-50 border rounded-lg appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                             value={sp.price} onChange={e => {
                               const arr = [...formData.pricingRules.sizePrices];
                               arr[idx].price = e.target.value;
@@ -369,7 +369,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                   )}
 
                   {formData.pricingRules.type === 'QUANTITY_BASED' && (
-                    <div className="p-6 bg-blue-50/60 rounded-2xl border border-blue-200 flex items-center justify-between">
+                    <div className="p-6 bg-blue-50/60 rounded-2xl border border-blue-200 flex flex-col sm:flex-row gap-4 sm:items-center justify-between">
                       <div>
                         <h4 className="font-black text-slate-800 text-base">Quantity & Volume Tiers Enabled</h4>
                         <p className="text-xs text-slate-600 mt-1">Tiered pricing slabs (e.g., 1-100 = ₹45, 101-500 = ₹40) are configured in the next step.</p>
@@ -427,7 +427,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-6 mt-6 pt-6 border-t border-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 mt-6 pt-6 border-t border-slate-100">
                     <div>
                       <label className="block text-sm font-bold text-slate-700 mb-2">Tax Percentage (%)</label>
                       <input type="number" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -442,7 +442,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                         onChange={e => setFormData({ ...formData, pricingRules: { ...formData.pricingRules, installationCharge: e.target.value } })}
                       />
                     </div>
-                    <div className="col-span-2">
+                    <div className="sm:col-span-2">
                       <label className="block text-sm font-bold text-slate-700 mb-2">Total Base Price (₹)</label>
                       <input type="text" readOnly className="w-full px-4 py-3 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-600 cursor-not-allowed"
                         value={totalBasePriceValue.toFixed(2)}
@@ -460,8 +460,8 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
             )}
 
             {step === 2 && (
-              <m.div key="step2" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-8">
-                <div className="grid grid-cols-2 gap-8">
+              <m.div key="step2" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.12 }} className="space-y-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                   {/* Cost Breakdown Inputs */}
                   <div className="space-y-4">
                     <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest">Base Cost Breakdown</h3>
@@ -471,9 +471,9 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                       </div>
                     ) : (
                       Object.keys(formData.costBreakdown).map(key => (
-                        <div key={key} className="flex items-center justify-between">
-                          <span className="text-sm font-bold text-slate-600">{key}</span>
-                          <div className="relative">
+                        <div key={key} className="flex items-center justify-between gap-3">
+                          <span className="min-w-0 text-sm font-bold text-slate-600">{key}</span>
+                          <div className="relative shrink-0">
                             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">₹</span>
                             <input type="number" className="w-32 pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-right font-bold focus:ring-2 focus:ring-blue-500 outline-none appearance-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               value={formData.costBreakdown[key]}
@@ -492,15 +492,15 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                   <div>
                     <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">Financial Intelligence</h3>
                     
-                    <div className="p-6 rounded-2xl border-2 transition-colors bg-blue-50 border-blue-200">
-                      <div className="grid grid-cols-2 gap-6 mb-6">
+                    <div className="p-4 sm:p-6 rounded-2xl border-2 transition-colors bg-blue-50 border-blue-200">
+                      <div className="grid grid-cols-1 gap-4 mb-6">
                         <div>
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Raw Material & Operation Cost</p>
-                          <p className="text-2xl font-black text-slate-900">₹{baseCost.toFixed(2)}</p>
+                          <p className="text-xl font-black break-words text-slate-900">₹{baseCost.toFixed(2)}</p>
                         </div>
-                        <div className="text-right">
+                        <div>
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Target Total Base Cost</p>
-                          <p className="text-3xl font-black text-blue-700">₹{totalBaseCost.toFixed(2)}</p>
+                          <p className="text-2xl font-black break-words text-blue-700">₹{totalBaseCost.toFixed(2)}</p>
                         </div>
                       </div>
 
@@ -528,7 +528,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
             )}
 
             {step === 4 && (
-              <m.div key="step4" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="space-y-6">
+              <m.div key="step4" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.12 }} className="space-y-6">
                 <div>
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                     <div>
@@ -557,7 +557,7 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                   </div>
 
                   {(!formData.pricingRules.quantitySlabs || formData.pricingRules.quantitySlabs.length === 0) ? (
-                    <div className="p-10 text-center bg-white rounded-3xl border-2 border-dashed border-slate-200">
+                    <div className="p-5 sm:p-10 text-center bg-white rounded-3xl border-2 border-dashed border-slate-200">
                       <div className="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-blue-600">
                         <Layers className="h-8 w-8" />
                       </div>
@@ -583,75 +583,46 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
                       </button>
                     </div>
                   ) : (
-                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase text-slate-400 tracking-wider">
-                            <th className="py-3.5 px-4">Tier #</th>
-                            <th className="py-3.5 px-4">From Qty (Min)</th>
-                            <th className="py-3.5 px-4">To Qty (Max)</th>
-                            <th className="py-3.5 px-4">Unit Cost (₹)</th>
-                            <th className="py-3.5 px-4 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm">
-                          {formData.pricingRules.quantitySlabs.map((slab, idx) => (
-                            <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
-                              <td className="py-3 px-4 font-black text-slate-500">Tier {idx + 1}</td>
-                              <td className="py-3 px-4">
-                                <input type="number" min="1" className="w-28 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                  value={slab.minQty} onChange={e => {
-                                    const arr = [...formData.pricingRules.quantitySlabs];
-                                    arr[idx].minQty = Number(e.target.value) || 0;
-                                    setFormData({ ...formData, pricingRules: { ...formData.pricingRules, quantitySlabs: arr } });
-                                  }}
-                                />
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="flex items-center gap-2">
-                                  <input type="number" min="1" className="w-28 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    value={slab.maxQty} onChange={e => {
-                                      const arr = [...formData.pricingRules.quantitySlabs];
-                                      arr[idx].maxQty = Number(e.target.value) || 0;
-                                      setFormData({ ...formData, pricingRules: { ...formData.pricingRules, quantitySlabs: arr } });
-                                    }}
-                                  />
-                                  {Number(slab.maxQty) >= 999999 && (
-                                    <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
-                                      (&gt; {Number(slab.minQty) - 1} / Infinite)
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="relative w-36">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
-                                  <input type="number" min="0" step="0.01" className="w-full pl-7 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-black text-blue-600 outline-none focus:ring-2 focus:ring-blue-500 appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    value={slab.price} onChange={e => {
-                                      const arr = [...formData.pricingRules.quantitySlabs];
-                                      arr[idx].price = Number(e.target.value) || 0;
-                                      setFormData({ ...formData, pricingRules: { ...formData.pricingRules, quantitySlabs: arr } });
-                                    }}
-                                  />
-                                </div>
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <button 
-                                  onClick={() => {
-                                    const arr = [...formData.pricingRules.quantitySlabs];
-                                    arr.splice(idx, 1);
-                                    setFormData({ ...formData, pricingRules: { ...formData.pricingRules, quantitySlabs: arr } });
-                                  }}
-                                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
-                                  title="Remove Tier"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm divide-y divide-slate-100">
+                      <div className="hidden sm:grid grid-cols-[4rem_1fr_1fr_1fr_2.5rem] gap-3 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-500">
+                        <span>Tier</span><span>From quantity</span><span>To quantity</span><span>Price each (₹)</span><span />
+                      </div>
+                      {formData.pricingRules.quantitySlabs.map((slab, idx) => {
+                        const setSlab = (field, value) => setFormData({
+                          ...formData,
+                          pricingRules: {
+                            ...formData.pricingRules,
+                            quantitySlabs: formData.pricingRules.quantitySlabs.map((x, i) => (i === idx ? { ...x, [field]: Number(value) || 0 } : x)),
+                          },
+                        });
+                        const box = 'w-full min-w-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 appearance-none [&::-webkit-inner-spin-button]:appearance-none';
+                        return (
+                          <div key={idx} className="grid grid-cols-2 sm:grid-cols-[4rem_1fr_1fr_1fr_2.5rem] gap-3 px-4 py-3 text-sm sm:items-start">
+                            <span className="self-center font-black text-slate-500">Tier {idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() => setFormData({ ...formData, pricingRules: { ...formData.pricingRules, quantitySlabs: formData.pricingRules.quantitySlabs.filter((_, i) => i !== idx) } })}
+                              className="justify-self-end sm:order-last p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                              aria-label={`Remove tier ${idx + 1}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                            <label className="min-w-0">
+                              <span className="sm:sr-only mb-1 block text-xs text-slate-500">From quantity</span>
+                              <input type="number" min="1" className={box} value={slab.minQty} onChange={e => setSlab('minQty', e.target.value)} />
+                            </label>
+                            <label className="min-w-0">
+                              <span className="sm:sr-only mb-1 block text-xs text-slate-500">To quantity</span>
+                              <input type="number" min="1" className={box} value={slab.maxQty} onChange={e => setSlab('maxQty', e.target.value)} />
+                              {Number(slab.maxQty) >= 999999 && <span className="mt-1 block text-xs font-bold text-emerald-700">{slab.minQty} and above</span>}
+                            </label>
+                            <label className="col-span-2 sm:col-span-1 min-w-0">
+                              <span className="sm:sr-only mb-1 block text-xs text-slate-500">Price each (₹)</span>
+                              <input type="number" min="0" step="0.01" className={box} value={slab.price} onChange={e => setSlab('price', e.target.value)} />
+                            </label>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -661,26 +632,26 @@ export default function ProductModal({ isOpen, onClose, product = null, categori
         </div>
 
         {/* Footer Actions */}
-        <div className="p-6 border-t border-slate-100 bg-white flex justify-between items-center">
+        <div className="p-3 sm:p-6 shrink-0 border-t border-slate-100 bg-white flex justify-between items-center gap-2">
           {step > 1 ? (
-            <button onClick={() => setStep(step - 1)} className="px-6 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-xl transition-colors flex items-center">
+            <button onClick={() => setStep(step - 1)} className="px-2 sm:px-6 py-2.5 whitespace-nowrap text-slate-600 font-bold hover:bg-slate-100 rounded-xl transition-colors flex items-center">
               <ChevronLeft className="h-5 w-5 mr-1" /> Back
             </button>
           ) : <div></div>}
           
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
           {/* When editing, one small change (say, a new picture) can be saved from any step. */}
           {product && step < 4 && (
-            <button onClick={handleSubmit} disabled={loading} className="px-6 py-2.5 border border-slate-200 text-blue-700 font-bold rounded-xl hover:bg-blue-50 transition-colors disabled:opacity-50">
+            <button onClick={handleSubmit} disabled={loading} className="px-3 sm:px-6 py-2.5 whitespace-nowrap text-sm sm:text-base border border-slate-200 text-blue-700 font-bold rounded-xl hover:bg-blue-50 transition-colors disabled:opacity-50">
               {loading ? 'Saving...' : 'Save changes'}
             </button>
           )}
           {step < 4 ? (
-            <button onClick={() => setStep(step + 1)} className="px-8 py-2.5 bg-slate-900 text-white font-bold rounded-xl shadow-lg shadow-slate-300 hover:bg-slate-800 transition-all active:scale-95 flex items-center">
-              Next Step <ChevronRight className="h-5 w-5 ml-1" />
+            <button onClick={() => setStep(step + 1)} className="px-4 sm:px-8 py-2.5 whitespace-nowrap text-sm sm:text-base bg-slate-900 text-white font-bold rounded-xl shadow-lg shadow-slate-300 hover:bg-slate-800 transition-all active:scale-95 flex items-center">
+              Next <ChevronRight className="h-5 w-5 ml-1" />
             </button>
           ) : (
-            <button onClick={handleSubmit} disabled={loading} className="px-8 py-2.5 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all active:scale-95 flex items-center">
+            <button onClick={handleSubmit} disabled={loading} className="px-4 sm:px-8 py-2.5 whitespace-nowrap text-sm sm:text-base bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all active:scale-95 flex items-center">
               {loading ? 'Saving...' : 'Save product'}
             </button>
           )}

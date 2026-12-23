@@ -136,25 +136,21 @@ export default function ImportProductsModal({ onClose, onDone, categories, token
                   ))}
                 </div>
                 <div className="max-h-72 overflow-auto">
-                  <table className="w-full min-w-[640px] text-sm">
-                    <thead className="sticky top-0 bg-paper-50"><tr className="text-left text-xs text-paper-500">
-                      <th className="px-4 py-2 font-medium">Row</th><th className="px-3 py-2 font-medium">Product</th><th className="px-3 py-2 font-medium">Pricing</th><th className="px-3 py-2 font-medium">Result</th>
-                    </tr></thead>
-                    <tbody className="divide-y divide-paper-100">
-                      {shown.slice(0, 300).map((r) => (
-                        <tr key={r.row} className="align-top">
-                          <td className="px-4 py-2.5 tabular-nums text-paper-500">{r.row}</td>
-                          <td className="px-3 py-2.5"><div className="font-semibold text-ink-950">{r.name || 'No name'}</div><div className="text-xs text-paper-500">{r.category}</div></td>
-                          <td className="px-3 py-2.5 text-paper-600">{r.price}</td>
-                          <td className="px-3 py-2.5">
-                            <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${ACTIONS[r.action][1]}`}>{ACTIONS[r.action][0]}</span>
-                            {r.errors.map((e) => <p key={e} className="mt-1 text-xs text-stop-700">{e}</p>)}
-                            {r.action === 'update' && <p className="mt-1 text-xs text-paper-500">Changes {r.changes.join(', ')}</p>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <ul className="divide-y divide-paper-100 text-sm">
+                    {shown.slice(0, 300).map((r) => (
+                      <li key={r.row} className="grid grid-cols-1 gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-2">
+                        <div className="min-w-0">
+                          <p className="break-words font-semibold text-ink-950">{r.name || 'No name'}</p>
+                          <p className="text-xs text-paper-500">Row {r.row}{r.category && `, ${r.category}`}{r.price && `, ${r.price}`}</p>
+                        </div>
+                        <div className="min-w-0">
+                          <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${ACTIONS[r.action][1]}`}>{ACTIONS[r.action][0]}</span>
+                          {r.errors.map((e) => <p key={e} className="mt-1 break-words text-xs text-stop-700">{e}</p>)}
+                          {r.action === 'update' && <p className="mt-1 text-xs text-paper-500">Changes {r.changes.join(', ')}</p>}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                   {shown.length === 0 && <p className="p-5 text-sm text-paper-500">No rows here.</p>}
                   {shown.length > 300 && <p className="p-3 text-xs text-paper-500">Showing the first 300 of {shown.length} rows.</p>}
                 </div>
