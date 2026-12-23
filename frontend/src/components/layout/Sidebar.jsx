@@ -655,6 +655,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
       icon: Target,
       path: '/production/manager/queue',
       subItems: [
+        { title: 'Coming Up', path: '/production/manager/upcoming', icon: Clock },
         { title: 'In Queue', path: '/production/manager/queue', icon: Target },
         { title: 'Printing', path: '/production/manager/printing', icon: Clock },
         { title: 'Quality Check', path: '/production/manager/qc', icon: ShieldCheck },
@@ -694,6 +695,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
       icon: Target, 
       path: '/service/manager/management',
       subItems: [
+        { title: 'Coming Up', path: '/service/manager/upcoming', icon: Clock },
         { title: 'Service Queue', path: '/service/manager/queue', icon: Target },
         { title: 'Scheduled Services', path: '/service/manager/scheduled', icon: Calendar },
         { title: 'Active Services', path: '/service/manager/active', icon: Clock },

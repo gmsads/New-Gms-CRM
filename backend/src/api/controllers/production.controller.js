@@ -1,12 +1,13 @@
 // Production: printing and fabrication of finished designs, quality check, and handover to the service team.
-// A job is one order line item. It reaches production only when its design is done.
+// A job is one order line item. Managers see it from the day the order is confirmed, but it is
+// locked until its design is done (services/jobFlow.service.js holds that rule).
 // Stages: queue -> printing -> qc -> ready -> handed (to service). "Delayed" is a flag on any stage.
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
 const MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'PRODUCTION_MANAGER', 'OPERATION_MANAGER'];
-const DESIGN_DONE = ['Completed', 'Client-Design Approved'];
+const { CLOSED, serviceOpen, productionOpen, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
 const DELAY_REASONS = ['Material Shortage', 'Machine Failure', 'Labour Issue', 'Vendor Delay', 'Busy Schedule', 'Client Delay', 'Design Change', 'Other'];
 
 const STAGE_OF = {
@@ -35,13 +36,6 @@ async function managerIds(exceptId) {
   return list.map((u) => String(u._id)).filter((id) => id !== String(exceptId));
 }
 
-// Has this line item reached production? Its design must be finished (or the order needs none).
-const inProduction = (order, item) => {
-  if (stageOf(item.productionWorkflow?.status) !== 'queue') return true;
-  if (DESIGN_DONE.includes(item.designerWorkflow?.currentStatus)) return true;
-  return ['Completed', 'Not_Required'].includes(order.designStatus) && !item.designerWorkflow?.currentStatus;
-};
-
 const toJob = (order, index, { withHistory = false } = {}) => {
   const item = order.lineItems[index];
   const pw = item.productionWorkflow || {};
@@ -68,6 +62,7 @@ const toJob = (order, index, { withHistory = false } = {}) => {
     dueToday: !!due && !done && new Date(due).toDateString() === today.toDateString(),
     status,
     stage,
+    lock: lockOf(order, item, 'production'),
     rework: status === 'Rework In Progress',
     reworkCount: pw.reworkCount || 0,
     reworkReason: status === 'Rework In Progress' ? lastRework?.reason || pw.qcRemarks || '' : '',
@@ -91,6 +86,7 @@ const POPULATE = [
   ['salesExec', 'name'],
   ['lineItems.productionWorkflow.productionExecutiveId', 'name'],
   ['lineItems.productionWorkflow.proofs.uploadedBy', 'name'],
+  ...LOCK_POPULATE,
 ];
 
 async function loadJob(req, { history = false } = {}) {
@@ -104,6 +100,8 @@ async function loadJob(req, { history = false } = {}) {
   const item = order?.lineItems?.[index];
   if (!item) throw httpError(404, 'Job not found.');
   if (order.orderType === 'Historical') throw httpError(400, 'This is an old completed order and cannot be changed.');
+  // Locked jobs can be looked at by managers, never worked on.
+  if (!productionOpen(order, item) && (req.method !== 'GET' || !isManager(req.user))) throw httpError(400, LOCKED_TEXT.design);
   if (!item.productionWorkflow) item.productionWorkflow = {};
   const pw = item.productionWorkflow;
   // Executives work only on their own jobs (or pick up one nobody has).
@@ -139,18 +137,18 @@ exports.getProductionJobs = async (req, res) => {
       'lineItems.0': { $exists: true },
       status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] },
       orderType: { $ne: 'Historical' },
-    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status salesExec designStatus');
+    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status salesExec designStatus designRequired designAssignedTo');
     for (const [p, s] of POPULATE) q = q.populate(p, s);
     const orders = await q.lean();
     const mineOnly = req.query.assignedToMe === 'true' || req.user.role === 'PRODUCTION_EXEC';
     const jobs = [];
-    let comingFromDesign = 0;
+    const upcoming = []; // confirmed, but still with the designer: shown locked to managers
     for (const order of orders) {
       order.lineItems.forEach((item, index) => {
         const pw = item.productionWorkflow || {};
         if (pw.handoverStatus === 'Handed Over') return; // service team has it
-        if (!inProduction(order, item)) {
-          if (!DESIGN_DONE.includes(item.designerWorkflow?.currentStatus) && item.designerWorkflow?.currentStatus) comingFromDesign++;
+        if (!productionOpen(order, item)) {
+          if (!mineOnly && !serviceOpen(item) && !CLOSED.includes(order.status)) upcoming.push(toJob(order, index));
           return;
         }
         if (stageOf(pw.status) === 'handed' && pw.actualCompletion && new Date(pw.actualCompletion) < since) return;
@@ -162,8 +160,10 @@ exports.getProductionJobs = async (req, res) => {
         jobs.push(toJob(order, index));
       });
     }
-    jobs.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity));
-    res.json({ success: true, count: jobs.length, data: jobs, meta: { comingFromDesign } });
+    const byDue = (a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity);
+    jobs.sort(byDue);
+    upcoming.sort(byDue);
+    res.json({ success: true, count: jobs.length, data: jobs, upcoming, meta: { comingFromDesign: upcoming.length } });
   } catch (err) { fail(res, err); }
 };
 
@@ -191,7 +191,9 @@ exports.assignJob = async (req, res) => {
     const { order, item, pw, index } = await loadJob(req);
     const execId = req.body.productionExecutiveId || req.body.execId;
     const User = require('../../domains/users/user.model');
-    const exec = execId ? await User.findOne({ _id: execId, role: 'PRODUCTION_EXEC', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('name') : null;
+    // Someone on the team, the manager themselves, or whoever already has it (saving only the machine).
+    const keep = [String(req.user._id), idOf(pw.productionExecutiveId)].includes(String(execId || ''));
+    const exec = execId ? await User.findOne(keep ? { _id: execId } : { _id: execId, role: 'PRODUCTION_EXEC', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('name') : null;
     if (execId && !exec) throw httpError(400, 'Pick a printer from your team.');
     if (['ready', 'handed'].includes(stageOf(pw.status))) throw httpError(400, 'This job is already finished.');
     const before = idOf(pw.productionExecutiveId);
@@ -200,7 +202,10 @@ exports.assignJob = async (req, res) => {
     if (req.body.assignedMachine !== undefined) pw.assignedMachine = String(req.body.assignedMachine || '').slice(0, 60);
     if (req.body.estimatedCompletion) pw.estimatedCompletion = req.body.estimatedCompletion;
     log(pw, req, 'Assignment', pw.status, pw.status, exec ? `Given to ${exec.name}${pw.assignedMachine ? ` on ${pw.assignedMachine}` : ''}` : 'Unassigned');
-    if (exec && before !== String(exec._id)) {
+    if (before && before !== idOf(exec)) {
+      await notify([{ recipient: before, sender: req.user._id, title: 'Print job moved', message: `"${item.description}" (${order.orderNumber}) is now with ${exec ? exec.name : 'the manager'}.`, link: '/production/executive' }]);
+    }
+    if (exec && before !== String(exec._id) && String(exec._id) !== String(req.user._id)) {
       await notify([{ recipient: exec._id, sender: req.user._id, title: 'New print job for you', message: `${req.user.name} gave you "${item.description}" (${order.orderNumber}).`, link: '/production/executive' }]);
     }
     await saveAndReturn(res, order, index, exec ? `Given to ${exec.name}.` : 'Job unassigned.');
@@ -213,7 +218,8 @@ exports.startJob = async (req, res) => {
     const { order, item, pw, index } = await loadJob(req);
     if (stageOf(pw.status) !== 'queue') throw httpError(400, 'Only jobs in the queue can be started.');
     const from = pw.status || 'Pending Production';
-    if (!pw.productionExecutiveId && req.user.role === 'PRODUCTION_EXEC') pw.productionExecutiveId = req.user._id;
+    // Whoever starts a job nobody has is doing it, managers included.
+    if (!pw.productionExecutiveId) pw.productionExecutiveId = req.user._id;
     pw.status = 'Printing';
     pw.startedAt = pw.startedAt || new Date();
     log(pw, req, 'Status Update', from, 'Printing', 'Printing started');
@@ -302,7 +308,7 @@ exports.performQC = async (req, res) => {
     order.addTimelineEvent?.('Production QC Performed', `${item.description}: quality check ${pass ? 'passed' : 'failed'}`, req.user);
     order.markModified('lineItems');
     await order.save();
-    if (pass) await afterProductionChange(order, req);
+    if (pass) { await afterProductionChange(order, req); await tellService(order, item, req); }
     await returnFresh(res, order, index, pass ? 'Passed. Ready to hand over.' : 'Sent back to redo.');
   } catch (err) { fail(res, err); }
 };
@@ -323,7 +329,7 @@ exports.handover = async (req, res) => {
     await afterProductionChange(order, req);
     const User = require('../../domains/users/user.model');
     const svc = await User.find({ role: 'SERVICE_MANAGER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').lean();
-    const to = svc.map((u) => ({ recipient: u._id, sender: req.user._id, title: 'Ready for installation', message: `"${item.description}" for ${order.clientSnapshot?.company || order.clientSnapshot?.name || 'a client'} (${order.orderNumber}) is printed and checked.`, link: '/service/manager' }));
+    const to = svc.map((u) => ({ recipient: u._id, sender: req.user._id, title: 'Handed over by production', message: `"${item.description}" for ${order.clientSnapshot?.company || order.clientSnapshot?.name || 'a client'} (${order.orderNumber}) can be collected.`, link: '/service/manager/queue' }));
     if (order.salesExec) to.push({ recipient: order.salesExec, sender: req.user._id, title: 'Print ready', message: `"${item.description}" (${order.orderNumber}) is printed and handed to the service team.`, link: `/orders/${order._id}` });
     await notify(to);
     await returnFresh(res, order, index, 'Handed to the service team.');
@@ -362,6 +368,13 @@ exports.reportDelay = async (req, res) => {
     await saveAndReturn(res, order, index, 'Marked as delayed. Sales has been told.');
   } catch (err) { fail(res, err); }
 };
+
+// Printing is finished and checked: the job opens for the service team.
+async function tellService(order, item, req) {
+  const User = require('../../domains/users/user.model');
+  const svc = await User.find({ role: 'SERVICE_MANAGER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').lean();
+  await notify(svc.map((u) => ({ recipient: u._id, sender: req.user._id, title: 'Printing done, your turn', message: `"${item.description}" for ${order.clientSnapshot?.company || order.clientSnapshot?.name || 'a client'} (${order.orderNumber}) is printed and checked. Book the visit or transfer it.`, link: '/service/manager/queue' })));
+}
 
 // When every item of an order is done in production, the order moves to the service queue.
 async function afterProductionChange(order, req) {

@@ -2,7 +2,7 @@
 import { Inbox, CalendarClock, Wrench, PenLine, CheckCircle2 } from 'lucide-react';
 
 export const STAGES = [
-  { key: 'waiting', label: 'To schedule', short: 'Schedule', path: 'queue', Icon: Inbox, tone: 'bg-paper-100 text-ink-800 ring-paper-200', empty: 'Printed jobs land here when production hands them over.' },
+  { key: 'waiting', label: 'To schedule', short: 'Schedule', path: 'queue', Icon: Inbox, tone: 'bg-paper-100 text-ink-800 ring-paper-200', empty: 'Jobs open here when printing is finished and checked.' },
   { key: 'scheduled', label: 'Visit booked', short: 'Booked', path: 'scheduled', Icon: CalendarClock, tone: 'bg-ink-50 text-ink-800 ring-ink-200', empty: 'No visits booked.' },
   { key: 'onsite', label: 'At site', short: 'At site', path: 'active', Icon: Wrench, tone: 'bg-gold-50 text-gold-800 ring-gold-200', empty: 'Nobody is fitting a job right now.' },
   { key: 'signoff', label: 'Client sign-off', short: 'Sign-off', path: 'signoff', Icon: PenLine, tone: 'bg-go-50 text-go-800 ring-go-200', empty: 'No finished work waiting for the client to accept it.' },
@@ -50,11 +50,14 @@ export function visitText(d) {
 
 export const crewText = (j) => [j.fitter?.name, j.labour?.length ? `${j.labour.length} labour` : '', j.vendor?.name].filter(Boolean).join(', ');
 
-export function nextStep(job) {
+// A manager can move a job to another person until the work is done.
+export const canTransfer = (j) => ['waiting', 'scheduled', 'onsite'].includes(j.stage);
+
+export function nextStep(job, role = 'manager') {
   if (job.stage === 'waiting') return { key: 'schedule', label: 'Book visit' };
   if (job.stage === 'scheduled') return { key: 'start', label: 'Start work' };
   if (job.stage === 'onsite') return job.ready.before && job.ready.after ? { key: 'signoff', label: 'Ask for sign-off' } : { key: 'photo', label: 'Add photos' };
-  if (job.stage === 'signoff') return { key: 'complete', label: 'Close job' };
+  if (job.stage === 'signoff' && role !== 'exec') return { key: 'complete', label: 'Close job' };
   return null;
 }
 

@@ -19,6 +19,8 @@ const ServiceManagerRoutes = () => {
       <Route path="risks" element={<ServiceManagerDashboard initialTab="risks" />} />
 
       <Route path="management" element={<Navigate to="../queue" replace />} />
+      <Route path="upcoming" element={<ServiceManagerDashboard initialTab="upcoming" />} />
+      <Route path="signoff" element={<ServiceManagerDashboard initialTab="signoff" />} />
       <Route path="queue" element={<ServiceManagerDashboard initialTab="queue" />} />
       <Route path="scheduled" element={<ServiceManagerDashboard initialTab="scheduled" />} />
       <Route path="active" element={<ServiceManagerDashboard initialTab="active" />} />

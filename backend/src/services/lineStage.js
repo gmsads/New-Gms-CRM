@@ -47,6 +47,8 @@ const stageExpr = (li) => {
                   { $in: [{ $ifNull: ['$designStatus', 'Not_Required'] }, ['Completed', 'Not_Required']] },
                 ],
               },
+              // Orders that need no design go straight to production once verified.
+              { $and: [{ $eq: ['$designStatus', 'Not_Required'] }, { $ne: ['$designRequired', true] }, { $in: ['$status', ['In_Production', 'Ready_To_Deliver']] }] },
               { $not: [{ $in: [{ $ifNull: [f('productionWorkflow.status'), 'Pending Production'] }, ['Pending Production', 'Scheduled', '']] }] },
             ],
           },

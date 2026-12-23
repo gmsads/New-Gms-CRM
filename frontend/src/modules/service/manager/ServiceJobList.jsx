@@ -1,5 +1,5 @@
-import { Clock3, Camera, ChevronRight, MapPin, CalendarClock } from 'lucide-react';
-import { dueText, clientName, nextStep, jobKey, stageInfo, visitText, crewText, isToday } from './svcFormat';
+import { ArrowRightLeft, Clock3, Camera, ChevronRight, MapPin, CalendarClock } from 'lucide-react';
+import { dueText, clientName, nextStep, jobKey, stageInfo, visitText, crewText, isToday, canTransfer } from './svcFormat';
 
 function Flags({ job }) {
   return (
@@ -11,7 +11,7 @@ function Flags({ job }) {
 }
 
 function Visit({ job }) {
-  if (!job.schedule) return <span className="text-paper-400">Not booked</span>;
+  if (!job.schedule) return <span className="block text-paper-500">Not booked{crewText(job) && <span className="block truncate text-xs">{crewText(job)}</span>}</span>;
   return (
     <span className="block">
       <span className={`block ${isToday(job.schedule) && job.stage !== 'done' ? 'font-semibold text-ink-900' : 'text-ink-900'}`}>{visitText(job.schedule)}</span>
@@ -20,8 +20,18 @@ function Visit({ job }) {
   );
 }
 
-function ActionButton({ job, onOpen, full = false }) {
-  const step = nextStep(job);
+// Managers give the job to someone on their team.
+function TransferButton({ job, onOpen, role, full = false }) {
+  if (role === 'exec' || !canTransfer(job)) return null;
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(job, 'transfer'); }} className={`inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 text-sm font-semibold text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50 ${full ? 'w-full' : ''}`}>
+      <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />Transfer
+    </button>
+  );
+}
+
+function ActionButton({ job, onOpen, role, full = false }) {
+  const step = nextStep(job, role);
   if (!step) return null;
   const strong = ['schedule', 'complete', 'start'].includes(step.key);
   return (
@@ -33,7 +43,7 @@ function ActionButton({ job, onOpen, full = false }) {
 }
 
 /** Service jobs: a table on wide screens, cards on phones. */
-export default function ServiceJobList({ jobs, onOpen, showStage = false }) {
+export default function ServiceJobList({ jobs, onOpen, showStage = false, role = 'manager' }) {
   return (
     <>
       <div className="hidden overflow-hidden rounded-2xl border border-paper-200 bg-white md:block">
@@ -63,7 +73,7 @@ export default function ServiceJobList({ jobs, onOpen, showStage = false }) {
                   <td className="max-w-[12rem] px-4 py-3"><Visit job={j} /></td>
                   <td className="whitespace-nowrap px-4 py-3"><span className={`block ${due.tone}`}>{due.text}</span>{due.date && due.text !== due.date && <span className="block text-xs text-paper-400">{due.date}</span>}</td>
                   <td className="px-4 py-3"><Flags job={j} /></td>
-                  <td className="px-4 py-3 text-right"><ActionButton job={j} onOpen={onOpen} /></td>
+                  <td className="px-4 py-3"><span className="flex justify-end gap-2"><TransferButton job={j} onOpen={onOpen} role={role} /><ActionButton job={j} onOpen={onOpen} role={role} /></span></td>
                 </tr>
               );
             })}
@@ -90,7 +100,7 @@ export default function ServiceJobList({ jobs, onOpen, showStage = false }) {
                 {crewText(j) && <span className="text-paper-600">{crewText(j)}</span>}
                 <Flags job={j} />
               </div>
-              {nextStep(j) && <div className="border-t border-paper-100 px-4 py-3"><ActionButton job={j} onOpen={onOpen} full /></div>}
+              {nextStep(j, role) && <div className="flex gap-2 border-t border-paper-100 px-4 py-3"><TransferButton job={j} onOpen={onOpen} role={role} full /><ActionButton job={j} onOpen={onOpen} role={role} full /></div>}
             </li>
           );
         })}

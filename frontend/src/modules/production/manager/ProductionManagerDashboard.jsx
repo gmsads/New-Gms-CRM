@@ -12,10 +12,12 @@ import Board from './Board';
 import PrintFiles from './PrintFiles';
 import ProdReports from './ProdReports';
 import JobPanel from './JobPanel';
-import { jobKey } from './prodFormat';
+import TransferDialog from '../../../components/workflow/TransferDialog';
+import { jobKey, clientName } from './prodFormat';
 
 const VIEWS = {
   '': { title: 'Production', subtitle: null },
+  upcoming: { title: 'Coming up', subtitle: 'Confirmed orders still in design. Each one opens here when its design is finished.' },
   queue: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
   printing: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
   qc: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
@@ -33,10 +35,12 @@ export default function ProductionManagerDashboard() {
   const { pathname } = useLocation();
   const view = pathname.replace(/^\/production\/manager\/?/, '').replace(/\/$/, '');
 
-  const { data: jobsRes, error, retry, loading } = useReport(() => productionApi.jobs(token).then((r) => ({ data: { list: r.data || [], meta: r.meta || {} } })), 'jobs');
+  const { data: jobsRes, error, retry, loading } = useReport(() => productionApi.jobs(token).then((r) => ({ data: { list: r.data || [], upcoming: r.upcoming || [], meta: r.meta || {} } })), 'jobs');
   const [teamRes, setTeamRes] = useState([]);
   const [patches, setPatches] = useState({});
   const [open, setOpen] = useState(null); // { key, focus }
+  const [moving, setMoving] = useState(null); // the job being transferred
+  const [moves, setMoves] = useState(0); // reopens the side panel with the new printer after a transfer
 
   useEffect(() => {
     let live = true;
@@ -50,12 +54,14 @@ export default function ProductionManagerDashboard() {
 
   const jobs = (jobsRes?.list || []).map((j) => patches[jobKey(j)] || j);
   const openJob = open && jobs.find((j) => jobKey(j) === open.key);
-  const onOpen = (job, focus) => setOpen({ key: jobKey(job), focus: focus === 'check' ? undefined : focus });
+  const onOpen = (job, focus) => (focus === 'transfer' ? setMoving(job) : setOpen({ key: jobKey(job), focus: focus === 'check' ? undefined : focus }));
   const onChanged = (job) => setPatches((p) => ({ ...p, [jobKey(job)]: job }));
+  const load = (id) => jobs.filter((j) => j.exec?._id === id && ['queue', 'printing', 'qc'].includes(j.stage)).length;
+  const transfer = async (p) => { const r = await productionApi.assign(moving.orderId, moving.itemIndex, { productionExecutiveId: p._id }, token); onChanged(r.data); setMoves((n) => n + 1); };
   const refresh = () => { setPatches({}); retry(); };
 
   const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  const isWork = ['queue', 'printing', 'qc', 'issues', 'handover'].includes(view);
+  const isWork = ['upcoming', 'queue', 'printing', 'qc', 'issues', 'handover'].includes(view);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
@@ -71,11 +77,15 @@ export default function ProductionManagerDashboard() {
         : error && !jobsRes ? <LoadError message={error} onRetry={refresh} />
         : !jobsRes ? <Skeleton rows={4} />
         : view === 'files' ? <PrintFiles jobs={jobs} onOpen={onOpen} />
-        : isWork ? <Board key={view} jobs={jobs} team={teamRes} view={view} onOpen={onOpen} />
-        : <Overview jobs={jobs} team={teamRes} comingFromDesign={jobsRes.meta.comingFromDesign || 0} onOpen={onOpen} />}
+        : isWork ? <Board key={view} jobs={jobs} upcoming={jobsRes.upcoming} team={teamRes} view={view} onOpen={onOpen} />
+        : <Overview jobs={jobs} team={teamRes} upcoming={jobsRes.upcoming} onOpen={onOpen} />}
 
       {openJob && (
-        <JobPanel key={open.key} job={openJob} token={token} team={teamRes} focus={open.focus} onClose={() => setOpen(null)} onChanged={onChanged} />
+        <JobPanel key={`${open.key}-${moves}`} job={openJob} token={token} team={teamRes} focus={open.focus} onClose={() => setOpen(null)} onChanged={onChanged} onTransfer={setMoving} />
+      )}
+      {moving && (
+        <TransferDialog job={moving} client={clientName(moving)} people={teamRes.map((p) => ({ ...p, jobs: load(p._id) }))} currentId={moving.exec?._id}
+          none="No printers in your team yet. Ask HR to add staff with the Production Executive role. You can still do the job yourself." onPick={transfer} onClose={() => setMoving(null)} />
       )}
     </div>
   );

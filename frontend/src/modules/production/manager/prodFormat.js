@@ -31,6 +31,8 @@ export function dueText(job, now = new Date()) {
 
 export const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 export const hoursText = (h) => (h === null || h === undefined ? '–' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${h.toFixed(h < 10 ? 1 : 0)} h` : `${(h / 24).toFixed(1)} days`);
+// A manager can move a job to another printer until it has passed the check.
+export const canTransfer = (j) => ['queue', 'printing', 'qc'].includes(j.stage);
 export const jobKey = (j) => `${j.orderId}-${j.itemIndex}`;
 
 // The one thing to do next on a job, by stage. Printers ('exec') can't assign, check or hand over.
@@ -39,7 +41,7 @@ export function nextStep(job, role = 'manager') {
     if (job.stage === 'queue') return { key: 'start', label: job.exec ? 'Start printing' : 'Take this job' };
     if (job.stage !== 'printing') return null;
   }
-  if (job.stage === 'queue') return job.exec ? { key: 'start', label: 'Start printing' } : { key: 'assign', label: 'Assign printer' };
+  if (job.stage === 'queue') return job.exec ? { key: 'start', label: 'Start printing' } : { key: 'transfer', label: 'Transfer' };
   if (job.stage === 'printing') return job.photos.length && job.photoAfterRework ? { key: 'send-qc', label: 'Send to check' } : { key: 'photo', label: job.rework ? 'Add new photo' : 'Add photo' };
   if (job.stage === 'qc') return { key: 'check', label: 'Check' };
   if (job.stage === 'ready') return { key: 'handover', label: 'Hand over' };

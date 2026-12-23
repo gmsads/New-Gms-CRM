@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Camera, Download, AlertTriangle, Check, RotateCcw, Truck, Printer, Clock3, UserRound, Phone, FileText, Loader2, ShieldCheck } from 'lucide-react';
+import { X, ArrowRightLeft, Camera, Download, AlertTriangle, Check, RotateCcw, Truck, Printer, Clock3, UserRound, Phone, FileText, Loader2, ShieldCheck } from 'lucide-react';
 import { productionApi } from '../../../services/api';
 import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, when, nextStep } from './prodFormat';
 import { fileSize } from '../../design/reports/designFormat';
@@ -39,7 +39,7 @@ const primary = `${btn} bg-ink-700 text-white hover:bg-ink-800`;
 const quiet = `${btn} bg-white text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50`;
 
 /** Side panel (bottom sheet on phones) with one print job: next step, printer, photos, files, delay and history. */
-export default function JobPanel({ job: summary, token, team, focus, onClose, onChanged, role = 'manager' }) {
+export default function JobPanel({ job: summary, token, team, focus, onClose, onChanged, onTransfer, role = 'manager' }) {
   const isExec = role === 'exec';
   const [job, setJob] = useState(summary);
   const [busy, setBusy] = useState('');
@@ -164,7 +164,15 @@ export default function JobPanel({ job: summary, token, team, focus, onClose, on
           {step && (
             <section className="border-t border-paper-100 bg-paper-50/60 px-5 py-4">
               <h3 className="mb-3 text-sm font-semibold text-ink-950">Next step</h3>
-              {job.stage === 'queue' && !job.exec && !isExec && <p className="text-sm text-paper-600">Pick a printer below, then start printing.</p>}
+              {job.stage === 'queue' && !job.exec && !isExec && (
+                <div className="space-y-2">
+                  <p className="text-sm text-paper-600">Give it to someone on your team, or print it yourself.</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={start} disabled={!!busy} className={quiet}><Printer className="h-4 w-4" aria-hidden="true" />{busy === 'start' ? 'Starting…' : 'Do it myself'}</button>
+                    <button type="button" onClick={() => onTransfer(job)} disabled={!!busy} className={primary}><ArrowRightLeft className="h-4 w-4" aria-hidden="true" />Transfer</button>
+                  </div>
+                </div>
+              )}
               {job.stage === 'queue' && (job.exec || isExec) && (
                 <div className="space-y-2">
                   {isExec && !job.exec && <p className="text-sm text-paper-600">Nobody has this job yet. Take it and it becomes yours.</p>}
@@ -222,12 +230,13 @@ export default function JobPanel({ job: summary, token, team, focus, onClose, on
 
           {/* Printer */}
           {!finished && !isExec && (
-            <Section title="Printer">
+            <Section title="Printer" aside={job.exec && <button type="button" onClick={() => onTransfer(job)} disabled={!!busy} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-paper-50 disabled:opacity-50"><ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />Transfer</button>}>
               <div className="space-y-2">
                 <label className="block">
                   <span className="sr-only">Printer</span>
                   <select value={exec} onChange={(e) => setExec(e.target.value)} className="h-11 w-full rounded-xl border border-paper-200 bg-white px-3 text-sm text-ink-950 focus:border-ink-400 focus:outline-none focus:ring-2 focus:ring-ink-100">
                     <option value="">Not assigned</option>
+                    {savedExec && !(team || []).some((p) => p._id === savedExec) && <option value={savedExec}>{job.exec.name}</option>}
                     {(team || []).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
                   </select>
                 </label>

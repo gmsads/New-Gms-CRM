@@ -4,6 +4,7 @@ const Order = require('../../domains/orders/order.model');
 const { protect } = require('../../guards/auth.guard');
 const { authorize } = require('../../guards/role.guard');
 const c = require('../controllers/service.controller');
+const { serviceOpen } = require('../../services/jobFlow.service');
 const { designUpload } = require('../../core/middlewares/upload.middleware');
 
 // ── Service jobs (one order line item each) ───────────────────────────────────
@@ -12,10 +13,11 @@ const managers = authorize(...c.MANAGER_ROLES);
 const anyService = authorize(...c.MANAGER_ROLES, 'SERVICE_EXEC');
 const body = (req, res, next) => { if (!req.body || typeof req.body !== 'object') req.body = {}; next(); };
 router.get('/jobs', protect, anyService, c.getJobs);
-router.get('/resources', protect, managers, c.getResources);
+router.get('/resources', protect, anyService, c.getResources);
 router.get('/reports', protect, managers, c.getReports);
 router.get('/jobs/:orderId/:itemIndex', protect, anyService, c.getJob);
-router.post('/jobs/:orderId/:itemIndex/schedule', protect, managers, body, c.schedule);
+router.post('/jobs/:orderId/:itemIndex/transfer', protect, managers, body, c.transfer);
+router.post('/jobs/:orderId/:itemIndex/schedule', protect, anyService, body, c.schedule);
 router.post('/jobs/:orderId/:itemIndex/start', protect, anyService, body, c.start);
 router.post('/jobs/:orderId/:itemIndex/photos', protect, anyService, designUpload('photo'), body, c.addPhoto);
 router.post('/jobs/:orderId/:itemIndex/signoff', protect, anyService, body, c.askSignoff);
@@ -23,7 +25,13 @@ router.post('/jobs/:orderId/:itemIndex/complete', protect, managers, body, c.com
 router.post('/jobs/:orderId/:itemIndex/delay', protect, anyService, body, c.delay);
 router.delete('/jobs/:orderId/:itemIndex/delay', protect, anyService, body, c.delay);
 
-// ── Older endpoints, still used by the fitter's screen ────────────────────────
+// ── Older endpoints, kept for the site visits, proofs and confirmations pages ──
+// They follow the same rules: no work on a locked job, and executives only on their own.
+const refuse = (req, item) => {
+  if (!serviceOpen(item)) return 'This job is still in design or printing. It opens when printing is finished and checked.';
+  if (req.user.role === 'SERVICE_EXEC' && String(item.serviceWorkflow?.serviceExecutiveId || '') !== String(req.user._id)) return 'This job is with someone else.';
+  return null;
+};
 
 // GET /api/service/queue (Ready for Service or Pending Service)
 router.get('/queue', protect, authorize('SERVICE_MANAGER', 'ADMIN', 'MD_CEO'), async (req, res, next) => {
@@ -109,6 +117,7 @@ router.post('/jobs/:orderId/:itemIndex/assign', protect, authorize('SERVICE_MANA
     const item = order.lineItems[Number(req.params.itemIndex)];
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
 
+    if (refuse(req, item)) return res.status(400).json({ success: false, message: refuse(req, item) });
     if (!item.serviceWorkflow) item.serviceWorkflow = {};
 
     if (serviceExecutiveId) item.serviceWorkflow.serviceExecutiveId = serviceExecutiveId;
@@ -151,6 +160,7 @@ router.put('/status/:orderId/item/:itemId', protect, authorize('SERVICE_EXEC', '
     const item = order.lineItems.id(req.params.itemId);
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
 
+    if (refuse(req, item)) return res.status(400).json({ success: false, message: refuse(req, item) });
     const previousStatus = item.serviceWorkflow.status;
     
     // Service Manager Approval Logic
@@ -204,6 +214,7 @@ router.post('/proof/:orderId/item/:itemId', protect, authorize('SERVICE_EXEC', '
     const item = order.lineItems.id(req.params.itemId);
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
 
+    if (refuse(req, item)) return res.status(400).json({ success: false, message: refuse(req, item) });
     item.serviceWorkflow.proofs.push({
       type,
       url,

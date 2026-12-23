@@ -1,10 +1,12 @@
 // Service: fitting / delivery of printed jobs at the client's site.
-// A job is one order line item. It reaches service when production hands it over.
+// A job is one order line item. Managers see it from the day the order is confirmed, but it is
+// locked until printing is finished and checked (services/jobFlow.service.js holds that rule).
 // Stages: waiting -> scheduled -> onsite -> signoff -> done. "Delayed" is a flag on any stage.
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
+const { CLOSED, serviceOpen: inService, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
 const { APPROVED_ONLY } = require('../../domains/vendors/approval');
 
 const MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'SERVICE_MANAGER', 'OPERATION_MANAGER'];
@@ -32,14 +34,6 @@ async function notify(list) {
   const Notification = require('../../domains/hr/notification.model');
   for (const n of list) { try { if (n.recipient) await Notification.create({ type: 'System', ...n }); } catch { /* a missed alert must not stop the work */ } }
 }
-
-// Production has handed it over, or service work has already started on it.
-const inService = (item) => {
-  const pw = item.productionWorkflow || {};
-  const sw = item.serviceWorkflow || {};
-  if (sw.status && sw.status !== 'Pending Service') return true;
-  return pw.status === 'Ready For Service' || ['Ready For Service', 'Handed Over'].includes(pw.handoverStatus);
-};
 
 const addressOf = (order) => {
   const c = order.clientSnapshot || {};
@@ -75,6 +69,7 @@ const toJob = (order, index, { withHistory = false } = {}) => {
     dueToday: !!due && !done && new Date(due).toDateString() === today.toDateString(),
     status: sw.status || 'Pending Service',
     stage,
+    lock: lockOf(order, item, 'service'),
     schedule: sw.scheduleDate || null,
     scheduleNote: sw.scheduleNote || '',
     fitter: sw.serviceExecutiveId ? { _id: idOf(sw.serviceExecutiveId), name: sw.serviceExecutiveId.name || '' } : null,
@@ -86,6 +81,7 @@ const toJob = (order, index, { withHistory = false } = {}) => {
     ready: { before: has('BEFORE'), after: has('AFTER') },
     confirmation: sw.clientConfirmation?.name ? { name: sw.clientConfirmation.name, note: sw.clientConfirmation.note || '', at: sw.clientConfirmation.at } : null,
     handedAt: handed?.timestamp || null,
+    withProduction: ['Completed', 'Production Completed'].includes(pw.status) && !['Ready For Service', 'Handed Over'].includes(pw.handoverStatus),
     printPhotos: (pw.proofs || []).map((p) => p.url).filter(Boolean).slice(-3),
     startedAt: sw.startedAt || null,
     finishedAt: sw.completedAt || null,
@@ -104,6 +100,8 @@ const POPULATE = [
   ['lineItems.serviceWorkflow.vehicleId', 'vehicleNumber driverName'],
   ['lineItems.serviceWorkflow.vendorId', 'name contactNumber'],
   ['lineItems.serviceWorkflow.proofs.uploadedBy', 'name'],
+  ['lineItems.productionWorkflow.productionExecutiveId', 'name'],
+  ...LOCK_POPULATE,
 ];
 const populated = (q) => POPULATE.reduce((acc, [p, s]) => acc.populate(p, s), q);
 
@@ -115,7 +113,10 @@ async function loadJob(req, { history = false } = {}) {
   const order = await q;
   const index = Number(itemIndex);
   const item = order?.lineItems?.[index];
-  if (!item || !inService(item)) throw httpError(404, 'Job not found.');
+  if (!item) throw httpError(404, 'Job not found.');
+  // Locked jobs can be looked at by managers, never worked on.
+  const lock = lockOf(order, item, 'service');
+  if (lock && (req.method !== 'GET' || !isManager(req.user))) throw httpError(400, LOCKED_TEXT[lock.at]);
   if (order.orderType === 'Historical') throw httpError(400, 'This is an old completed order and cannot be changed.');
   if (!item.serviceWorkflow) item.serviceWorkflow = {};
   const sw = item.serviceWorkflow;
@@ -129,9 +130,11 @@ function log(sw, req, action, from, to, remarks = '') {
 }
 
 async function save(order) { order.markModified('lineItems'); await order.save(); }
+// What this person may see of a job: the client's payments are for managers only.
+const forUser = (job, user) => { if (!isManager(user)) delete job.payment; return job; };
 async function returnFresh(res, order, index, message) {
   const fresh = await populated(Order.findById(order._id)).populate('lineItems.serviceWorkflow.auditLogs.updatedBy', 'name').lean();
-  res.json({ success: true, message, data: toJob(fresh, index, { withHistory: true }) });
+  res.json({ success: true, message, data: forUser(toJob(fresh, index, { withHistory: true }), res.req.user) });
 }
 
 const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -145,31 +148,33 @@ exports.getJobs = async (req, res) => {
       'lineItems.0': { $exists: true },
       status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] },
       orderType: { $ne: 'Historical' },
-    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate deliveryAddress status salesExec grandTotal totalPaid')).lean();
+    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate deliveryAddress status salesExec grandTotal totalPaid designStatus designRequired designAssignedTo')).lean();
     const mineOnly = !isManager(req.user);
     const jobs = [];
-    let fromProduction = 0;
+    const upcoming = []; // confirmed, but still in design or printing: shown locked to managers
     for (const order of orders) {
       order.lineItems.forEach((item, index) => {
         if (!inService(item)) {
-          if (['Completed', 'Production Completed'].includes(item.productionWorkflow?.status)) fromProduction++;
+          if (!mineOnly && !CLOSED.includes(order.status)) upcoming.push(toJob(order, index));
           return;
         }
         const sw = item.serviceWorkflow || {};
         if (stageOf(sw.status) === 'done' && sw.completedAt && new Date(sw.completedAt) < since) return;
         if (mineOnly && idOf(sw.serviceExecutiveId) !== String(req.user._id)) return;
-        jobs.push(toJob(order, index));
+        jobs.push(forUser(toJob(order, index), req.user));
       });
     }
     jobs.sort((a, b) => (a.schedule || a.due ? new Date(a.schedule || a.due) : Infinity) - (b.schedule || b.due ? new Date(b.schedule || b.due) : Infinity));
-    res.json({ success: true, count: jobs.length, data: jobs, meta: { fromProduction } });
+    // Nearest to being ready first: printing before design, then by due date.
+    upcoming.sort((a, b) => (a.lock.at === 'printing' ? 0 : 1) - (b.lock.at === 'printing' ? 0 : 1) || (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity));
+    res.json({ success: true, count: jobs.length, data: jobs, upcoming, meta: { upcoming: upcoming.length } });
   } catch (err) { fail(res, err); }
 };
 
 exports.getJob = async (req, res) => {
   try {
     const { order, index } = await loadJob(req, { history: true });
-    res.json({ success: true, data: toJob(order.toObject(), index, { withHistory: true }) });
+    res.json({ success: true, data: forUser(toJob(order.toObject(), index, { withHistory: true }), req.user) });
   } catch (err) { fail(res, err); }
 };
 
@@ -190,14 +195,37 @@ exports.getResources = async (req, res) => {
   } catch (err) { fail(res, err); }
 };
 
+// ── POST /transfer { serviceExecutiveId }: give the job to a service executive (managers) ──
+exports.transfer = async (req, res) => {
+  try {
+    if (!isManager(req.user)) throw httpError(403, 'Only service managers can transfer jobs.');
+    const { order, item, sw, index } = await loadJob(req);
+    if (['signoff', 'done'].includes(stageOf(sw.status))) throw httpError(400, 'The work on this job is already finished.');
+    const User = require('../../domains/users/user.model');
+    const id = req.body.serviceExecutiveId;
+    const exec = mongoose.isValidObjectId(id) ? await User.findOne({ _id: id, role: 'SERVICE_EXEC', status: ACTIVE_PEOPLE }).select('name') : null;
+    if (!exec) throw httpError(400, 'Pick a service executive from your team.');
+    const before = idOf(sw.serviceExecutiveId);
+    if (before === String(exec._id)) throw httpError(400, `${exec.name} already has this job.`);
+    sw.serviceExecutiveId = exec._id;
+    sw.serviceManagerId = req.user._id;
+    log(sw, req, 'Transferred', sw.status, sw.status, `Given to ${exec.name}`);
+    await save(order);
+    const to = [{ recipient: exec._id, title: 'New service job for you', message: `${req.user.name} gave you "${item.description}" for ${who(order)} (${order.orderNumber}).${sw.scheduleDate ? ` Visit: ${when(sw.scheduleDate)}.` : ' Book the visit.'}` }];
+    if (before) to.push({ recipient: before, title: 'Service job moved', message: `"${item.description}" for ${who(order)} (${order.orderNumber}) is now with ${exec.name}.` });
+    await notify(to.map((n) => ({ ...n, sender: req.user._id, link: '/service/executive' })));
+    await returnFresh(res, order, index, `Given to ${exec.name}.`);
+  } catch (err) { fail(res, err); }
+};
+
 // ── POST /schedule { scheduleDate, serviceExecutiveId, labourIds, vehicleId, vendorId, siteAddress, note } ──
 exports.schedule = async (req, res) => {
   try {
-    if (!isManager(req.user)) throw httpError(403, 'Only service managers can schedule jobs.');
+    // A service executive books visits for their own jobs (loadJob checks that), and stays on them.
     const { order, item, sw, index } = await loadJob(req);
     const stage = stageOf(sw.status);
     if (stage === 'done') throw httpError(400, 'This job is already finished.');
-    const b = req.body;
+    const b = isManager(req.user) ? req.body : { ...req.body, serviceExecutiveId: String(req.user._id) };
     const at = new Date(b.scheduleDate);
     if (!b.scheduleDate || Number.isNaN(at.getTime())) throw httpError(400, 'Pick a date and time for the visit.');
     if (endOfDay(at) < new Date() && stage === 'waiting') throw httpError(400, 'Pick a date from today on.');
@@ -205,19 +233,21 @@ exports.schedule = async (req, res) => {
     const Labour = require('../../domains/service/models/labour.model');
     const Vehicle = require('../../domains/service/models/vehicle.model');
     const Vendor = require('../../domains/vendors/vendor.model');
-    const fitter = b.serviceExecutiveId ? await User.findOne({ _id: b.serviceExecutiveId, role: 'SERVICE_EXEC', status: ACTIVE_PEOPLE }).select('name') : null;
+    // Someone on the team, the manager themselves, or whoever already has it.
+    const keep = [String(req.user._id), idOf(sw.serviceExecutiveId)].includes(String(b.serviceExecutiveId || ''));
+    const fitter = b.serviceExecutiveId ? await User.findOne(keep ? { _id: b.serviceExecutiveId } : { _id: b.serviceExecutiveId, role: 'SERVICE_EXEC', status: ACTIVE_PEOPLE }).select('name') : null;
     if (b.serviceExecutiveId && !fitter) throw httpError(400, 'Pick a fitter from your team.');
     const labourIds = Array.isArray(b.labourIds) ? b.labourIds.filter((x) => mongoose.isValidObjectId(x)) : [];
     if (labourIds.length && (await Labour.countDocuments({ _id: { $in: labourIds } })) !== labourIds.length) throw httpError(400, 'Some of the labour picked no longer exists.');
     if (b.vehicleId && !(await Vehicle.exists({ _id: b.vehicleId, ...APPROVED_ONLY }))) throw httpError(400, 'Pick a vehicle from the list.');
     if (b.vendorId && !(await Vendor.exists({ _id: b.vendorId, ...APPROVED_ONLY }))) throw httpError(400, 'Pick a vendor from the list.');
-    if (!fitter && !labourIds.length && !b.vendorId) throw httpError(400, 'Pick who will do the work: a fitter, labour or a vendor.');
+    if (!fitter && !labourIds.length && !b.vendorId) throw httpError(400, 'Pick who will do the work: yourself, someone on your team, labour or a vendor.');
 
     const from = sw.status || 'Pending Service';
     const before = idOf(sw.serviceExecutiveId);
     const was = sw.scheduleDate ? new Date(sw.scheduleDate).getTime() : null;
     sw.scheduleDate = at;
-    sw.serviceManagerId = req.user._id;
+    if (isManager(req.user)) sw.serviceManagerId = req.user._id;
     sw.serviceExecutiveId = fitter ? fitter._id : undefined;
     sw.labourIds = labourIds;
     sw.vehicleId = b.vehicleId || undefined;
@@ -230,7 +260,7 @@ exports.schedule = async (req, res) => {
     await save(order);
 
     const to = [];
-    if (fitter && (before !== String(fitter._id) || was !== at.getTime())) to.push({ recipient: fitter._id, title: was && before === String(fitter._id) ? 'Visit moved' : 'New site visit for you', message: `"${item.description}" for ${who(order)} on ${when(at)}.`, link: '/service/executive' });
+    if (fitter && String(fitter._id) !== String(req.user._id) && (before !== String(fitter._id) || was !== at.getTime())) to.push({ recipient: fitter._id, title: was && before === String(fitter._id) ? 'Visit moved' : 'New site visit for you', message: `"${item.description}" for ${who(order)} on ${when(at)}.`, link: '/service/executive' });
     if (order.salesExec) to.push({ recipient: idOf(order.salesExec), title: was ? 'Installation moved' : 'Installation booked', message: `"${item.description}" (${order.orderNumber}) on ${when(at)}. Let the client know.`, link: `/orders/${order._id}` });
     await notify(to.map((n) => ({ ...n, sender: req.user._id })));
     await returnFresh(res, order, index, was ? 'Visit moved.' : 'Visit booked.');
@@ -240,12 +270,20 @@ exports.schedule = async (req, res) => {
 // ── POST /start: scheduled -> on site ─────────────────────────────────────────
 exports.start = async (req, res) => {
   try {
-    const { order, sw, index } = await loadJob(req);
+    const { order, item, sw, index } = await loadJob(req);
     if (stageOf(sw.status) !== 'scheduled') throw httpError(400, 'Only booked visits can be started.');
     const from = sw.status;
     sw.status = 'Installation In Progress';
     sw.startedAt = sw.startedAt || new Date();
     log(sw, req, 'Status Update', from, sw.status, 'Work started at site');
+    // Fitting has begun, so the print has left production even if nobody pressed "Hand over".
+    const pw = item.productionWorkflow;
+    if (pw && ['Completed', 'Production Completed'].includes(pw.status) && !['Ready For Service', 'Handed Over'].includes(pw.handoverStatus)) {
+      const was = pw.status;
+      pw.status = 'Ready For Service';
+      pw.handoverStatus = 'Ready For Service';
+      log(pw, req, 'Handed to service', was, pw.status, 'Collected by the service team');
+    }
     await save(order);
     await returnFresh(res, order, index, 'Work started.');
   } catch (err) { fail(res, err); }

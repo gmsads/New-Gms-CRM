@@ -153,6 +153,14 @@ exports.updateServiceStatus = async (req, res) => {
 
     await order.save();
 
+    // The design is finished: the job opens for production, so tell its managers.
+    const FINISHED = ['Completed', 'Client-Design Approved'];
+    if (FINISHED.includes(status) && !FINISHED.includes(oldStatus)) {
+      const User = require('../../domains/users/user.model');
+      const bosses = await User.find({ role: 'PRODUCTION_MANAGER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').lean();
+      await require('../../services/designAssign.service').notify(bosses.map((u) => ({ recipient: u._id, sender: req.user._id, type: 'System', title: 'Design done, ready to print', message: `"${item.description}" for ${order.clientSnapshot?.company || order.clientSnapshot?.name || 'a client'} (${order.orderNumber}). Start it or transfer it.`.slice(0, 500), link: '/production/manager/queue' })));
+    }
+
     // Check automation rule: if ALL services are completed, move order to In_Production
     const allCompleted = order.lineItems.every(li => 
       !li.designerWorkflow || ['Completed', 'Client-Design Approved'].includes(li.designerWorkflow.currentStatus)

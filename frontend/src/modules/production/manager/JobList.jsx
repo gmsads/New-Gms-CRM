@@ -1,5 +1,5 @@
-import { Camera, Clock3, RotateCcw, UserRound, ChevronRight } from 'lucide-react';
-import { dueText, clientName, nextStep, jobKey, stageInfo } from './prodFormat';
+import { ArrowRightLeft, Camera, Clock3, RotateCcw, UserRound, ChevronRight } from 'lucide-react';
+import { dueText, clientName, nextStep, jobKey, stageInfo, canTransfer } from './prodFormat';
 
 function Flags({ job }) {
   return (
@@ -20,11 +20,21 @@ function Printer({ job }) {
 function ActionButton({ job, onOpen, role, full = false }) {
   const step = nextStep(job, role);
   if (!step) return null;
-  const strong = step.key === 'check' || step.key === 'handover' || step.key === 'assign' || (role === 'exec' && step.key !== 'photo');
+  const strong = step.key === 'check' || step.key === 'handover' || step.key === 'transfer' || (role === 'exec' && step.key !== 'photo');
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(job, step.key); }}
       className={`inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold ${full ? 'w-full' : ''} ${strong ? 'bg-ink-700 text-white hover:bg-ink-800' : 'bg-white text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50'}`}>
-      {step.label}
+      {step.key === 'transfer' && <ArrowRightLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />}{step.label}
+    </button>
+  );
+}
+
+// Jobs that already have a printer: a second, quieter button to move them to someone else.
+function TransferButton({ job, onOpen, role, full = false }) {
+  if (role === 'exec' || !job.exec || !canTransfer(job)) return null;
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(job, 'transfer'); }} className={`inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 text-sm font-semibold text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50 ${full ? 'w-full' : ''}`}>
+      <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />Transfer
     </button>
   );
 }
@@ -60,7 +70,7 @@ export default function JobList({ jobs, onOpen, showStage = false, role = 'manag
                   {role !== 'exec' && <td className="whitespace-nowrap px-4 py-3"><Printer job={j} /></td>}
                   <td className="whitespace-nowrap px-4 py-3"><span className={`block ${due.tone}`}>{due.text}</span>{due.date && due.text !== due.date && <span className="block text-xs text-paper-400">{due.date}</span>}</td>
                   <td className="px-4 py-3"><Flags job={j} /></td>
-                  <td className="px-4 py-3 text-right"><ActionButton job={j} onOpen={onOpen} role={role} /></td>
+                  <td className="px-4 py-3"><span className="flex justify-end gap-2"><TransferButton job={j} onOpen={onOpen} role={role} /><ActionButton job={j} onOpen={onOpen} role={role} /></span></td>
                 </tr>
               );
             })}
@@ -86,7 +96,7 @@ export default function JobList({ jobs, onOpen, showStage = false, role = 'manag
                 {role !== 'exec' && <><span className="text-paper-300" aria-hidden="true">|</span><Printer job={j} /></>}
                 <Flags job={j} />
               </div>
-              {nextStep(j, role) && <div className="border-t border-paper-100 px-4 py-3"><ActionButton job={j} onOpen={onOpen} role={role} full /></div>}
+              {nextStep(j, role) && <div className="border-t border-paper-100 flex gap-2 px-4 py-3"><TransferButton job={j} onOpen={onOpen} role={role} full /><ActionButton job={j} onOpen={onOpen} role={role} full /></div>}
             </li>
           );
         })}

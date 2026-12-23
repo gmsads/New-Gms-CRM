@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
-import { ChevronRight, Palette, Clock3, RotateCcw, UserRound, AlertTriangle, ShieldCheck, PackageCheck, CalendarClock } from 'lucide-react';
+import { ChevronRight, Lock, Clock3, RotateCcw, UserRound, AlertTriangle, ShieldCheck, PackageCheck, CalendarClock } from 'lucide-react';
 import { STAGES, dueText, clientName, jobKey } from './prodFormat';
 import { Card, Empty } from '../../design/reports/ReportKit';
+import UpcomingJobs from '../../../components/workflow/UpcomingJobs';
 
 const BASE = '/production/manager';
 const LINE = STAGES.filter((s) => s.key !== 'handed');
@@ -27,7 +28,7 @@ function stageNote(key, list) {
 }
 
 /** Production at a glance: the line, what needs the manager, and each printer's load. */
-export default function Overview({ jobs, team, comingFromDesign, onOpen }) {
+export default function Overview({ jobs, team, upcoming, onOpen }) {
   const open = jobs.filter((j) => j.stage !== 'handed');
   const by = (k) => open.filter((j) => j.stage === k);
   const late = open.filter((j) => j.late).length;
@@ -71,7 +72,7 @@ export default function Overview({ jobs, team, comingFromDesign, onOpen }) {
           {late > 0 && <Link to={`${BASE}/queue?show=late`} className="inline-flex min-h-[2.75rem] items-center gap-1.5 font-semibold text-stop-700 hover:underline"><AlertTriangle className="h-4 w-4" aria-hidden="true" />{late} late</Link>}
           {today > 0 && <span className="inline-flex items-center gap-1.5 font-semibold text-gold-800"><CalendarClock className="h-4 w-4" aria-hidden="true" />{today} due today</span>}
           {delayed > 0 && <Link to={`${BASE}/issues`} className="inline-flex min-h-[2.75rem] items-center gap-1.5 font-semibold text-gold-800 hover:underline"><Clock3 className="h-4 w-4" aria-hidden="true" />{delayed} delayed</Link>}
-          {comingFromDesign > 0 && <span className="inline-flex items-center gap-1.5 text-paper-500"><Palette className="h-4 w-4" aria-hidden="true" />{comingFromDesign} more still with designers</span>}
+          {upcoming.length > 0 && <Link to={`${BASE}/upcoming`} className="inline-flex min-h-[2.75rem] items-center gap-1.5 text-paper-600 hover:underline"><Lock className="h-4 w-4" aria-hidden="true" />{upcoming.length} coming up, still in design</Link>}
         </div>
       </section>
 
@@ -130,6 +131,16 @@ export default function Overview({ jobs, team, comingFromDesign, onOpen }) {
           )}
         </Card>
       </div>
+
+      {upcoming.length > 0 && (
+        <section aria-label="Coming up" className="space-y-3">
+          <div className="flex items-end justify-between gap-3">
+            <div><h2 className="text-base font-bold text-ink-950">Coming up</h2><p className="text-sm text-paper-600">Confirmed orders still in design. They open when the design is finished.</p></div>
+            <Link to={`${BASE}/upcoming`} className="inline-flex min-h-[2.75rem] shrink-0 items-center text-sm font-semibold text-ink-700 hover:underline">See all {upcoming.length}</Link>
+          </div>
+          <UpcomingJobs jobs={upcoming} desk="production" limit={5} />
+        </section>
+      )}
     </div>
   );
 }

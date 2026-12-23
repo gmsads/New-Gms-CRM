@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Clock3, Inbox } from 'lucide-react';
+import { Search, Clock3, Inbox, Lock } from 'lucide-react';
 import JobList from './JobList';
+import UpcomingJobs from '../../../components/workflow/UpcomingJobs';
 import { STAGES, stageInfo, clientName } from './prodFormat';
 import { Empty } from '../../design/reports/ReportKit';
 
 const BASE = '/production/manager';
 const WORK_TABS = [
+  { key: 'upcoming', label: 'Coming up', path: 'upcoming', pick: () => false, Icon: Lock },
   ...['queue', 'printing', 'qc'].map((k) => ({ key: k, label: stageInfo(k).label, path: stageInfo(k).path, pick: (j) => j.stage === k })),
   { key: 'issues', label: 'Delayed', path: 'issues', pick: (j) => !!j.delayed && j.stage !== 'ready' && j.stage !== 'handed', Icon: Clock3 },
 ];
@@ -16,11 +18,11 @@ const DONE_TABS = [
 ];
 
 /** One stage of the production line, with search and filters. `view` picks the stage. */
-export default function Board({ jobs, team, view, onOpen }) {
+export default function Board({ jobs, upcoming = [], team, view, onOpen }) {
   const [params, setParams] = useSearchParams();
   const done = view === 'handover';
   const tabs = done ? DONE_TABS : WORK_TABS;
-  const tab = done ? tabs.find((t) => t.key === (params.get('tab') === 'handed' ? 'handed' : 'ready')) : tabs.find((t) => t.key === view) || tabs[0];
+  const tab = done ? tabs.find((t) => t.key === (params.get('tab') === 'handed' ? 'handed' : 'ready')) : tabs.find((t) => t.key === view) || tabs[1];
   const [q, setQ] = useState('');
   const lateOnly = params.get('show') === 'late';
   const who = params.get('printer') || '';
@@ -43,18 +45,19 @@ export default function Board({ jobs, team, view, onOpen }) {
     <div className="space-y-4">
       <nav ref={row} aria-label="Stages" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         {tabs.map((t) => {
-          const n = jobs.filter(t.pick).length;
+          const n = t.key === 'upcoming' ? upcoming.length : jobs.filter(t.pick).length;
           const on = t.key === tab.key;
           return (
             <Link key={t.key} to={`${BASE}/${t.path}`} aria-current={on ? 'page' : undefined}
               className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold ${on ? 'bg-ink-700 text-white' : 'bg-white text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50'}`}>
-              {t.label}
+              {t.key === 'upcoming' && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}{t.label}
               <span className={`min-w-[1.5rem] rounded-full px-1.5 text-center text-xs tabular-nums ${on ? 'bg-white/20' : 'bg-paper-100 text-paper-600'}`}>{n}</span>
             </Link>
           );
         })}
       </nav>
 
+      {tab.key === 'upcoming' ? <UpcomingJobs jobs={upcoming} desk="production" /> : <>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="relative flex h-11 w-full items-center sm:flex-1 rounded-xl border border-paper-200 bg-white pl-3 sm:max-w-xs">
           <Search className="h-4 w-4 shrink-0 text-paper-400" aria-hidden="true" />
@@ -88,6 +91,7 @@ export default function Board({ jobs, team, view, onOpen }) {
             : <Empty icon={tab.key === 'issues' ? Clock3 : (STAGES.find((s) => s.key === tab.key)?.Icon || Inbox)} title={tab.key === 'issues' ? 'Nothing delayed' : 'No jobs here'} text={tab.key === 'issues' ? 'Jobs marked as delayed show here with the reason.' : stageInfo(tab.key).empty} />}
         </div>
       )}
+      </>}
     </div>
   );
 }

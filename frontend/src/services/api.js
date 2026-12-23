@@ -412,6 +412,7 @@ export const serviceApi = {
   job:       (orderId, itemIndex, token) => api.get(sj(orderId, itemIndex), token),
   resources: (token) => api.get('/service/resources', token),
   reports:   (params, token) => api.get(`/service/reports?${new URLSearchParams(params || {})}`, token),
+  transfer:  (orderId, itemIndex, serviceExecutiveId, token) => api.post(sj(orderId, itemIndex, '/transfer'), { serviceExecutiveId }, token),
   schedule:  (orderId, itemIndex, body, token) => api.post(sj(orderId, itemIndex, '/schedule'), body, token),
   start:     (orderId, itemIndex, token) => api.post(sj(orderId, itemIndex, '/start'), {}, token),
   addPhoto:  (orderId, itemIndex, type, file, token) => { const f = new FormData(); f.append('type', type); f.append('photo', file); return api.post(sj(orderId, itemIndex, '/photos'), f, token); },

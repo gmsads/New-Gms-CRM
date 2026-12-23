@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Camera, AlertTriangle, Check, Clock3, Phone, MapPin, Truck, Users, UserRound, Wrench, PenLine, CalendarClock, Loader2, Building2 } from 'lucide-react';
+import { X, ArrowRightLeft, Camera, AlertTriangle, Check, Clock3, Phone, MapPin, Truck, Users, UserRound, Wrench, PenLine, CalendarClock, Loader2, Building2 } from 'lucide-react';
 import { serviceApi } from '../../../services/api';
-import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, PHOTO_TYPES, when, visitText, nextStep, money } from './svcFormat';
+import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, PHOTO_TYPES, when, visitText, nextStep, money, canTransfer } from './svcFormat';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -41,8 +41,9 @@ function Section({ title, children, aside }) {
 }
 
 /** Book or change a visit: date, time, who goes, vehicle, site. */
-function ScheduleForm({ job, res, busy, onSave, onCancel }) {
-  const start = job.schedule ? new Date(job.schedule) : (() => { const d = new Date(Date.now() + 864e5); d.setHours(10, 0, 0, 0); return d; })();
+function ScheduleForm({ job, res, me, isExec, busy, onSave, onCancel }) {
+  // Tomorrow at 10:00 unless a visit is already booked.
+  const [start] = useState(() => { if (job.schedule) return new Date(job.schedule); const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return d; });
   const [date, setDate] = useState(localDate(start));
   const [time, setTime] = useState(localTime(start));
   const [fitter, setFitter] = useState(job.fitter?._id || '');
@@ -62,13 +63,15 @@ function ScheduleForm({ job, res, busy, onSave, onCancel }) {
         <label className="block"><span className="mb-1 block text-xs font-semibold text-paper-600">Date</span><input type="date" required value={date} min={job.stage === 'waiting' ? localDate(new Date()) : undefined} onChange={(e) => setDate(e.target.value)} className={field} /></label>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-paper-600">Time</span><input type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={field} /></label>
       </div>
-      <label className="block">
-        <span className="mb-1 block text-xs font-semibold text-paper-600">Fitter</span>
+      {!isExec && <label className="block">
+        <span className="mb-1 block text-xs font-semibold text-paper-600">Who goes</span>
         <select value={fitter} onChange={(e) => setFitter(e.target.value)} className={field}>
-          <option value="">No fitter</option>
+          <option value="">Nobody from the team</option>
+          <option value={me._id}>Me ({me.name})</option>
+          {fitter && fitter !== me._id && !res.fitters.some((p) => p._id === fitter) && <option value={fitter}>{job.fitter?.name}</option>}
           {res.fitters.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </select>
-      </label>
+      </label>}
       {res.labour.length > 0 && (
         <fieldset>
           <legend className="mb-1 text-xs font-semibold text-paper-600">Labour</legend>
@@ -109,7 +112,7 @@ function ScheduleForm({ job, res, busy, onSave, onCancel }) {
         <span className="mb-1 block text-xs font-semibold text-paper-600">Note for the crew (optional)</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="For example: bring the tall ladder" className={field} />
       </label>
-      <p className="text-xs text-paper-500">The fitter and the salesperson get an alert.</p>
+      <p className="text-xs text-paper-500">{isExec ? 'The salesperson gets an alert.' : 'The person going and the salesperson get an alert.'}</p>
       <div className={`grid gap-2 ${onCancel ? 'grid-cols-2' : ''}`}>
         {onCancel && <button type="button" onClick={onCancel} className={quiet}>Cancel</button>}
         <button type="submit" disabled={!!busy} className={primary}><CalendarClock className="h-4 w-4" aria-hidden="true" />{busy === 'schedule' ? 'Saving…' : job.schedule ? 'Save visit' : 'Book visit'}</button>
@@ -119,7 +122,8 @@ function ScheduleForm({ job, res, busy, onSave, onCancel }) {
 }
 
 /** Side panel (bottom sheet on phones) with one service job. */
-export default function ServiceJobPanel({ job: summary, token, res, onClose, onChanged }) {
+export default function ServiceJobPanel({ job: summary, token, res, me, role = 'manager', onClose, onChanged, onTransfer }) {
+  const isExec = role === 'exec';
   const [job, setJob] = useState(summary);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
@@ -183,7 +187,7 @@ export default function ServiceJobPanel({ job: summary, token, res, onClose, onC
   };
 
   const due = dueText(job);
-  const step = nextStep(job);
+  const step = nextStep(job, role);
   const done = job.stage === 'done';
   const canPhoto = !done && job.stage !== 'waiting';
   const showForm = job.stage === 'waiting' || editVisit;
@@ -221,11 +225,20 @@ export default function ServiceJobPanel({ job: summary, token, res, onClose, onC
             </div>
           )}
 
+          {!isExec && canTransfer(job) && (
+            <div className="flex items-center justify-between gap-3 border-t border-paper-100 px-5 py-3">
+              <p className="flex min-w-0 items-center gap-2 text-sm text-ink-900"><UserRound className="h-4 w-4 shrink-0 text-paper-400" aria-hidden="true" /><span className="truncate">{job.fitter ? `With ${job.fitter.name}` : 'Nobody has this job yet'}</span></p>
+              <button type="button" onClick={() => onTransfer(job)} disabled={!!busy} className={`${quiet} shrink-0`}><ArrowRightLeft className="h-4 w-4" aria-hidden="true" />Transfer</button>
+            </div>
+          )}
+          {job.withProduction && !done && <p className="mx-5 mb-3 rounded-xl bg-paper-50 px-3 py-2 text-sm text-paper-700">Printed and checked. Collect it from production.</p>}
+          {isExec && job.stage === 'signoff' && <p className="mx-5 mb-4 rounded-xl bg-paper-50 px-3 py-2.5 text-sm text-ink-900">Sent for sign-off. The manager closes the job once the client accepts it.</p>}
+
           {/* Next step */}
           {(step || done) && (
             <section className="border-t border-paper-100 bg-paper-50/60 px-5 py-4">
               <h3 className="mb-3 text-sm font-semibold text-ink-950">{done ? 'Finished' : showForm ? (job.schedule ? 'Change the visit' : 'Book the visit') : 'Next step'}</h3>
-              {showForm && res && <ScheduleForm job={job} res={res} busy={busy} onSave={schedule} onCancel={job.stage !== 'waiting' ? () => setEditVisit(false) : null} />}
+              {showForm && res && <ScheduleForm job={job} res={res} me={me} isExec={isExec} busy={busy} onSave={schedule} onCancel={job.stage !== 'waiting' ? () => setEditVisit(false) : null} />}
               {showForm && !res && <p className="flex items-center gap-2 text-sm text-paper-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Loading your team…</p>}
               {!showForm && job.stage === 'scheduled' && (
                 <div className="space-y-2">
@@ -370,7 +383,7 @@ export default function ServiceJobPanel({ job: summary, token, res, onClose, onC
 }
 
 function historyText(h) {
-  const map = { Scheduled: 'Visit booked', Rescheduled: 'Visit changed', 'Proof Upload': 'Photo added', 'Marked Delayed': 'Marked as delayed', 'Delay Resolved': 'Back on track', Completed: 'Job closed' };
+  const map = { Transferred: 'Transferred', Scheduled: 'Visit booked', Rescheduled: 'Visit changed', 'Proof Upload': 'Photo added', 'Marked Delayed': 'Marked as delayed', 'Delay Resolved': 'Back on track', Completed: 'Job closed' };
   if (map[h.action]) return map[h.action];
   if (h.to === 'Installation In Progress') return 'Work started';
   if (h.to === 'Client Confirmation Pending') return 'Sent for client sign-off';
