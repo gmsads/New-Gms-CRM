@@ -51,10 +51,12 @@ const appBaseUrl = (req) => {
   const origin = String(req?.get?.('origin') || '').replace(/\/+$/, '');
   const ownSites = [...allowed, 'https://crm.globalmarketingsolutions.in']; // same defaults as app.js CORS
   if (origin && (ownSites.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) return origin;
+  // Automatic messages have no request to read the address from.
+  if (process.env.NODE_ENV === 'production') return 'https://crm.globalmarketingsolutions.in';
   const first = allowed[0] || '';
   return (first || 'http://localhost:5173').replace(/\/+$/, '');
 };
 
 const linkFor = (req, type, id) => `${appBaseUrl(req)}/d/${createToken(type, id)}`;
 
-module.exports = { createToken, readToken, linkFor, LINK_DAYS, TYPES };
+module.exports = { createToken, readToken, linkFor, appBaseUrl, LINK_DAYS, TYPES };

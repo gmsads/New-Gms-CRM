@@ -6,6 +6,7 @@ import { NavLink } from 'react-router-dom';
 import { MessageCircle, Mail, MessageSquareText, CheckCircle2, AlertTriangle, Circle, Send, PlugZap, Trash2, Loader2, ExternalLink } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import WhatsAppMessages from './WhatsAppMessages';
 
 const GLASS = 'rounded-3xl border border-white/80 bg-white/60 backdrop-blur-xl shadow-[0_10px_40px_-16px_rgba(49,46,129,0.28)]';
 
@@ -353,6 +354,7 @@ export default function CommunicationChannel({ channel }) {
             </section>
           </div>
         )}
+        {channel === 'whatsapp' && !loading && <WhatsAppMessages key={view?.updatedAt || ''} token={token} />}
       </div>
     </div>
   );

@@ -16,6 +16,7 @@ const loadSavedWhatsAppConfig = async (tenantId = null) => {
     return {
       phoneNumberId: doc.config.phoneNumberId || '',
       wabaId: doc.config.wabaId || '',
+      templateLanguage: doc.config.templateLanguage || '',
       accessToken: decrypt(doc.config.accessToken),
       appSecret: decrypt(doc.config.appSecret),
     };
@@ -30,6 +31,7 @@ const resolveWhatsAppCredentials = async (config = {}) => {
   return {
     accessToken: config.accessToken || saved.accessToken || process.env.META_ACCESS_TOKEN || '',
     phoneNumberId: config.phoneNumberId || saved.phoneNumberId || process.env.META_PHONE_NUMBER_ID || '',
+    templateLanguage: saved.templateLanguage || 'en_US',
   };
 };
 

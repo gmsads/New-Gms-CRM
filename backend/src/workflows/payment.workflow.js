@@ -150,6 +150,7 @@ const verifyPayment = async (paymentId, user) => {
   payment.verifiedAt = verifiedAt;
 
   const order = await Order.findById(payment.order._id || payment.order);
+  const wasWaiting = order?.status === 'Pending_Approval';
   if (order) {
     const record = order.paymentRecords.find(
       p => p.paymentId?.toString() === payment._id.toString()
@@ -189,6 +190,8 @@ const verifyPayment = async (paymentId, user) => {
   }).catch(err => {
     console.error('[PaymentWorkflow] Error publishing PAYMENT_VERIFIED event:', err.message);
   });
+
+  if (wasWaiting) require('../services/clientMessages.service').orderConfirmed(order);
 
   return { payment, order };
 };

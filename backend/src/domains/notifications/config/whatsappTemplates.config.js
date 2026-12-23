@@ -7,17 +7,21 @@
  * (see docs/whatsapp-templates.md). Language: en_US unless changed below.
  *
  * vars(p)  -> ordered values for {{1}}, {{2}}, ...
+ * sample() -> a made-up payload, used for the test message and the examples Meta asks for
  * key(p)   -> business id used for duplicate protection (same event + same key + same phone = sent once)
  */
+
+const { trackUrl } = require('../../../services/trackingLink.service');
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (v, fallback = 'To be confirmed') => {
   if (!v) return fallback;
   const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 };
 const customerName = (p) =>
   p?.clientSnapshot?.name || p?.client?.name || p?.prospect?.name || p?.order?.clientSnapshot?.name || p?.contactPerson || p?.name || 'Customer';
+const vendorName = (p) => p?.vendor?.contactPerson || p?.vendor?.name || 'there';
 const orderNo = (p) => p?.orderNumber || p?.order?.orderNumber || p?.orderId || (p?._id ? String(p._id).slice(-6) : 'N/A');
 const idOf = (p) => String(p?._id || p?.id || p?.orderId || p?.orderNumber || '');
 const itemsSummary = (items, max = 3) => {
@@ -38,12 +42,40 @@ const paymentTotals = (p) => {
 
 const TEMPLATES = {
   ORDER_CREATED: {
-    templateName: 'order_created_confirmation',
-    category: 'UTILITY', priority: 'MEDIUM',
-    body: 'Hello {{1}}, your order #{{2}} has been created.\nItems: {{3}}\nOrder total: {{4}}\nExpected delivery: {{5}}\nThank you for choosing us.',
-    vars: (p) => [customerName(p), orderNo(p), itemsSummary(p.lineItems), inr(p.grandTotal), p.deliveryDate ? fmtDate(p.deliveryDate) : (p.deliveryTimeline || 'Standard timeline')],
+    templateName: 'order_confirmed_tracking',
+    category: 'UTILITY', priority: 'HIGH',
+    body: 'Hello {{1}}, your order #{{2}} is confirmed.\nItems: {{3}}\nOrder total: {{4}}\nExpected delivery: {{5}}\nSee how your order is going: {{6}}\nThank you for choosing us.',
+    sample: () => ({ _id: '0'.repeat(24), clientSnapshot: { name: 'Ravi' }, orderNumber: 'GMS1001', lineItems: [{ description: 'Flex banner' }], grandTotal: 12500, deliveryDate: Date.now() + 5 * 864e5 }),
+    vars: (p) => [customerName(p), orderNo(p), itemsSummary(p.lineItems), inr(p.grandTotal), p.deliveryDate ? fmtDate(p.deliveryDate) : (p.deliveryTimeline || 'Standard timeline'), trackUrl(p._id)],
     key: (p) => idOf(p),
     title: (p) => `Order Confirmed: #${orderNo(p)}`,
+  },
+  ORDER_DELAYED: {
+    templateName: 'order_delayed_new_date',
+    category: 'UTILITY', priority: 'HIGH',
+    body: 'Hello {{1}}, your order #{{2}} is taking longer than planned.\nNew expected date: {{3}}\nSee how your order is going: {{4}}\nWe are sorry for the wait.',
+    sample: () => ({ _id: '0'.repeat(24), clientSnapshot: { name: 'Ravi' }, orderNumber: 'GMS1001', newDate: Date.now() + 7 * 864e5 }),
+    vars: (p) => [customerName(p), orderNo(p), fmtDate(p.newDate), trackUrl(p._id)],
+    key: (p) => String(p.decisionId || ''),
+    title: (p) => `Order Delayed: #${orderNo(p)}`,
+  },
+  VENDOR_ASSIGNED: {
+    templateName: 'vendor_work_assigned',
+    category: 'UTILITY', priority: 'HIGH',
+    body: 'Hello {{1}}, there is new work for you.\nWork: {{2}}\nDate: {{3}}\nPlace: {{4}}\nPlease call us if you cannot do it.',
+    sample: () => ({ _id: 'sample', vendor: { name: 'Sri Sai Printers' }, work: 'Flex printing', date: Date.now() + 864e5, place: 'Auto Nagar, Hyderabad' }),
+    vars: (p) => [vendorName(p), p.work || 'New job', fmtDate(p.date), p.place || 'We will share the address'],
+    key: (p) => `${idOf(p)}:${p.changedAt || ''}`,
+    title: (p) => `Work Given: ${p.vendor?.name || 'Vendor'}`,
+  },
+  VENDOR_PAID: {
+    templateName: 'vendor_payment_sent',
+    category: 'UTILITY', priority: 'HIGH',
+    body: 'Hello {{1}}, we have paid you {{2}} on {{3}}.\nFor: {{4}}\nPayment type: {{5}}\nPlease call us if anything does not match.',
+    sample: () => ({ _id: 'sample', vendor: { name: 'Sri Sai Printers' }, amount: 8000, date: Date.now(), work: 'Flex printing', paymentType: 'Partial' }),
+    vars: (p) => [vendorName(p), inr(p.amount), fmtDate(p.date), p.work || 'Your work with us', p.paymentType || 'Payment'],
+    key: (p) => idOf(p),
+    title: (p) => `Vendor Paid: ${p.vendor?.name || 'Vendor'}`,
   },
   ORDER_APPROVED: {
     templateName: 'order_approved',
@@ -57,6 +89,7 @@ const TEMPLATES = {
     templateName: 'order_payment_received',
     category: 'UTILITY', priority: 'HIGH',
     body: 'Hello {{1}}, we have received your payment of {{2}} for order #{{3}} ({{4}}).\nOrder total: {{5}}\nPaid so far: {{6}}\nBalance: {{7}}\nThank you.',
+    sample: () => ({ _id: 'sample', amount: 5000, order: { clientSnapshot: { name: 'Ravi' }, orderNumber: 'GMS1001', lineItems: [{ description: 'Flex banner' }], grandTotal: 12500, totalPaid: 5000 } }),
     vars: (p) => { const t = paymentTotals(p); return [customerName(p), inr(p.amount), orderNo(p), itemsSummary(t.order.lineItems, 2), inr(t.order.grandTotal), inr(t.paid), inr(t.balance)]; },
     key: (p) => idOf(p),
     title: (p) => `Payment Received: ${inr(p.amount)}`,

@@ -364,6 +364,7 @@ exports.reportDelay = async (req, res) => {
     if (order.salesExec) to.push([order.salesExec._id || order.salesExec, `/orders/${order._id}`]);
     if (!isManager(req.user)) (await managerIds(req.user._id)).forEach((m) => to.push([m, '/production/manager/issues']));
     const msg = `${order.orderNumber} (${order.clientSnapshot?.company || order.clientSnapshot?.name || 'client'}): ${reason}${note ? `, ${note}` : ''}`.slice(0, 500);
+    require('../../services/delayMessages.service').tellDeciders(order, req.user);
     await notify(to.map(([r, link]) => ({ recipient: r, sender: req.user._id, title: `Print delayed: ${item.description}`.slice(0, 120), message: msg, link })));
     await saveAndReturn(res, order, index, 'Marked as delayed. Sales has been told.');
   } catch (err) { fail(res, err); }

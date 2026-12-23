@@ -121,6 +121,7 @@ router.post('/jobs/:orderId/:itemIndex/assign', protect, authorize('SERVICE_MANA
     if (!item.serviceWorkflow) item.serviceWorkflow = {};
 
     if (serviceExecutiveId) item.serviceWorkflow.serviceExecutiveId = serviceExecutiveId;
+    const vendorWas = { vendorId: item.serviceWorkflow.vendorId, date: item.serviceWorkflow.scheduleDate };
     if (vendorId) item.serviceWorkflow.vendorId = vendorId;
     if (labourIds) item.serviceWorkflow.labourIds = labourIds;
     if (vehicleId) item.serviceWorkflow.vehicleId = vehicleId;
@@ -141,6 +142,7 @@ router.post('/jobs/:orderId/:itemIndex/assign', protect, authorize('SERVICE_MANA
     });
 
     await order.save();
+    require('../../services/clientMessages.service').vendorAssigned({ id: item._id, vendorId: item.serviceWorkflow.vendorId, work: `${item.description} (${order.orderNumber})`, date: item.serviceWorkflow.scheduleDate, place: item.serviceWorkflow.siteAddress || order.clientSnapshot?.address }, vendorWas);
     res.json({ success: true, data: order });
   } catch (error) {
     next(error);

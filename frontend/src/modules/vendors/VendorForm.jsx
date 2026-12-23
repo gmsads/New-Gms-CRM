@@ -5,7 +5,7 @@ import { VENDOR_TYPES, typeInfo, typeOf, approvalOf } from './vendorTypes';
 import { Field, Panel, FormFooter, field, quiet } from './bits';
 
 const blank = (type) => ({
-  vendorType: type || '', name: '', contactPerson: '', contactNumber: '', alternateNumber: '',
+  vendorType: type || '', name: '', contactPerson: '', contactNumber: '', alternateNumber: '', whatsappOptIn: false,
   baseLocation: '', city: '', address: '', pincode: '', workingAreas: '', gstNumber: '',
   servicesOffered: [], teamSize: '', baseCost: '', costType: '', paymentTerms: '', notes: '', typeDetails: {},
 });
@@ -78,6 +78,9 @@ export default function VendorForm({ vendor, type: startType, direct, onSave, on
                 <Field label="Vendor or shop name" required className="sm:col-span-2"><input required value={f.name} onChange={on('name')} maxLength={120} className={field} autoComplete="off" /></Field>
                 <Field label="Contact person"><input value={f.contactPerson} onChange={on('contactPerson')} maxLength={80} className={field} autoComplete="off" /></Field>
                 <Field label="Mobile number" required><input required type="tel" inputMode="tel" value={f.contactNumber} onChange={on('contactNumber')} maxLength={16} className={field} autoComplete="off" /></Field>
+                <label className="flex min-h-[44px] items-center gap-3 text-sm text-ink-900 sm:col-span-2">
+                  <input type="checkbox" checked={f.whatsappOptIn} onChange={(e) => set({ whatsappOptIn: e.target.checked })} className="h-5 w-5 shrink-0 accent-ink-700" />Vendor agreed to get work and payment messages on WhatsApp
+                </label>
               </section>
 
               <fieldset>

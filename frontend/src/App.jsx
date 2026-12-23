@@ -48,6 +48,8 @@ const Integrations = React.lazy(() => import('./modules/admin/pages/Settings/Int
 const CommunicationChannel = React.lazy(() => import('./modules/communications/CommunicationChannel'));
 // The client's view of a quotation or invoice, opened from a link (no login)
 const PublicDocument = React.lazy(() => import('./pages/PublicDocument'));
+const TrackOrder = React.lazy(() => import('./pages/TrackOrder'));
+const ClientUpdates = React.lazy(() => import('./modules/client-updates/ClientUpdates'));
 const InvoiceManagementList = React.lazy(() => import('./modules/admin/pages/Invoices/InvoiceManagementList'));
 const QuotationBrandingChanges = React.lazy(() => import('./modules/admin/pages/QuotationBrandingChanges'));
 const InvoiceBrandingChanges = React.lazy(() => import('./modules/admin/pages/InvoiceBrandingChanges'));
@@ -178,6 +180,7 @@ const AppRoutes = () => {
       <Routes>
         <Route path="/login" element={<Login />} />
           <Route path="/d/:token" element={<React.Suspense fallback={null}><PublicDocument /></React.Suspense>} />
+        <Route path="/t/:token" element={<React.Suspense fallback={null}><TrackOrder /></React.Suspense>} />
         <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index          element={<UnifiedDashboard />} />
           <Route path="clients"     element={<AdminTeamViewSwitch viewType="prospects" salesElement={<Clients />} />} />
@@ -215,6 +218,7 @@ const AppRoutes = () => {
           <Route path="service/executive/vehicles" element={guard(<ErrorBoundary><VendorManagement tab="vehicles" base="/service/executive" /></ErrorBoundary>, ['SERVICE_EXEC'])} />
           <Route path="service/executive/*" element={<ErrorBoundary><ServiceExecutiveDashboard /></ErrorBoundary>} />
           <Route path="analytics"   element={guard(<Analytics />, ['SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'], ['REPORTS_ACCESS'])} />
+          <Route path="client-updates" element={guard(<ErrorBoundary><ClientUpdates /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
           <Route path="vendor-approvals" element={guard(<ErrorBoundary><VendorApprovals /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD'])} />
           <Route path="vendors/*"   element={<VendorLayout />} />
           <Route path="it"          element={guard(<IT />, ['IT'])} />

@@ -8,6 +8,12 @@ const configService = require('../../../core/config/config.service');
 const communicationRegistryService = require('./communicationRegistry.service');
 const whatsappOptIn = require('./whatsappOptIn.service');
 
+const messageSwitch = require('./messageSwitch.service');
+
+// A payment carries the client inside its order; a vendor message goes to the vendor.
+const phoneOf = (p) => p?.vendor?.contactNumber || p?.clientSnapshot?.phone || p?.client?.phone
+  || p?.prospect?.phone || p?.order?.clientSnapshot?.phone || p?.phone || null;
+
 const OPT_IN_REASON = 'Recipient has not opted in to WhatsApp messages';
 
 class PolicyResolverService {
@@ -19,10 +25,13 @@ class PolicyResolverService {
    * @returns {Promise<{ allowed: boolean, channels: Array<string>, recipientPhone: string|null, reason?: string, plan?: Object, optInSkipped?: boolean }>}
    */
   async resolve(eventName, payload = {}) {
+    const off = await messageSwitch.whyOff(eventName);
+    if (off) return { allowed: false, channels: [], recipientPhone: null, reason: off };
+
     const result = await this._resolveChannels(eventName, payload);
     if (!result.allowed || !result.channels.includes('WHATSAPP')) return result;
 
-    const rawPhone = payload?.clientSnapshot?.phone || payload?.client?.phone || payload?.prospect?.phone || payload?.phone || null;
+    const rawPhone = phoneOf(payload);
     if (await whatsappOptIn.isOptedIn(payload, rawPhone)) return result;
 
     console.log(`[PolicyResolver] ${eventName}: WhatsApp skipped — ${OPT_IN_REASON}.`);
@@ -38,11 +47,7 @@ class PolicyResolverService {
   }
 
   async _resolveChannels(eventName, payload = {}) {
-    // Extract raw phone number from payload (Order/Payment clientSnapshot or prospect)
-    const rawPhone = payload?.clientSnapshot?.phone 
-                  || payload?.client?.phone 
-                  || payload?.prospect?.phone 
-                  || payload?.phone;
+    const rawPhone = phoneOf(payload);
 
     const normalizedPhone = rawPhone ? phoneService.normalize(rawPhone) : null;
 

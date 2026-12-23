@@ -338,6 +338,13 @@ export const vehicleApi = {
   update: (id, data, token) => api.put(`/vehicles/${id}`, data, token),
   remove: (id, token)       => api.delete(`/vehicles/${id}`, token),
 };
+// What clients are told: tracking link, WhatsApp permission, late orders
+export const clientUpdatesApi = {
+  order:         (id, token)       => api.get(`/client-updates/orders/${id}`, token),
+  setPermission: (id, whatsappOptIn, token) => api.patch(`/client-updates/orders/${id}`, { whatsappOptIn }, token),
+  delays:        (token)           => api.get('/client-updates/delays', token),
+  decide:        (id, data, token) => api.post(`/client-updates/delays/${id}`, data, token),
+};
 export const vendorApprovalApi = {
   count:  (token) => api.get('/vendor-approvals/count', token),
   queue:  (token) => api.get('/vendor-approvals/queue', token),

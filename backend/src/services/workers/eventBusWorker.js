@@ -10,6 +10,7 @@ const templateMapper = require('../../domains/notifications/services/templateMap
 const payloadBuilder = require('../../domains/notifications/services/payloadBuilder.service');
 const queuePublisher = require('../../domains/notifications/services/queuePublisher.service');
 const executionPlanner = require('../../domains/notifications/services/executionPlanner.service');
+const { resolveWhatsAppCredentials } = require('../../domains/notifications/services/whatsappCredentials.service');
 const CommunicationAuditLog = require('../../domains/notifications/models/communicationAuditLog.model');
 
 const processDomainEvent = async (job) => {
@@ -19,6 +20,8 @@ const processDomainEvent = async (job) => {
   try {
     // 1. Resolve Policy & Target Channels
     const policy = await policyResolver.resolve(eventName, payload);
+    // Must match the language the messages were approved in at Meta.
+    const { templateLanguage } = await resolveWhatsAppCredentials({ tenantId });
 
     // Not opted in: show it in the WhatsApp delivery log as "Skipped (no opt-in)".
     if (policy.optInSkipped && templateMapper.has(eventName)) {
@@ -26,7 +29,7 @@ const processDomainEvent = async (job) => {
         const mapped = templateMapper.map(eventName, payload);
         await queuePublisher.recordSkipped({
           eventId, correlationId, eventName, tenantId, reason: policy.reason,
-          payload: payloadBuilder.build(policy, mapped)
+          payload: payloadBuilder.build(policy, mapped, templateLanguage)
         });
       } catch (skipErr) {
         console.warn(`[EventBusWorker] Could not record opt-in skip for ${eventName}:`, skipErr.message);
@@ -71,7 +74,7 @@ const processDomainEvent = async (job) => {
 
               try {
                 const mapped = templateMapper.map(eventName, payload);
-                const formattedPayload = payloadBuilder.build(policy, mapped);
+                const formattedPayload = payloadBuilder.build(policy, mapped, templateLanguage);
 
                 await queuePublisher.publish({
                   eventId: step.context.eventId || eventId,
@@ -114,7 +117,7 @@ const processDomainEvent = async (job) => {
         if (!phase5A_published) {
           try {
             const mapped = templateMapper.map(eventName, payload);
-            const formattedPayload = payloadBuilder.build(policy, mapped);
+            const formattedPayload = payloadBuilder.build(policy, mapped, templateLanguage);
 
             await queuePublisher.publish({
               eventId,

@@ -6,6 +6,7 @@ const vendorSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   contactPerson: { type: String },
   contactNumber: { type: String, required: true },
+  whatsappOptIn: { type: Boolean, default: false }, // agreed to get work and payment messages
   alternateNumber: { type: String },
   email: { type: String },
   category: { type: mongoose.Schema.Types.ObjectId, ref: 'VendorCategory', required: true },

@@ -28,6 +28,13 @@ const getModel = (name) => {
  */
 const isOptedIn = async (payload = {}, rawPhone = null) => {
   try {
+    // A vendor message needs the vendor's own permission.
+    if (payload.vendor) {
+      const Vendor = getModel('Vendor') || require('../../vendors/vendor.model');
+      const vendor = await Vendor.findById(idOf(payload.vendor)).select('whatsappOptIn').lean();
+      return vendor?.whatsappOptIn === true;
+    }
+
     const Client = getModel('Client') || require('../../sales/client.model');
     const Prospect = getModel('Prospect') || require('../../sales/prospects/prospect.model');
 
@@ -55,4 +62,25 @@ const isOptedIn = async (payload = {}, rawPhone = null) => {
   }
 };
 
-module.exports = { isOptedIn };
+/**
+ * Saves the client's yes or no on the records isOptedIn reads for this order.
+ * @returns {Promise<boolean>} false when the order has no client or prospect record
+ */
+const setForOrder = async (order, optIn, source) => {
+  const Client = getModel('Client') || require('../../sales/client.model');
+  const Prospect = getModel('Prospect') || require('../../sales/prospects/prospect.model');
+  const change = optIn
+    ? { $set: { whatsappOptIn: true, whatsappOptInAt: new Date(), whatsappOptInSource: source } }
+    : { $set: { whatsappOptIn: false }, $unset: { whatsappOptInAt: 1, whatsappOptInSource: 1 } };
+  const linked = await Promise.all([[Client, order.client], [Prospect, order.prospect]]
+    .filter(([, ref]) => idOf(ref))
+    .map(([Model, ref]) => Model.updateOne({ _id: idOf(ref) }, change)));
+  if (linked.some((r) => r.matchedCount)) return true;
+  const digits = String(order.clientSnapshot?.phone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) return false;
+  const phone = new RegExp(`${digits}$`);
+  const byPhone = await Promise.all([Client, Prospect].map((Model) => Model.updateMany({ phone }, change)));
+  return byPhone.some((r) => r.matchedCount);
+};
+
+module.exports = { isOptedIn, setForOrder };

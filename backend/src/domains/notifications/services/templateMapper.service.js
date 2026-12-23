@@ -6,6 +6,9 @@
 
 const { TEMPLATES } = require('../config/whatsappTemplates.config');
 
+// Meta refuses line breaks, tabs and long runs of spaces inside a variable.
+const cleanVar = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || '-';
+
 class TemplateMapperService {
   /** @returns {boolean} whether a template exists for this event */
   has(eventName) {
@@ -22,7 +25,7 @@ class TemplateMapperService {
     if (!t) {
       throw new Error(`Event "${eventName}" does not have a mapped WhatsApp template configuration.`);
     }
-    const variables = t.vars(payload).map((v) => (v === null || v === undefined || v === '' ? '-' : String(v)));
+    const variables = t.vars(payload).map(cleanVar);
     const title = t.title(payload);
     return {
       templateName: t.templateName,

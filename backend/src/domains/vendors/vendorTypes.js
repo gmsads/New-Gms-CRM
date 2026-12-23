@@ -96,6 +96,7 @@ function readVendor(b = {}) {
     name,
     contactPerson: text(b.contactPerson, 80),
     contactNumber,
+    whatsappOptIn: b.whatsappOptIn === true,
     alternateNumber,
     baseLocation,
     city: text(b.city, 80),

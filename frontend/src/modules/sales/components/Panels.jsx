@@ -23,6 +23,7 @@ import CustomerInformationForm from '../../../components/common/CustomerInformat
 import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { inDateRange } from '../../../components/ui/dateRange';
 import OrderCard from './OrderCard';
+import ClientLinkCard from '../../client-updates/ClientLinkCard';
 
 import { API_BASE } from '../../../utils/apiBase';
 const getAbsoluteUrl = (path) => {
@@ -1525,6 +1526,12 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                 if (errors[field]) setErrors(prev => ({ ...prev, [field]: null }));
               }}
             />
+            {!existingOrder && (
+              <label className="mt-4 flex min-h-[44px] items-center gap-3 text-sm text-slate-800">
+                <input type="checkbox" checked={!!formData.whatsappOptIn} onChange={(e) => setFormData(prev => ({ ...prev, whatsappOptIn: e.target.checked }))} className="h-5 w-5 shrink-0" style={{ accentColor: '#393185' }} />
+                Client agreed to get order updates on WhatsApp
+              </label>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6 pt-4 border-t border-slate-100">
               <div>
@@ -3015,6 +3022,8 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
               })}
             </ul>
           </section>
+
+          <ClientLinkCard orderId={order._id || order.id} token={user.token} />
 
           {/* Payments */}
           <section className="rounded-2xl border border-paper-200 bg-white" aria-label="Payments received">

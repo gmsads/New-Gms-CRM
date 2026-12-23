@@ -6,6 +6,11 @@
 const NotificationMetadata = require('../../domains/notifications/models/notificationMetadata.model');
 const queuePublisher = require('../../domains/notifications/services/queuePublisher.service');
 const { TEMPLATES } = require('../../domains/notifications/config/whatsappTemplates.config');
+const templateMapper = require('../../domains/notifications/services/templateMapper.service');
+const messageSwitch = require('../../domains/notifications/services/messageSwitch.service');
+const whatsAppProvider = require('../../domains/notifications/providers/whatsApp.provider');
+const { resolveWhatsAppCredentials } = require('../../domains/notifications/services/whatsappCredentials.service');
+const phoneService = require('../../utils/phone.service');
 const Client = require('../../domains/sales/client.model');
 const Prospect = require('../../domains/sales/prospects/prospect.model');
 const escapeRegex = require('../../utils/escapeRegex');
@@ -79,6 +84,51 @@ exports.getTemplates = (req, res) => {
     seen.set(t.templateName, entry);
   }
   res.json({ success: true, data: [...seen.values()] });
+};
+
+// GET /api/whatsapp/messages
+exports.getMessages = async (req, res) => {
+  try {
+    const { templateLanguage } = await resolveWhatsAppCredentials();
+    const data = (await messageSwitch.list()).map((m) => {
+      const t = TEMPLATES[m.event];
+      return { ...m, templateName: t.templateName, category: t.category, body: t.body, examples: templateMapper.map(m.event, t.sample()).variables };
+    });
+    res.json({ success: true, data, language: templateLanguage });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// PATCH /api/whatsapp/messages/:event  { enabled }
+exports.setMessage = async (req, res) => {
+  try {
+    const { event } = req.params;
+    if (!messageSwitch.isKnown(event)) return res.status(404).json({ success: false, message: 'That message was not found.' });
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ success: false, message: 'Say whether the message is on or off.' });
+    await messageSwitch.set(event, req.body.enabled, req.user._id);
+    res.json({ success: true, message: req.body.enabled ? 'Switched on.' : 'Switched off.' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// POST /api/whatsapp/messages/:event/test  { to } : the message with made-up details
+exports.testMessage = async (req, res) => {
+  try {
+    const { event } = req.params;
+    if (!messageSwitch.isKnown(event)) return res.status(404).json({ success: false, message: 'That message was not found.' });
+    const digits = String(req.body?.to || '').replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) return res.status(400).json({ success: false, message: 'Enter a mobile number with 10 digits.' });
+    const mapped = templateMapper.map(event, TEMPLATES[event].sample());
+    const { templateLanguage } = await resolveWhatsAppCredentials();
+    const payload = whatsAppProvider.formatPayload({ recipientPhone: phoneService.normalize(digits), templateName: mapped.templateName, language: templateLanguage, variables: mapped.variables });
+    const result = await whatsAppProvider.send(payload);
+    if (!result.success) return res.status(400).json({ success: false, message: result.notConfigured ? 'WhatsApp is not connected yet. Add the Meta details first.' : `Meta did not send it: ${result.error}` });
+    res.json({ success: true, message: 'Test sent. Check WhatsApp on that phone.' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 };
 
 // POST /api/whatsapp/opt-in  { type: 'client'|'prospect', ids: [...], optIn: true|false }

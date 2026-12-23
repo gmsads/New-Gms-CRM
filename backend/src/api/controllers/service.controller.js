@@ -7,6 +7,7 @@ const Order = require('../../domains/orders/order.model');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
 const { CLOSED, serviceOpen: inService, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
+const { tellDeciders } = require('../../services/delayMessages.service');
 const { APPROVED_ONLY } = require('../../domains/vendors/approval');
 
 const MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'SERVICE_MANAGER', 'OPERATION_MANAGER'];
@@ -246,6 +247,7 @@ exports.schedule = async (req, res) => {
     const from = sw.status || 'Pending Service';
     const before = idOf(sw.serviceExecutiveId);
     const was = sw.scheduleDate ? new Date(sw.scheduleDate).getTime() : null;
+    const vendorWas = { vendorId: idOf(sw.vendorId), date: sw.scheduleDate };
     sw.scheduleDate = at;
     if (isManager(req.user)) sw.serviceManagerId = req.user._id;
     sw.serviceExecutiveId = fitter ? fitter._id : undefined;
@@ -258,6 +260,7 @@ exports.schedule = async (req, res) => {
     const crew = [fitter?.name, labourIds.length && `${labourIds.length} labour`, b.vendorId && 'vendor'].filter(Boolean).join(', ');
     log(sw, req, was ? 'Rescheduled' : 'Scheduled', from, sw.status, `${when(at)}${crew ? `, ${crew}` : ''}`);
     await save(order);
+    require('../../services/clientMessages.service').vendorAssigned({ id: item._id, vendorId: b.vendorId, work: `${item.description} (${order.orderNumber})`, date: at, place: sw.siteAddress || addressOf(order) }, vendorWas);
 
     const to = [];
     if (fitter && String(fitter._id) !== String(req.user._id) && (before !== String(fitter._id) || was !== at.getTime())) to.push({ recipient: fitter._id, title: was && before === String(fitter._id) ? 'Visit moved' : 'New site visit for you', message: `"${item.description}" for ${who(order)} on ${when(at)}.`, link: '/service/executive' });
@@ -406,6 +409,7 @@ exports.delay = async (req, res) => {
       const User = require('../../domains/users/user.model');
       (await User.find({ role: 'SERVICE_MANAGER', status: ACTIVE_PEOPLE }).select('_id').lean()).forEach((u) => to.push([u._id, '/service/manager/delayed']));
     }
+    tellDeciders(order, req.user);
     await notify(to.map(([r, link]) => ({ recipient: r, sender: req.user._id, title: `Installation delayed: ${item.description}`.slice(0, 120), message: msg, link })));
     await returnFresh(res, order, index, 'Marked as delayed. Sales has been told.');
   } catch (err) { fail(res, err); }

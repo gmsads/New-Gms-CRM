@@ -123,6 +123,7 @@ exports.approve = async (req, res) => {
         req.user
       );
       await order.save();
+      require('../../services/clientMessages.service').orderConfirmed(order);
     }
 
     await createAuditLog({

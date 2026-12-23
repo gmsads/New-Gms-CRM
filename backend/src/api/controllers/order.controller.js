@@ -509,6 +509,12 @@ exports.create = async (req, res) => {
       await session.commitTransaction();
       session.endSession();
 
+      // Asked on the order form. Saved before confirming, because confirming sends the first message.
+      if (body.whatsappOptIn === true) {
+        await require('../../domains/notifications/services/whatsappOptIn.service').setForOrder(order, true, 'Order form')
+          .catch((e) => console.error('[ORDER_CREATE] WhatsApp permission not saved:', e.message));
+      }
+
       // Delegate to workflow to determine if it goes to Pending_Approval or Confirmed (and triggers RoundRobin)
       // This is called AFTER transaction because it triggers external systems/emails
       confirmedOrder = await orderWorkflow.confirmOrder(order._id, req.user, getReqContext(req));

@@ -4,6 +4,7 @@ const Vendor = require('../../domains/vendors/vendor.model');
 const VendorAssignment = require('../../domains/vendors/vendorAssignment.model');
 const BankAccount = require('../../domains/finance/bankAccount.model');
 const { APPROVED_ONLY } = require('../../domains/vendors/approval');
+const messages = require('../../services/clientMessages.service');
 const ledger = require('../../domains/vendors/vendorLedger.service');
 const catchAsync = require('../../utils/catchAsync');
 const AppError = require('../../utils/appError');
@@ -80,6 +81,8 @@ exports.createPayment = catchAsync(async (req, res, next) => {
   if (problem) return next(new AppError(problem, 400));
 
   const payment = await VendorPayment.create({ ...p, status: 'Paid', recordedBy: req.user._id });
+  const paidFor = p.assignment ? await VendorAssignment.findById(p.assignment).select('campaignName').lean() : null;
+  messages.vendorPaid(payment, paidFor?.campaignName);
   res.status(201).json({ status: 'success', data: { payment } });
 });
 
@@ -173,6 +176,7 @@ exports.addJob = catchAsync(async (req, res, next) => {
     notes: req.body.notes ? String(req.body.notes).slice(0, 500) : undefined,
     assignedBy: req.user._id,
   });
+  messages.vendorAssigned({ id: job._id, vendorId: job.vendor, work: title, date, place: job.area });
   res.status(201).json({ success: true, data: { job } });
 });
 
