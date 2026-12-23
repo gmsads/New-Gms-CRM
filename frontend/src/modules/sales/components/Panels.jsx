@@ -12,6 +12,7 @@ import {
   prospectApi, orderApi, appointmentApi,
   employeeApi, productApi, quotationApi
 } from '../../../services/api';
+import { yearOptions } from '../../../utils/years';
 import { ProductCatalogueModal } from '../../../pages/SalesExec/components/ProductCatalogueModal';
 import { exportOrdersToExcel } from '../../../utils/orderExcel';
 import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
@@ -319,8 +320,7 @@ export const OrderList = ({
               <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Year:</label>
               <select value={yearFilter} onChange={e => pickYear(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 <option>All Years</option>
-                <option>2026</option>
-                <option>2025</option>
+                {yearOptions(yearFilter === 'All Years' ? [] : [yearFilter]).map(y => <option key={y} value={y}>{y}</option>)}
               </select>
             </div>
             <div className="flex flex-col gap-1.5 min-w-0">

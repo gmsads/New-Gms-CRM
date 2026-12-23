@@ -10,13 +10,14 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { visitApi } from '../services/api';
 import EmptyState from '../components/ui/EmptyState';
+import { yearOptions } from '../utils/years';
 
 const MONTHS = [
   'All Months', 'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-const YEARS = ['All Years', '2026', '2025', '2024'];
+const YEARS = ['All Years', ...yearOptions().map(String)];
 
 const statusBadgeColors = {
   Completed: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300',

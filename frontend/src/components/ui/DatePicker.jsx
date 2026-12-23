@@ -4,6 +4,8 @@ import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   WEEKDAYS, addMonths, fmtLong, fmtNumeric, fromKey, monthGrid, rangeLabel, rangePresets, startOfMonth, toKey,
 } from './calendarUtils';
+import MonthYearSelect from './MonthYearSelect';
+import { FIRST_YEAR } from '../../utils/years';
 
 /**
  * Branded date picker. Opens a calendar under the field on wide screens and as a
@@ -102,12 +104,17 @@ export default function DatePicker({
   const hasValue = range ? !!(from || to) : !!value;
   const days = monthGrid(view);
   const month = view.getMonth();
+  // Every year can be picked directly. A single date can be a birthday or a due date, so its
+  // list goes further back and ahead than a date range used for reports.
+  const thisYear = new Date().getFullYear();
+  const oldest = range ? FIRST_YEAR : 1950;
+  const pickableYears = open ? Array.from({ length: thisYear + (range ? 1 : 10) - oldest + 1 }, (_, i) => oldest + i) : [];
 
   const calendar = (
     <div className="w-full">
       <div className="flex items-center justify-between px-1">
         <button type="button" onClick={() => setView(addMonths(view, -1))} aria-label="Previous month" className="flex h-9 w-9 items-center justify-center rounded-full text-paper-600 hover:bg-paper-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"><ChevronLeft className="h-5 w-5" /></button>
-        <p className="text-sm font-bold text-paper-900" aria-live="polite">{view.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</p>
+        <MonthYearSelect year={view.getFullYear()} month={month} years={pickableYears} min={min} max={max} onChange={(y, m) => setView(new Date(y, m, 1))} />
         <button type="button" onClick={() => setView(addMonths(view, 1))} aria-label="Next month" className="flex h-9 w-9 items-center justify-center rounded-full text-paper-600 hover:bg-paper-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"><ChevronRight className="h-5 w-5" /></button>
       </div>
       <div className="mt-2 grid grid-cols-7 text-center text-[11px] font-semibold text-paper-400">

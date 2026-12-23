@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import DrillCalendar from '../components/ui/DrillCalendar';
+import { FIRST_YEAR } from '../utils/years';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { analyticsApi, targetApi, approvalApi, paymentApi } from '../services/api';
@@ -40,9 +41,15 @@ const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 const dayLabel = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const monthLabel = (d) => `${monthNames[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
 
-/** Time buckets for the revenue chart: months of a year, weeks of a month, or days/weeks/months of a custom range. */
+/** Time buckets for the revenue chart: every year, months of a year, weeks of a month, or days/weeks/months of a custom range. */
 function buildBuckets(from, to, filterType) {
   const out = [];
+  if (filterType === 'all') {
+    for (let y = from.getFullYear(); y < to.getFullYear(); y += 1) {
+      out.push({ key: `y${y}`, label: `${y}`, full: `${y}`, from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1) });
+    }
+    return out;
+  }
   if (filterType === 'year') {
     for (let m = 0; m < 12; m += 1) {
       const a = new Date(from.getFullYear(), m, 1);
@@ -89,7 +96,7 @@ const UnifiedDashboard = () => {
 
   const now = new Date();
   const currentYear = now.getFullYear();
-  const [filterType, setFilterType] = useState('year'); // 'month' | 'year' | 'custom'
+  const [filterType, setFilterType] = useState('year'); // 'month' | 'year' | 'all' | 'custom'
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [fromDate, setFromDate] = useState('');
@@ -97,18 +104,22 @@ const UnifiedDashboard = () => {
 
   const roleHome = ROLE_HOME[user?.role];
 
+  // "All years" starts at the oldest year on record.
+  const oldestYear = useMemo(() => Math.min(FIRST_YEAR, ...(summary.years || [])), [summary.years]);
+
   // The period, in local time. Open custom ends fall back to the year start and tomorrow.
   const period = useMemo(() => {
     const y = Number(selectedYear);
     if (filterType === 'month') return { from: new Date(y, Number(selectedMonth), 1), to: new Date(y, Number(selectedMonth) + 1, 1) };
     if (filterType === 'year') return { from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1) };
+    if (filterType === 'all') return { from: new Date(oldestYear, 0, 1), to: new Date(new Date().getFullYear() + 1, 0, 1) };
     const today = new Date();
     const from = fromDate ? new Date(fromDate) : new Date(y, 0, 1);
     from.setHours(0, 0, 0, 0);
     const to = toDate ? new Date(toDate) : new Date(today.getFullYear(), today.getMonth(), today.getDate());
     to.setHours(0, 0, 0, 0); to.setDate(to.getDate() + 1);
     return { from, to };
-  }, [filterType, selectedMonth, selectedYear, fromDate, toDate]);
+  }, [filterType, selectedMonth, selectedYear, fromDate, toDate, oldestYear]);
 
   // Last three completed months up to the period's end (December today shows Sep, Oct, Nov).
   const lastMonth = useMemo(() => monthStart(new Date(Math.min(period.to, monthStart(new Date())) - 1)), [period]);
@@ -120,6 +131,7 @@ const UnifiedDashboard = () => {
     const t = new Date(); const tomorrow = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1);
     const upTo = new Date(Math.min(period.to, tomorrow));
     const partial = upTo < period.to;
+    if (filterType === 'all') return { from: period.from, to: period.from, upTo, label: '' }; // nothing earlier to compare with
     if (filterType === 'year') {
       const back = (d) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate());
       const y = period.from.getFullYear() - 1;
@@ -190,9 +202,9 @@ const UnifiedDashboard = () => {
   if (!loaded) return <ResponsivePage className="space-y-5"><SkeletonLoader variant="generic" className="h-12 w-64" /><SkeletonLoader variant="generic" className="h-28 rounded-2xl" /><SkeletonLoader variant="chart" /></ResponsivePage>;
 
   const isExec = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'AGENT'].includes(user?.role);
-  const periodName = filterType === 'year' ? `${selectedYear}` : filterType === 'month' ? `${monthNames[selectedMonth]} ${selectedYear}` : period.to - period.from <= DAY ? `${dayLabel(period.from)} ${period.from.getFullYear()}` // a single day
+  const periodName = filterType === 'all' ? 'All years' : filterType === 'year' ? `${selectedYear}` : filterType === 'month' ? `${monthNames[selectedMonth]} ${selectedYear}` : period.to - period.from <= DAY ? `${dayLabel(period.from)} ${period.from.getFullYear()}` // a single day
     : `${dayLabel(period.from)} – ${dayLabel(new Date(period.to - DAY))} ${new Date(period.to - DAY).getFullYear()}`;
-  const periodText = filterType === 'year' ? (Number(selectedYear) === currentYear ? `this year (${selectedYear})` : `${selectedYear}`) : periodName;
+  const periodText = filterType === 'all' ? 'across all years' : filterType === 'year' ? (Number(selectedYear) === currentYear ? `this year (${selectedYear})` : `${selectedYear}`) : periodName;
   const go = (path, extra = {}, range = period, what = '') => navigate(dashLink(path, { ...range, label: `${what}${what ? ', ' : ''}${range === period ? periodName : range.label}` }, extra));
 
   // ── Orders and money (cancelled orders left out) ──
@@ -207,9 +219,9 @@ const UnifiedDashboard = () => {
     unpaid: countWhere(live, (o) => !['Paid', 'Partial', 'Refunded'].includes(o.paymentStatus)),
   };
 
-  const buckets = buildBuckets(period.from, period.to, filterType).map((b) => ({ ...b, ...sumRange(b.from, b.to) }));
-  const chartTitle = filterType === 'year' ? `Order value (${selectedYear})` : filterType === 'month' ? `Order value, ${monthNames[selectedMonth]} ${selectedYear}` : 'Order value';
-  const chartSub = filterType === 'year' ? 'Month by month. Click a month to see its orders.' : filterType === 'month' ? 'Week by week. Click a week to see its orders.' : `${periodName}. Click a bar to see its orders.`;
+  const buckets = buildBuckets(filterType === 'all' ? new Date(availableYears[0], 0, 1) : period.from, period.to, filterType).map((b) => ({ ...b, ...sumRange(b.from, b.to) }));
+  const chartTitle = filterType === 'all' ? 'Order value, all years' : filterType === 'year' ? `Order value (${selectedYear})` : filterType === 'month' ? `Order value, ${monthNames[selectedMonth]} ${selectedYear}` : 'Order value';
+  const chartSub = filterType === 'all' ? 'Year by year. Click a year to see its orders.' : filterType === 'year' ? 'Month by month. Click a month to see its orders.' : filterType === 'month' ? 'Week by week. Click a week to see its orders.' : `${periodName}. Click a bar to see its orders.`;
 
   const growthMonths = [-2, -1, 0].map((n) => {
     const a = addMonths(lastMonth, n);
@@ -280,7 +292,7 @@ const UnifiedDashboard = () => {
 
   // Change vs the comparison window; the current side stops today, as the window does.
   const before = sumRange(compare.from, compare.to);
-  const change = (now, then) => ({ pct: then > 0 ? Math.round(((now - then) / then) * 100) : null });
+  const change = (now, then) => (filterType === 'all' ? null : { pct: then > 0 ? Math.round(((now - then) / then) * 100) : null });
   const prospectTotal = sumCount(prospects);
   const won = funnel[5].value;
 
@@ -320,12 +332,13 @@ const UnifiedDashboard = () => {
           <DrillCalendar
             className="flex-1 lg:w-[300px]"
             years={availableYears}
-            value={filterType === 'year' ? { type: 'year', year: selectedYear }
+            value={filterType === 'all' ? { type: 'all' } : filterType === 'year' ? { type: 'year', year: selectedYear }
               : filterType === 'month' ? { type: 'month', year: selectedYear, month: selectedMonth }
                 : { type: 'custom', from: fromDate, to: toDate }}
             onChange={(v) => {
               if (v.type === 'custom') { setFromDate(v.from); setToDate(v.to); setFilterType('custom'); return; }
               setFromDate(''); setToDate('');
+              if (v.type === 'all') { setFilterType('all'); return; }
               setSelectedYear(v.year);
               if (v.type === 'month') { setSelectedMonth(v.month); setFilterType('month'); } else setFilterType('year');
             }}

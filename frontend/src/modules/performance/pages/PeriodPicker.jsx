@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import DatePicker from '../../../components/ui/DatePicker';
+import { yearOptions } from '../../../utils/years';
 import { monthKey, shiftMonth, MONTHS_SHORT } from './perfFormat';
 
 const KINDS = [
@@ -10,7 +11,6 @@ const KINDS = [
   { key: 'year', label: 'Year' },
   { key: 'custom', label: 'Custom' },
 ];
-const FIRST_YEAR_SHOWN = 8; // years back in the year grid
 
 const todayKey = () => {
   const d = new Date();
@@ -112,7 +112,9 @@ export default function PeriodPicker({ value, onChange }) {
           <Popover open={open} onClose={close} label="Choose a month">
             <div className="mb-2 flex items-center justify-between">
               <button type="button" onClick={() => setGridYear(shownYear - 1)} aria-label="Previous year" className="h-9 w-9 rounded-lg text-paper-500 hover:bg-paper-100 hover:text-ink-950 flex items-center justify-center"><ChevronLeft className="h-4 w-4" /></button>
-              <span className="text-sm font-bold text-ink-950 tabular-nums">{shownYear}</span>
+              <select aria-label="Year" value={shownYear} onChange={(e) => setGridYear(Number(e.target.value))} className="h-9 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-sm font-bold text-ink-950 tabular-nums hover:bg-paper-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-400">
+                {yearOptions([shownYear]).map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
               <button type="button" onClick={() => setGridYear(shownYear + 1)} disabled={shownYear >= thisYear} aria-label="Next year" className="h-9 w-9 rounded-lg text-paper-500 hover:bg-paper-100 hover:text-ink-950 flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none"><ChevronRight className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -143,7 +145,7 @@ export default function PeriodPicker({ value, onChange }) {
         >
           <Popover open={open} onClose={close} label="Choose a year">
             <div className="grid grid-cols-3 gap-1.5">
-              {Array.from({ length: FIRST_YEAR_SHOWN + 1 }, (_, i) => thisYear - FIRST_YEAR_SHOWN + i).map((y) => (
+              {yearOptions([value.year]).reverse().map((y) => (
                 <button key={y} type="button" onClick={() => { onChange({ kind: 'year', year: y }); close(); }} className={cell(y === value.year, false)}>{y}</button>
               ))}
             </div>

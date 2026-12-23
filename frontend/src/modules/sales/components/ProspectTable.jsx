@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { yearOptions } from '../../../utils/years';
 import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -101,7 +102,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
   // Execs only ever see their own prospects, so a person filter would be noise for them.
   const canFilterPeople = !['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT'].includes(user?.role);
-  const years = Array.from(new Set(prospects.map(p => new Date(p.createdAt || p.updatedAt).getFullYear()).filter(Number.isFinite))).sort((a, b) => b - a);
+  const years = yearOptions(prospects.map(p => new Date(p.createdAt || p.updatedAt).getFullYear()));
   const activeFilters = [yearFilter !== 'All', monthFilter !== 'All Months', !!(dateRange.from || dateRange.to), stageFilter !== 'All', employeeFilter !== 'All Employees'].filter(Boolean).length;
   const months = ['All Months', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 

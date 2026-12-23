@@ -4,10 +4,12 @@
 //    Every pick applies at once.
 //  • Custom dates: a From calendar and a To calendar side by side, then Apply.
 //
-// value / onChange: { type: 'year', year } | { type: 'month', year, month (0-11) }
+// value / onChange: { type: 'all' } | { type: 'year', year } | { type: 'month', year, month (0-11) }
 //                 | { type: 'custom', from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import MonthYearSelect from './MonthYearSelect';
+import { FIRST_YEAR, yearOptions } from '../../utils/years';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -19,6 +21,7 @@ const short = (k) => { const { y, m, d } = parse(k); return `${d} ${MONTHS[m]} $
 
 /** Text for the trigger button. */
 const drillLabel = (v) => {
+  if (v.type === 'all') return 'All years';
   if (v.type === 'year') return String(v.year);
   if (v.type === 'month') return `${MONTHS_LONG[v.month]} ${v.year}`;
   if (v.from === v.to) return short(v.from);
@@ -103,13 +106,14 @@ export default function DrillCalendar({ value, onChange, years = [], className =
     if (value.type === 'custom') startCustom(value.from, value.to);
     else {
       setMode('drill');
-      if (value.type === 'month') { setY(value.year); setM(value.month); setView('days'); }
+      if (value.type === 'all') { setY(thisYear); setView('years'); }
+      else if (value.type === 'month') { setY(value.year); setM(value.month); setView('days'); }
       else { setY(value.year); setView('months'); }
     }
     setOpen(true);
   };
 
-  const minYear = Math.min(thisYear - 5, ...years.filter(Boolean));
+  const minYear = Math.min(FIRST_YEAR, ...years.filter(Boolean));
   const yearList = Array.from({ length: thisYear - minYear + 1 }, (_, i) => minYear + i);
 
   const pickYear = (yr) => { onChange({ type: 'year', year: yr }); setY(yr); setView('months'); };
@@ -140,7 +144,7 @@ export default function DrillCalendar({ value, onChange, years = [], className =
       >
         <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shrink-0"><CalendarDays className="h-4 w-4" /></span>
         <span className="flex-1 min-w-0">
-          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 leading-none">{value.type === 'year' ? 'Year' : value.type === 'month' ? 'Month' : 'Custom dates'}</span>
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 leading-none">{value.type === 'all' ? 'Period' : value.type === 'year' ? 'Year' : value.type === 'month' ? 'Month' : 'Custom dates'}</span>
           <span className="block truncate text-sm font-semibold text-slate-900 leading-tight mt-0.5">{drillLabel(value)}</span>
         </span>
         <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -186,12 +190,16 @@ export default function DrillCalendar({ value, onChange, years = [], className =
               </div>
 
               {view === 'years' && (
-                <div className="grid grid-cols-3 gap-1.5">
-                  {yearList.map((yr) => (
-                    <button key={yr} type="button" onClick={() => pickYear(yr)}
-                      className={`h-12 ${cellCls(value.type === 'year' && value.year === yr, false, false)}`}>{yr}</button>
-                  ))}
-                </div>
+                <>
+                  <button type="button" onClick={() => quick({ type: 'all' })}
+                    className={`mb-2 w-full h-10 ${cellCls(value.type === 'all', false, false)} bg-white/60`}>All years</button>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {yearList.map((yr) => (
+                      <button key={yr} type="button" onClick={() => pickYear(yr)}
+                        className={`h-12 ${cellCls(value.type === 'year' && value.year === yr, false, false)}`}>{yr}</button>
+                    ))}
+                  </div>
+                </>
               )}
 
               {view === 'months' && (
@@ -226,6 +234,7 @@ export default function DrillCalendar({ value, onChange, years = [], className =
                   ['Last month', { type: 'month', year: lastMonth.getFullYear(), month: lastMonth.getMonth() }],
                   ['Last 30 days', { type: 'custom', from: keyOf(ago30.getFullYear(), ago30.getMonth(), ago30.getDate()), to: todayKey }],
                   ['This year', { type: 'year', year: thisYear }],
+                  ['All years', { type: 'all' }],
                 ].map(([label, v]) => (
                   <button key={label} type="button" onClick={() => quick(v)}
                     className="rounded-full border border-white bg-white/70 px-3 h-8 text-xs font-semibold text-slate-700 hover:bg-white hover:text-indigo-700">{label}</button>
@@ -246,7 +255,8 @@ export default function DrillCalendar({ value, onChange, years = [], className =
                       <NavBtn dir={-1} label={`${c.name}: previous month`} onClick={() => c.setCal(shift(c.cal, -1))} />
                       <div className="text-center leading-tight">
                         <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">{c.name} date</div>
-                        <div className="text-sm font-bold text-slate-900">{MONTHS_LONG[c.cal.m]} {c.cal.y}</div>
+                        <MonthYearSelect name={c.name} year={c.cal.y} month={c.cal.m} years={yearOptions(years)} max={todayKey}
+                          onChange={(yr, mo) => c.setCal({ y: yr, m: mo })} />
                       </div>
                       <NavBtn dir={1} label={`${c.name}: next month`} onClick={() => c.setCal(shift(c.cal, 1))} disabled={futureMonth(c.cal.y, c.cal.m + 1)} />
                     </div>
