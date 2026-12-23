@@ -5,6 +5,8 @@ const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
+const { APPROVED_ONLY } = require('../../domains/vendors/approval');
+
 const MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'SERVICE_MANAGER', 'OPERATION_MANAGER'];
 const DELAY_REASONS = ['Site Not Ready', 'Client Not Available', 'Labour Unavailable', 'Vehicle Issue', 'Vendor Delay', 'Weather', 'Material Issue', 'Other'];
 const PHOTO_TYPES = ['BEFORE', 'DURING', 'AFTER', 'SIGNATURE'];
@@ -181,8 +183,8 @@ exports.getResources = async (req, res) => {
     const [fitters, labour, vehicles, vendors] = await Promise.all([
       User.find({ role: 'SERVICE_EXEC', status: ACTIVE_PEOPLE }).select('name phone').sort({ name: 1 }).lean(),
       Labour.find({ availability: { $ne: 'Leave' } }).select('name mobile skill availability').sort({ name: 1 }).lean(),
-      Vehicle.find({ status: { $ne: 'Maintenance' } }).select('vehicleNumber driverName status').sort({ vehicleNumber: 1 }).lean(),
-      Vendor.find({ status: 'Active' }).select('name contactNumber city').sort({ name: 1 }).lean().catch(() => []),
+      Vehicle.find({ status: { $ne: 'Maintenance' }, ...APPROVED_ONLY }).select('vehicleNumber driverName status').sort({ vehicleNumber: 1 }).lean(),
+      Vendor.find({ status: 'Active', ...APPROVED_ONLY }).select('name contactNumber city').sort({ name: 1 }).lean().catch(() => []),
     ]);
     res.json({ success: true, data: { fitters, labour, vehicles, vendors } });
   } catch (err) { fail(res, err); }
@@ -207,8 +209,8 @@ exports.schedule = async (req, res) => {
     if (b.serviceExecutiveId && !fitter) throw httpError(400, 'Pick a fitter from your team.');
     const labourIds = Array.isArray(b.labourIds) ? b.labourIds.filter((x) => mongoose.isValidObjectId(x)) : [];
     if (labourIds.length && (await Labour.countDocuments({ _id: { $in: labourIds } })) !== labourIds.length) throw httpError(400, 'Some of the labour picked no longer exists.');
-    if (b.vehicleId && !(await Vehicle.exists({ _id: b.vehicleId }))) throw httpError(400, 'Pick a vehicle from the list.');
-    if (b.vendorId && !(await Vendor.exists({ _id: b.vendorId }))) throw httpError(400, 'Pick a vendor from the list.');
+    if (b.vehicleId && !(await Vehicle.exists({ _id: b.vehicleId, ...APPROVED_ONLY }))) throw httpError(400, 'Pick a vehicle from the list.');
+    if (b.vendorId && !(await Vendor.exists({ _id: b.vendorId, ...APPROVED_ONLY }))) throw httpError(400, 'Pick a vendor from the list.');
     if (!fitter && !labourIds.length && !b.vendorId) throw httpError(400, 'Pick who will do the work: a fitter, labour or a vendor.');
 
     const from = sw.status || 'Pending Service';

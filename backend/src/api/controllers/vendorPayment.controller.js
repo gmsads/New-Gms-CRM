@@ -3,6 +3,7 @@ const VendorPayment = require('../../domains/vendors/vendorPayment.model');
 const Vendor = require('../../domains/vendors/vendor.model');
 const VendorAssignment = require('../../domains/vendors/vendorAssignment.model');
 const BankAccount = require('../../domains/finance/bankAccount.model');
+const { APPROVED_ONLY } = require('../../domains/vendors/approval');
 const ledger = require('../../domains/vendors/vendorLedger.service');
 const catchAsync = require('../../utils/catchAsync');
 const AppError = require('../../utils/appError');
@@ -72,7 +73,7 @@ exports.createPayment = catchAsync(async (req, res, next) => {
   const p = pick(req.body);
   p.vendor = req.body.vendor;
   if (!p.vendor || !mongoose.isValidObjectId(p.vendor)) return next(new AppError('Pick a vendor.', 400));
-  if (!(await Vendor.exists({ _id: p.vendor, isDeleted: false }))) return next(new AppError('That vendor was not found.', 404));
+  if (!(await Vendor.exists({ _id: p.vendor, isDeleted: false, ...APPROVED_ONLY }))) return next(new AppError('That vendor was not found.', 404));
   if (!p.paymentType) p.paymentType = 'Partial';
 
   const problem = await checkPayment(p);
@@ -148,7 +149,7 @@ exports.getBalances = catchAsync(async (req, res) => {
 // POST /api/vendors/:id/jobs : log work given to this vendor, from the ledger
 exports.addJob = catchAsync(async (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.id)) return next(new AppError('No vendor found with that ID', 404));
-  if (!(await Vendor.exists({ _id: req.params.id, isDeleted: false }))) return next(new AppError('No vendor found with that ID', 404));
+  if (!(await Vendor.exists({ _id: req.params.id, isDeleted: false, ...APPROVED_ONLY }))) return next(new AppError('No vendor found with that ID', 404));
 
   const title = String(req.body.title || '').trim();
   const agreed = Number(req.body.agreed);

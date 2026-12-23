@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import useDesignRole from '../../modules/design/useDesignRole';
-import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi } from '../../services/api';
+import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi } from '../../services/api';
 import { canSendNotices, handlesIssues } from '../../modules/support/supportRoles';
 
 export const getRoleDashboardPath = (role) => {
@@ -67,6 +67,7 @@ const menuConfig = [
   { title: 'Workforce Intelligence', icon: Activity,  path: '/workforce-timeline', roles: ['ADMIN','MD_CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','OPERATION_MANAGER','HR'] },
   { title: 'Design Assets',    icon: Palette,         path: '/design',    roles: ['ADMIN','DESIGNER','OPERATION_EXEC'] },
   { title: 'Design Team',      icon: Users,           path: '/design/assign', roles: ['CEO','COO','BRANCH_HEAD','OPERATION_MANAGER'] },
+  { title: 'Vendor Approvals', icon: ShieldCheck,     path: '/vendor-approvals', roles: ['CEO','COO','BRANCH_HEAD'] },
   { title: 'Tasks',            icon: CheckSquare,     path: '/tasks',     roles: ['ALL'] },
   { title: 'My Leaves',        icon: Calendar,        path: '/leaves',    roles: ['ALL'] },
   { 
@@ -222,6 +223,7 @@ const adminMenuConfig = [
       { title: 'Labour', path: '/service/manager/labour', icon: Users },
       { title: 'Vehicles', path: '/service/manager/vehicles', icon: Truck },
       { title: 'Vendor Management', path: '/vendors', icon: Truck },
+      { title: 'Vendor Approvals', path: '/vendor-approvals', icon: ShieldCheck },
       { title: 'Service Reports', path: '/service/manager/reports/service', icon: BarChart2 }
     ]
   },
@@ -437,6 +439,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const [appointmentFollowupCount, setAppointmentFollowupCount] = useState(0);
   const [approvalCount, setApprovalCount] = useState(0);            // orders + leaves waiting
   const [advanceApprovalCount, setAdvanceApprovalCount] = useState(0); // orders only (advance payment)
+  const [vendorApprovalCount, setVendorApprovalCount] = useState(0);   // vendors + vehicles added by the service team
   const [issueCount, setIssueCount] = useState(0);
   useEffect(() => {
     if (!user?.token || !handlesIssues(user.role)) return undefined;
@@ -460,6 +463,11 @@ const Sidebar = ({ isOpen, setOpen }) => {
             setAdvanceApprovalCount(res.details?.orders ?? 0);
           }
         }).catch(console.error);
+      }
+
+      // ── Vendors and vehicles waiting for approval
+      if (['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD'].includes(user.role)) {
+        vendorApprovalApi.count(token).then(res => setVendorApprovalCount(res.data?.total || 0)).catch(console.error);
       }
 
       // ── Pending Payments (Accountant dashboard badge)
@@ -744,6 +752,12 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Completed Services', icon: CheckCircle, path: '/service/executive/completed' },
     { title: 'Upload Proofs', icon: ImageIcon, path: '/service/executive/proofs' },
     { title: 'Client Confirmation', icon: CheckCircle, path: '/service/executive/confirmation' },
+    { title: 'Vendor Management', icon: Truck, path: '/service/executive/vendors',
+      subItems: [
+        { title: 'Vendors', path: '/service/executive/vendors', icon: Building2 },
+        { title: 'Vehicles', path: '/service/executive/vehicles', icon: Truck }
+      ]
+    },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
@@ -914,6 +928,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           'Payment Verification': paymentPendingCount,
           'Advance Payment Approvals': advanceApprovalCount,
           'Order Verification': orderVerificationCount,
+          'Vendor Approvals': vendorApprovalCount,
         };
         const put = (items) => items.map((it) => (it.subItems?.length
           ? { ...it, subItems: put(it.subItems) }
@@ -942,6 +957,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           // Inject badges into main menuConfig items for Managers
           if (item.title === 'Approvals') return { ...item, badge: approvalCount > 0 ? approvalCount.toString() : null };
           if (item.title === 'Appointments') return { ...item, badge: appointmentCount > 0 ? appointmentCount.toString() : null };
+          if (item.title === 'Vendor Approvals') return { ...item, badge: vendorApprovalCount > 0 ? String(vendorApprovalCount) : null };
           return item;
         });
 

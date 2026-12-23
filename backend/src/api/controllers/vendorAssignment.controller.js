@@ -1,10 +1,14 @@
 ﻿const safeBody = require('../../utils/safeBody');
 const VendorAssignment = require('../../domains/vendors/vendorAssignment.model');
+const Vendor = require('../../domains/vendors/vendor.model');
 const catchAsync = require('../../utils/catchAsync');
 const AppError = require('../../utils/appError');
 const APIFeatures = require('../../utils/apiFeatures');
 
 exports.createAssignment = catchAsync(async (req, res, next) => {
+  if (req.body.vendor && await Vendor.exists({ _id: String(req.body.vendor), approvalStatus: { $in: ['Pending', 'Rejected'] } })) {
+    return next(new AppError('This vendor is not approved yet.', 400));
+  }
   // Add logic to check for double bookings/availability conflicts here in the future
   const assignment = await VendorAssignment.create({ ...safeBody(req.body, { deny: ['assignedBy'] }), assignedBy: req.user._id });
   res.status(201).json({ status: 'success', data: { assignment } });

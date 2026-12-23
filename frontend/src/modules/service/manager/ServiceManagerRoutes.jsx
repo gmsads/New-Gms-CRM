@@ -2,7 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ServiceManagerDashboard from './ServiceManagerDashboard';
 import LabourManagement from './pages/LabourManagement';
-import VehicleManagement from './pages/VehicleManagement';
+import VendorManagement from '../../vendors/VendorManagement';
 import SiteVisits from './pages/SiteVisits';
 import ServiceProofs from './pages/ServiceProofs';
 import ClientConfirmations from './pages/ClientConfirmations';
@@ -26,9 +26,8 @@ const ServiceManagerRoutes = () => {
       <Route path="completed" element={<ServiceManagerDashboard initialTab="completed" />} />
 
       <Route path="labour" element={<LabourManagement />} />
-      <Route path="vehicles" element={<VehicleManagement />} />
-      {/* For vendors, we reuse the existing Vendor page or redirect, but since they clicked a sidebar link we should have a view */}
-      {/* Assuming Vendor portal is at /vendors */}
+      <Route path="vendors" element={<VendorManagement tab="vendors" base="/service/manager" />} />
+      <Route path="vehicles" element={<VendorManagement tab="vehicles" base="/service/manager" />} />
 
       <Route path="site-visits" element={<SiteVisits />} />
       <Route path="tracking" element={<ServiceManagerDashboard initialTab="active" />} />

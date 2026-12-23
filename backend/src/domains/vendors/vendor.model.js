@@ -1,12 +1,31 @@
 const mongoose = require('mongoose');
+const { approvalFields } = require('./approval');
 
 const vendorSchema = new mongoose.Schema({
   // Basic Details
   name: { type: String, required: true, trim: true },
+  contactPerson: { type: String },
   contactNumber: { type: String, required: true },
   alternateNumber: { type: String },
   email: { type: String },
   category: { type: mongoose.Schema.Types.ObjectId, ref: 'VendorCategory', required: true },
+  // Printing, Service or Materials, with the details only that kind needs (vendorTypes.js)
+  vendorType: { type: String, enum: ['Printing', 'Service', 'Materials'] },
+  typeDetails: {
+    machines: { type: String },
+    maxWidthFt: { type: Number },
+    dailyCapacitySqft: { type: Number },
+    turnaroundDays: { type: Number },
+    ownTools: { type: Boolean },
+    worksAtHeight: { type: Boolean },
+    nightWork: { type: Boolean },
+    brands: { type: String },
+    minimumOrder: { type: Number },
+    creditDays: { type: Number },
+    deliveryDays: { type: Number },
+    deliversToSite: { type: Boolean },
+  },
+  ...approvalFields,
   branch: { type: String, default: 'HQ' },
   status: { 
     type: String, 
@@ -36,7 +55,7 @@ const vendorSchema = new mongoose.Schema({
   baseCost: { type: Number, default: 0 },
   costType: { 
     type: String, 
-    enum: ['Per Day', 'Per Campaign', 'Per KM', 'Fixed'], 
+    enum: ['Per Day', 'Per Campaign', 'Per KM', 'Fixed', 'Per Sq Ft', 'Per Job', 'Per Unit', 'Per Kg'], 
     default: 'Per Day' 
   },
   gstNumber: { type: String },

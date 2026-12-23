@@ -321,6 +321,25 @@ export const vendorApi = {
   delete:   (id, token)       => api.delete(`/vendors/${id}`, token),
 };
 
+// Vendors and vehicles added by the service team, and their approval
+export const vendorRequestApi = {
+  list:   (token)           => api.get('/vendor-approvals/vendors', token),
+  create: (data, token)     => api.post('/vendor-approvals/vendors', data, token),
+  update: (id, data, token) => api.patch(`/vendor-approvals/vendors/${id}`, data, token),
+  remove: (id, token)       => api.delete(`/vendor-approvals/vendors/${id}`, token),
+};
+export const vehicleApi = {
+  list:   (token)           => api.get('/vehicles', token),
+  create: (data, token)     => api.post('/vehicles', data, token),
+  update: (id, data, token) => api.put(`/vehicles/${id}`, data, token),
+  remove: (id, token)       => api.delete(`/vehicles/${id}`, token),
+};
+export const vendorApprovalApi = {
+  count:  (token) => api.get('/vendor-approvals/count', token),
+  queue:  (token) => api.get('/vendor-approvals/queue', token),
+  decide: (kind, id, decision, note, token) => api.post(`/vendor-approvals/${kind}/${id}/${decision}`, { note }, token),
+};
+
 export const vendorCategoryApi = {
   list:     (token)           => api.get('/vendors/categories', token),
   create:   (data, token)     => api.post('/vendors/categories', data, token),

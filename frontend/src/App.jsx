@@ -28,6 +28,8 @@ const ProductionExecutiveDashboard = React.lazy(() => import('./modules/producti
 const ServiceManagerRoutes = React.lazy(() => import('./modules/service/manager/ServiceManagerRoutes'));
 const ServiceExecutiveDashboard = React.lazy(() => import('./modules/service/executive/ServiceExecutiveDashboard'));
 const Analytics = React.lazy(() => import('./modules/admin/pages/BusinessIntelligence'));
+const VendorManagement = React.lazy(() => import('./modules/vendors/VendorManagement'));
+const VendorApprovals = React.lazy(() => import('./modules/vendors/VendorApprovals'));
 const VendorLayout = React.lazy(() => import('./modules/operations/vendors/layouts/VendorLayout'));
 const BankAccounts = React.lazy(() => import('./modules/finance/pages/BankAccounts'));
 const CashBook = React.lazy(() => import('./modules/finance/pages/CashBook'));
@@ -209,8 +211,11 @@ const AppRoutes = () => {
           <Route path="production/manager/*" element={<ErrorBoundary><ProductionManagerDashboard /></ErrorBoundary>} />
           <Route path="production/executive/*" element={<ErrorBoundary><ProductionExecutiveDashboard /></ErrorBoundary>} />
           <Route path="service/manager/*" element={<ErrorBoundary><ServiceManagerRoutes /></ErrorBoundary>} />
+          <Route path="service/executive/vendors" element={guard(<ErrorBoundary><VendorManagement tab="vendors" base="/service/executive" /></ErrorBoundary>, ['SERVICE_EXEC'])} />
+          <Route path="service/executive/vehicles" element={guard(<ErrorBoundary><VendorManagement tab="vehicles" base="/service/executive" /></ErrorBoundary>, ['SERVICE_EXEC'])} />
           <Route path="service/executive/*" element={<ErrorBoundary><ServiceExecutiveDashboard /></ErrorBoundary>} />
           <Route path="analytics"   element={guard(<Analytics />, ['SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'], ['REPORTS_ACCESS'])} />
+          <Route path="vendor-approvals" element={guard(<ErrorBoundary><VendorApprovals /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD'])} />
           <Route path="vendors/*"   element={<VendorLayout />} />
           <Route path="it"          element={guard(<IT />, ['IT'])} />
           <Route path="admin-hr"    element={guard(<AdminHR />)} />
