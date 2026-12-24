@@ -7,9 +7,7 @@ const mongoose = require('mongoose');
 const Conversation = require('../../domains/whatsapp/conversation.model');
 const Message = require('../../domains/whatsapp/message.model');
 const Settings = require('../../domains/whatsapp/autoReplySettings.model');
-const NotificationMetadata = require('../../domains/notifications/models/notificationMetadata.model');
-const { TEMPLATES } = require('../../domains/notifications/config/whatsappTemplates.config');
-const { MESSAGES } = require('../../domains/notifications/services/messageSwitch.service');
+const { autoMessages } = require('../../domains/whatsapp/autoMessages.service');
 const { resolveMediaToken, resolveWebhookSettings, resolveWhatsAppCredentials } = require('../../domains/notifications/services/whatsappCredentials.service');
 const { sendInChat, windowOpen, windowEnds } = require('../../domains/whatsapp/send.service');
 const { ordersOf } = require('../../domains/whatsapp/contact.service');
@@ -32,11 +30,7 @@ const wrap = (fn) => async (req, res) => {
 // ── Who sees which chat ───────────────────────────────────────────────────────
 // Every role is named here. getManagedUserIds answers "everyone" for HR, IT and Accounts,
 // so a role that is not listed must be refused before it is asked.
-const ALL = ['ADMIN', 'MD_CEO', 'MD', 'CEO', 'COO'];
-const TEAM = ['BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
-const OWN = ['SALES_EXEC', 'SR_SALES_EXEC'];
-const VENDORS = ['OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'];
-const SELLERS = [...TEAM, ...OWN];
+const { ALL, TEAM, OWN, VENDORS, SELLERS, WORKING } = require('../../domains/whatsapp/roles');
 
 async function scopeOf(user) {
   if (ALL.includes(user.role)) return {};
@@ -85,18 +79,6 @@ exports.count = wrap(async (req, res) => {
   res.json({ success: true, data: { needsReply: await Conversation.countDocuments({ $and: [await scopeOf(req.user), { needsReply: true }] }) } });
 });
 
-const labelOf = (event) => (MESSAGES || []).find((m) => m.event === event)?.label || event;
-/** Automatic order messages went to the same phone, so the thread shows them too. */
-function fromNotification(n) {
-  const vars = n.jobContext?.payload?.variables || [];
-  const body = TEMPLATES[n.eventName]?.body;
-  return {
-    _id: n.notificationId, by: 'auto', type: 'text', label: labelOf(n.eventName),
-    text: body && vars.length ? body.replace(/\{\{(\d+)\}\}/g, (_, i) => vars[i - 1] ?? '') : '',
-    status: ['SENT', 'DELIVERED', 'READ'].includes(n.status) ? n.status.toLowerCase() : 'failed', error: n.errorMessage, at: n.sentAt || n.createdAt,
-  };
-}
-
 const THREAD = 40;
 exports.thread = wrap(async (req, res) => {
   const conv = await chatFor(req);
@@ -105,14 +87,13 @@ exports.thread = wrap(async (req, res) => {
   const has = Object.keys(older).length;
   const [msgs, autos, orders] = await Promise.all([
     Message.find({ conversation: conv._id, ...(has && { at: older }) }).sort({ at: -1, _id: -1 }).limit(THREAD + 1).populate('user', 'name').lean(),
-    NotificationMetadata.find({ recipientPhone: `+${conv.phone}`, channel: 'WHATSAPP', status: { $in: ['SENT', 'DELIVERED', 'READ', 'FAILED', 'DLQ'] }, ...(has && { createdAt: older }) })
-      .select('+jobContext').sort({ createdAt: -1 }).limit(THREAD + 1).lean(),
+    autoMessages(conv.phone, { createdAt: has && older, limit: THREAD + 1, failed: true }),
     has ? [] : ordersOf(conv.phone),
   ]);
   const all = [...msgs.map((m) => ({
     _id: m._id, by: m.by, type: m.type, text: m.text, buttons: m.buttons, status: m.status, error: m.error, at: m.at, user: m.user?.name,
     file: m.media?.id ? { name: m.media.name || '', mime: m.media.mime || '' } : undefined,
-  })), ...autos.map(fromNotification)].sort((a, b) => new Date(b.at) - new Date(a.at));
+  })), ...autos].sort((a, b) => new Date(b.at) - new Date(a.at));
   res.json({
     success: true,
     data: {
@@ -152,7 +133,7 @@ exports.done = wrap(async (req, res) => {
 });
 
 async function assignable(user) {
-  const filter = { status: { $in: ['ACTIVE', 'PROBATION'] }, role: { $in: SELLERS } };
+  const filter = { status: { $in: WORKING }, role: { $in: SELLERS } };
   if (TEAM.includes(user.role)) {
     const ids = await getManagedUserIds(user);
     if (ids) filter._id = { $in: ids };

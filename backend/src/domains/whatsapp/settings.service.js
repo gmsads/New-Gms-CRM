@@ -32,6 +32,15 @@ function aiFrom(s) {
   return apiKey ? { provider, model, apiKey } : null;
 }
 
+/** Counts one AI request for today. false when today's limit is used up. */
+async function takeAiRequest(limit) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const one = () => Settings.updateOne({ key: 'main', aiDay: today, aiUsed: { $lt: limit } }, { $inc: { aiUsed: 1 } });
+  if ((await one()).modifiedCount) return true;
+  if ((await Settings.updateOne({ key: 'main', aiDay: { $ne: today } }, { $set: { aiDay: today, aiUsed: 1 } })).modifiedCount) return true;
+  return Boolean((await one()).modifiedCount); // another chat started the new day at the same moment
+}
+
 const noteProblem = (text) => Settings.updateOne({ key: 'main' }, { $set: { lastProblem: { at: new Date(), text } } }).catch(() => {});
 
-module.exports = { MODELS, FIRST_CHOICE, load, aiFrom, noteProblem };
+module.exports = { MODELS, FIRST_CHOICE, load, aiFrom, takeAiRequest, noteProblem };

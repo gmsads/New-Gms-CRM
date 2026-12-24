@@ -33,6 +33,7 @@ Always hand over to a person (action "person") when the client:
 Otherwise reply:
 - in the language and script the client used, in 1 to 4 short sentences, friendly and plain
 - without promising any price, date or discount that is not written below
+- without any number that is not written below, and without numbered lists
 - without links, except an order's own link from <orders>
 - if asked, say honestly that you are an automatic assistant
 
@@ -47,7 +48,8 @@ async function systemText(facts) {
     Product.find({ status: 'Active' }).select('productName description').sort({ productName: 1 }).limit(150).lean(),
   ]);
   const list = products.map((p) => `- ${plain(p.productName)}${p.description ? `: ${plain(p.description).replace(/\s+/g, ' ').slice(0, 160)}` : ''}`).join('\n');
-  return `${rules(plain(us.name))}\n\n<business>\n${plain(facts) || 'Nothing written yet.'}\n${us.phone ? `Phone: ${plain(us.phone)}` : ''}\n</business>\n\n<products>\n${list || 'None listed.'}\n</products>`;
+  const about = `<business>\n${plain(facts) || 'Nothing written yet.'}\n${us.phone ? `Phone: ${plain(us.phone)}` : ''}\n</business>\n\n<products>\n${list || 'None listed.'}\n</products>`;
+  return { system: `${rules(plain(us.name))}\n\n${about}`, about };
 }
 
 async function orderFacts(phone) {
@@ -63,17 +65,31 @@ async function orderFacts(phone) {
   return rows.filter(Boolean);
 }
 
-const MONEY = /(?:₹|\brs\.?|\binr\b|\$)\s*[\d,]+(?:\.\d+)?|[\d,]+(?:\.\d+)?\s*(?:\/-|%|(?:rupees|rs|inr|lakhs?|percent)\b)/gi;
-const digitsOf = (s) => s.replace(/[^\d.]/g, '').replace(/\.0*$/, '');
+const MONEY = /(?:₹|\brs\.?|\binr\b)\s*[\d,]+(?:\.\d+)?/gi;
+const hideMoney = (text) => text.replace(MONEY, '[amount]');
 const LINK = /(?:https?:\/\/|www\.)[^\s)]+/gi;
+const bare = (l) => l.replace(/[.,]+$/, '');
 
-/** Why this answer must not be sent, or null. A made-up price or link is worse than no answer. */
-function problemWith(text, facts, orders) {
-  if (!text || text.length > 1000) return 'The answer was empty or too long.';
-  const known = new Set((facts.match(/[\d,]+(?:\.\d+)?/g) || []).map(digitsOf));
-  if ((text.match(MONEY) || []).some((m) => !known.has(digitsOf(m)))) return 'The answer had a price that is not in your business details.';
-  const links = [...orders.map((o) => o.link), ...(facts.match(LINK) || [])].map((l) => l.replace(/[.,]+$/, ''));
-  if ((text.match(LINK) || []).some((l) => !links.includes(l.replace(/[.,]+$/, '')))) return 'The answer had a link that is not yours.';
+/** Every number in a text, in any script (५००, ౫౦౦), without commas. */
+function numbersIn(text) {
+  const latin = String(text).replace(/\p{Nd}/gu, (d) => {
+    let n = 0; // digits 0 to 9 sit next to each other in every script
+    while (n < 9 && /\p{Nd}/u.test(String.fromCodePoint(d.codePointAt(0) - n - 1))) n += 1;
+    return String(n);
+  });
+  return (latin.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((x) => String(Number(x.replace(/,/g, ''))));
+}
+
+/**
+ * Why this answer must not be sent, or null. A made-up price, date or link is worse than no answer,
+ * so any number that is not in our own facts stops it, whatever the language.
+ */
+function problemWith(text, facts, links) {
+  if (!text || text.length > 1000) return 'The answer was empty or too long';
+  const ours = [...links, ...(facts.match(LINK) || [])].map(bare);
+  if ((text.match(LINK) || []).some((l) => !ours.includes(bare(l)))) return 'The answer had a link that is not yours';
+  const known = new Set(numbersIn(facts.replace(LINK, ' '))); // the random part of a link is not a fact
+  if (numbersIn(text.replace(LINK, ' ')).some((n) => !known.has(n))) return 'The answer had a number that is not in your details';
   return null;
 }
 
@@ -82,7 +98,7 @@ function problemWith(text, facts, orders) {
  * @returns {Promise<{action:'reply'|'person', text:string, why?:string}>} throws when the AI fails
  */
 async function writeReply({ ai, facts = '', phone, chat }) {
-  const [system, orders] = await Promise.all([systemText(facts), phone ? orderFacts(phone) : []]);
+  const [{ system, about }, orders] = await Promise.all([systemText(facts), phone ? orderFacts(phone) : []]);
   const lines = chat.map((m) => `${m.from}: ${plain(m.text).slice(0, 1500)}`).join('\n');
   const input = `<orders>\n${orders.length ? plain(JSON.stringify(orders, null, 1)) : 'This number has no orders.'}\n</orders>\n\n<chat>\n${lines}\n</chat>\n\nWrite the next message to the client.`;
   const raw = await ask[ai.provider]({ apiKey: ai.apiKey, model: ai.model, system, input, schema: SCHEMA });
@@ -91,8 +107,8 @@ async function writeReply({ ai, facts = '', phone, chat }) {
   if (out?.action === 'person') return { action: 'person', text: '', why: 'The assistant passed this to you' };
   if (out?.action !== 'reply' || typeof out.text !== 'string') throw new Error('The AI answer could not be read.');
   const text = out.text.trim();
-  const problem = problemWith(text, facts, orders);
+  const problem = problemWith(text, `${about}\n${JSON.stringify(orders.map(({ link, ...rest }) => rest))}`, orders.map((o) => o.link));
   return problem ? { action: 'person', text: '', why: problem } : { action: 'reply', text };
 }
 
-module.exports = { writeReply, problemWith };
+module.exports = { writeReply, hideMoney, problemWith };

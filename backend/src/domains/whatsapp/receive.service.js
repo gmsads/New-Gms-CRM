@@ -4,7 +4,7 @@
  */
 const Conversation = require('./conversation.model');
 const Message = require('./message.model');
-const { lookup, tailOf } = require('./contact.service');
+const { lookup, ownerFrom, tailOf } = require('./contact.service');
 const { sendInChat, preview } = require('./send.service');
 const { toPerson } = require('./handover.service');
 const { WAIT, TOO_OLD } = require('./autoReply.service');
@@ -37,9 +37,9 @@ function read(m) {
 
 async function chatFor(phone, profileName) {
   const found = await Conversation.findOne({ phone });
-  if (found?.assignedByHand) return found;
+  if (found?.assignedByHand && await ownerFrom([found.assignedTo])) return found;
   const who = await lookup(phone);
-  const set = { kind: who.kind, client: who.client, prospect: who.prospect, vendor: who.vendor, assignedTo: who.assignedTo || null, tail: tailOf(phone) };
+  const set = { kind: who.kind, client: who.client, prospect: who.prospect, vendor: who.vendor, assignedTo: who.assignedTo || null, tail: tailOf(phone), assignedByHand: false };
   const name = who.name || String(profileName || '').slice(0, 80);
   if (name) set.name = name;
   const save = () => Conversation.findOneAndUpdate({ phone }, { $set: set }, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
@@ -107,8 +107,10 @@ const RANK = { sent: ['sending'], delivered: ['sending', 'sent'], read: ['sendin
 async function applyStatus(s) {
   if (!RANK[s.status]) return;
   const e = s.errors?.[0];
-  await Message.updateOne({ waId: s.id, status: { $in: RANK[s.status] } },
+  const msg = await Message.findOneAndUpdate({ waId: s.id, status: { $in: RANK[s.status] } },
     { $set: { status: s.status, ...(s.status === 'failed' && { error: e ? `${e.title || e.message || 'Not delivered'} (${e.code})`.slice(0, 300) : 'Not delivered' }) } });
+  // Meta can accept a message and fail it later. The client is still waiting for an answer.
+  if (msg && s.status === 'failed') await toPerson(msg.conversation, 'The last reply was not delivered');
 }
 
 module.exports = { receive, applyStatus };

@@ -12,6 +12,7 @@
 | Taps Track my order | Their own orders, found by phone number, with the tracking link |
 | Taps Ask for a price, Talk to a person | The team gets a bell alert |
 | Asks a question, AI on | AI answers from the business details, product names and that client's own order stage |
+| Replies to an order, payment or delay message | The AI sees that message too, with amounts hidden |
 | Asks about price, payment, a new date, or complains | The team, not the AI |
 | Sends a photo, file or voice message | The team |
 | Sends STOP | No more automatic messages to that number until they send START |
@@ -19,6 +20,9 @@
 A seller sees chats of their own clients. Managers see their team's chats and chats nobody has. Vendor chats go to
 production, service and operations managers. A person who replies stops automatic replies in that chat until
 they tap Mark as done, or a day after their last reply.
+
+An AI answer is not sent if it has a number or link that is not in your business details, product names or that client's order.
+The team gets the chat instead. If WhatsApp fails to deliver a reply, the chat goes back to Needs reply.
 
 ## Limits set by WhatsApp
 - Replies are allowed for 24 hours after the client's last message.

@@ -13,6 +13,8 @@ const settingsSchema = new mongoose.Schema({
   facts: { type: String, default: '' }, // what the AI may tell clients about the business
   perChatPerDay: { type: Number, default: 20 },
   aiPerDay: { type: Number, default: 300 },
+  aiDay: String, // today's count of AI requests, answered or not: each one costs money
+  aiUsed: Number,
   lastProblem: { type: new mongoose.Schema({ at: Date, text: String }, { _id: false }), default: undefined },
 }, { timestamps: true });
 

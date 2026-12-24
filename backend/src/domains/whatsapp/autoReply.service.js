@@ -11,7 +11,8 @@ const { sendInChat, windowOpen } = require('./send.service');
 const { toPerson } = require('./handover.service');
 const { ordersOf } = require('./contact.service');
 const settings = require('./settings.service');
-const { writeReply } = require('./ai/writeReply');
+const { autoMessages } = require('./autoMessages.service');
+const { writeReply, hideMoney } = require('./ai/writeReply');
 const { resolveWhatsAppCredentials } = require('../notifications/services/whatsappCredentials.service');
 const { getTracking, company } = require('../../services/orderTracking.service');
 const { trackUrl } = require('../../services/trackingLink.service');
@@ -51,14 +52,15 @@ async function decide(conv, s, chat) {
   const at = chat.map((m) => m.by).lastIndexOf('client');
   const last = chat[at];
   const said = (last.text || '').trim();
-  if (last.buttonId === PERSON.id) return { text: SOON, person: 'Asked to talk to a person' };
-  if (last.buttonId === PRICE.id) return { text: 'Please tell us what you need: the product, size, quantity and place. Our team will reply here with the price.', person: 'Wants a price' };
+  const waiting = [];
+  for (let i = at; i >= 0 && chat[i].by === 'client'; i -= 1) waiting.push(chat[i]);
+  const tapped = (b) => waiting.some((m) => m.buttonId === b.id); // even if they typed something after it
+  if (tapped(PERSON)) return { text: SOON, person: 'Asked to talk to a person' };
+  if (tapped(PRICE)) return { text: 'Please tell us what you need: the product, size, quantity and place. Our team will reply here with the price.', person: 'Wants a price' };
   if (last.buttonId === TRACK.id || TRACK_WORDS.test(said)) {
     const text = await trackText(conv.phone);
     return text ? { text, buttons: [PERSON] } : { text: 'We could not find an order for this number. Our team can help you.', buttons: [PRICE, PERSON] };
   }
-  const waiting = [];
-  for (let i = at; i >= 0 && chat[i].by === 'client'; i -= 1) waiting.push(chat[i]);
   if (waiting.some((m) => !['text', 'interactive', 'button', 'reaction'].includes(m.type))) return { text: 'Thank you, we got it. Our team will look at it and reply here.', person: 'Sent a file or a voice message' };
 
   const us = await company();
@@ -71,13 +73,16 @@ async function decide(conv, s, chat) {
     if (s.menuOn && !menuToday && !s.aiOn) return menu;
     return { text: SOON, person: 'Wrote a message the menu cannot answer' };
   }
-  if (await Message.countDocuments({ by: 'ai', at: { $gte: dayStart() } }) >= (s.aiPerDay ?? 300)) {
-    await settings.noteProblem('The daily limit for AI replies was reached.');
-    return { text: SOON, person: 'The daily limit for AI replies was reached' };
+  if (!await settings.takeAiRequest(s.aiPerDay ?? 300)) {
+    await settings.noteProblem('The daily limit for AI requests was reached.');
+    return { text: SOON, person: 'The daily limit for AI requests was reached' };
   }
   try {
-    const names = { client: 'Client', ai: 'Assistant', menu: 'Assistant', staff: 'Team member' };
-    const out = await writeReply({ ai, facts: s.facts, phone: conv.phone, chat: chat.filter((m) => m.text).map((m) => ({ from: names[m.by], text: m.text })) });
+    const names = { client: 'Client', ai: 'Assistant', menu: 'Assistant', staff: 'Team member', auto: 'Automatic message from us' };
+    // The client may be answering one of our order messages.
+    const autos = await autoMessages(conv.phone, { createdAt: { $gte: new Date(Date.now() - 7 * 864e5) }, limit: 5 });
+    const all = [...chat, ...autos].filter((m) => m.text).sort((a, b) => new Date(a.at) - new Date(b.at));
+    const out = await writeReply({ ai, facts: s.facts, phone: conv.phone, chat: all.map((m) => ({ from: names[m.by], text: m.by === 'auto' ? hideMoney(m.text) : m.text })) });
     if (out.action === 'person') return { text: SOON, person: out.why };
     const first = !chat.some((m) => m.by === 'ai' && Date.now() - new Date(m.at) < 24 * 36e5);
     return { by: 'ai', text: out.text, buttons: first ? [TRACK, PERSON] : [] };

@@ -6,6 +6,8 @@ const Client = require('../sales/client.model');
 const Prospect = require('../sales/prospects/prospect.model');
 const Vendor = require('../vendors/vendor.model');
 const Order = require('../orders/order.model');
+const User = require('../users/user.model');
+const { ALL, SELLERS, WORKING } = require('./roles');
 const phoneService = require('../../utils/phone.service');
 
 const tailOf = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
@@ -19,6 +21,14 @@ async function ordersOf(waPhone, limit = 5) {
   const rows = await Order.find({ 'clientSnapshot.phone': new RegExp(`${tail}$`), status: { $nin: ['Draft', 'Pending_Approval'] }, isDeleted: { $ne: true } })
     .select('orderNumber status salesExec clientSnapshot.phone createdAt').sort({ createdAt: -1 }).limit(limit * 3).lean();
   return rows.filter((o) => samePhone(o.clientSnapshot.phone, waPhone)).slice(0, limit);
+}
+
+/** The first of these people who still works here and can open the inbox. */
+async function ownerFrom(ids) {
+  const wanted = ids.filter(Boolean).map(String);
+  if (!wanted.length) return null;
+  const ok = await User.find({ _id: { $in: wanted }, role: { $in: [...ALL, ...SELLERS] }, status: { $in: WORKING } }).select('_id').lean();
+  return ok.map((u) => u._id).sort((a, b) => wanted.indexOf(String(a)) - wanted.indexOf(String(b)))[0] || null;
 }
 
 async function lookup(waPhone) {
@@ -37,7 +47,7 @@ async function lookup(waPhone) {
   const client = mine(clients, 'phone');
   const prospect = mine(prospects, 'phone');
   const who = client || prospect;
-  const assignedTo = client?.assignedTo || prospect?.assignedTo || (await ordersOf(waPhone, 1))[0]?.salesExec || null;
+  const assignedTo = await ownerFrom([client?.assignedTo, prospect?.assignedTo, (await ordersOf(waPhone, 1))[0]?.salesExec]);
   return {
     kind: client ? 'client' : prospect ? 'prospect' : 'unknown',
     client: client?._id, prospect: prospect?._id, assignedTo,
@@ -45,4 +55,4 @@ async function lookup(waPhone) {
   };
 }
 
-module.exports = { lookup, ordersOf, tailOf, samePhone };
+module.exports = { lookup, ownerFrom, ordersOf, tailOf, samePhone };

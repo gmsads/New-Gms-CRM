@@ -132,7 +132,7 @@ export default function AutoReplies({ token }) {
           <span className="mt-1 block text-xs text-slate-600">Write only what any client may know. The AI already knows your product names.</span></label>
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1 block text-sm font-semibold text-slate-700">Automatic replies per chat, each day</span><input type="number" inputMode="numeric" min={1} max={200} value={form.perChatPerDay} onChange={set('perChatPerDay')} className={input} /></label>
-          <label className="block"><span className="mb-1 block text-sm font-semibold text-slate-700">AI replies in total, each day</span><input type="number" inputMode="numeric" min={1} max={10000} value={form.aiPerDay} onChange={set('aiPerDay')} className={input} /></label>
+          <label className="block"><span className="mb-1 block text-sm font-semibold text-slate-700">AI requests in total, each day</span><input type="number" inputMode="numeric" min={1} max={10000} value={form.aiPerDay} onChange={set('aiPerDay')} className={input} /></label>
         </div>
         <button type="submit" disabled={busy} className={solid}>{busy ? 'Saving…' : 'Save'}</button>
       </form>

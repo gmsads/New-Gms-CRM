@@ -6,9 +6,10 @@ const Conversation = require('./conversation.model');
 const User = require('../users/user.model');
 const Notification = require('../hr/notification.model');
 
-const WORKING = ['ACTIVE', 'PROBATION'];
-const FOR_CLIENTS = ['ADMIN', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
-const FOR_VENDORS = ['ADMIN', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'];
+const { TEAM, VENDORS, WORKING } = require('./roles');
+
+const FOR_CLIENTS = ['ADMIN', ...TEAM];
+const FOR_VENDORS = ['ADMIN', ...VENDORS];
 
 async function alertTeam(conv, why) {
   try {
