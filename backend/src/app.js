@@ -59,6 +59,7 @@ try {
 const { globalLimiter } = require('./api/middlewares/rateLimiter');
 const healthController = require('./api/controllers/health.controller');
 const logger = require('./utils/logger');
+const safeUrl = require('./utils/safeUrl');
 
 // Global Rate Limiting
 app.use(globalLimiter);
@@ -67,7 +68,7 @@ const path = require('path');
 
 // Request logging middleware
 app.use((req, res, next) => {
-  logger.info(`${req.method} ${req.originalUrl}`);
+  logger.info(`${req.method} ${safeUrl(req)}`);
   next();
 });
 
@@ -213,6 +214,7 @@ mountModule('/api/vehicles', './api/routes/vehicle.routes');
 mountModule('/api/telecrm', './domains/telecrm/routes/telecrm.routes');
 
 // ── Enterprise Communication Center Webhooks ──────────────────────────────────
+mountModule('/api/webhooks/leads', './api/routes/leadWebhook.routes');
 mountModule('/api/webhooks', './api/routes/notificationWebhook.routes');
 mountModule('/api/whatsapp', './api/routes/whatsapp.routes');
 mountModule('/api/client-updates', './api/routes/clientUpdates.routes');

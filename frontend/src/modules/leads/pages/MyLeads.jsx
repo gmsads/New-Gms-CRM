@@ -1,3 +1,4 @@
+import { LEAD_SOURCES } from '../leadSources';
 import React, { useState, useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
@@ -628,10 +629,7 @@ function MyLeadsWorkspace() {
                 <label className="font-semibold text-muted-foreground">Acquisition Source</label>
                 <select value={filters.source} onChange={e => setFilters({...filters, source: e.target.value})} className="w-full p-2 border rounded-xl mt-1 bg-background">
                   <option value="">All Sources</option>
-                  <option value="Website">Website</option>
-                  <option value="Facebook">Facebook</option>
-                  <option value="IndiaMart">IndiaMart</option>
-                  <option value="Referral">Referral</option>
+                  {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
             </div>

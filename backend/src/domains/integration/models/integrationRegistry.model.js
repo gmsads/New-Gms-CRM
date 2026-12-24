@@ -31,6 +31,7 @@ const integrationRegistrySchema = new mongoose.Schema({
       'WHATSAPP',
       'GOOGLE_ADS',
       'GOOGLE_BUSINESS',
+      'WEBSITE',
       // Communication Center channels (see communicationChannel.controller)
       'EMAIL_SMTP',
       'SMS'
@@ -46,6 +47,11 @@ const integrationRegistrySchema = new mongoose.Schema({
     default: false
   },
   config: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
+  },
+  // What happened last (last lead, last error, how far TradeIndia was read). Changes on its own.
+  state: {
     type: mongoose.Schema.Types.Mixed,
     default: {}
   }

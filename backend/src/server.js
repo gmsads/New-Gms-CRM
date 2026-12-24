@@ -50,6 +50,7 @@ const startServer = async () => {
     startEventBusWorker();
     startCommunicationWorker();
     require('./domains/whatsapp/autoReply.service').start();
+    require('./domains/integration/leadIntake.service').start();
   } catch (workerErr) {
     eccStatus = 'disabled';
   }

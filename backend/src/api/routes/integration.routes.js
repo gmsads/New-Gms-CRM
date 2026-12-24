@@ -1,19 +1,18 @@
 const express = require('express');
 const router = express.Router();
-const integrationController = require('../controllers/integration.controller');
+const c = require('../controllers/integration.controller');
 const { protect } = require('../../guards/auth.guard');
 const { can } = require('../../guards/role.guard');
 
-router.use(protect);
+// Private links and keys are shown here, so every part is admin only (ADMIN, MD, CEO).
+router.use(protect, can('admin:full'));
 
-// Read returns masked data only (no secrets).
-router.get('/', integrationController.getIntegrations);
-
-// Changing or testing integrations is admin-level only (ADMIN, MD_CEO).
-const adminOnly = can('admin:full');
-router.post('/toggle', adminOnly, integrationController.toggleIntegration);
-router.post('/connect', adminOnly, integrationController.connectIntegration);
-router.post('/disconnect', adminOnly, integrationController.disconnectIntegration);
-router.post('/test', adminOnly, integrationController.testIntegration);
+router.get('/', c.getIntegrations);
+router.post('/toggle', c.toggleIntegration);
+router.post('/connect', c.connectIntegration);
+router.post('/disconnect', c.disconnectIntegration);
+router.post('/check', c.checkNow);
+router.get('/log/:provider', c.getLog);
+router.post('/log/:id/retry', c.retryLog);
 
 module.exports = router;

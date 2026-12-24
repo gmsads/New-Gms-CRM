@@ -1,3 +1,4 @@
+import { LEAD_SOURCES } from '../leadSources';
 import React, { useState, useEffect } from 'react';
 import PincodePlaces from '../../../components/common/PincodePlaces';
 import { X, Building2, User, Phone, Mail, MapPin, Tag, Flag, Megaphone, FileText, PhoneCall, Check } from 'lucide-react';
@@ -130,15 +131,7 @@ export default function CreateLeadModal({ isOpen, onClose, onSave, campaigns = [
               <div>
                 <label className="font-semibold text-foreground">Lead Source</label>
                 <select name="source" value={form.source} onChange={handleChange} className="w-full mt-1 p-2 border rounded-xl bg-background text-foreground font-medium outline-none">
-                  <option value="Website">Website</option>
-                  <option value="Referral">Referral</option>
-                  <option value="Cold Call">Cold Call</option>
-                  <option value="IndiaMart">IndiaMart</option>
-                  <option value="TradeIndia">TradeIndia</option>
-                  <option value="Facebook">Facebook</option>
-                  <option value="Google Ads">Google Ads</option>
-                  <option value="Exhibition">Exhibition</option>
-                  <option value="Other">Other</option>
+                  {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
 

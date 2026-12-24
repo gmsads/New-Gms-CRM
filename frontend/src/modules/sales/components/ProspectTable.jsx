@@ -188,7 +188,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
             <span className="text-xs sm:text-sm font-semibold text-slate-600">Lead source</span>
             <select value={stageFilter} onChange={e => setStageFilter(e.target.value)} className="h-11 sm:h-10 rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-ink-500 bg-white">
               <option value="All">All sources</option>
-              {['India mart', 'Just dial', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Other'].map(s => <option key={s} value={s}>{s}</option>)}
+              {['India mart', 'Just dial', 'TradeIndia', 'Sulekha', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Other'].map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
           {/* Only people who see others' prospects get a person filter */}

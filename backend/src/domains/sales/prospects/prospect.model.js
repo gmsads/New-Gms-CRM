@@ -11,7 +11,7 @@ const prospectSchema = new mongoose.Schema(
     // Source tracking
     source: {
       type: String,
-      enum: ['India mart', 'Just dial', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Other'],
+      enum: ['India mart', 'Just dial', 'TradeIndia', 'Sulekha', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Other'],
       default: 'Other',
     },
 

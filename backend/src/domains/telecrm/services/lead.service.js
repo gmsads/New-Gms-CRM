@@ -12,7 +12,7 @@ const customerMatchingService = require('../../../services/customerMatching.serv
  * Core domain service for Lead Management & Tele Sales.
  */
 // Lead sources use their own names; map them onto the prospect's list so the source isn't lost.
-const PROSPECT_SOURCE = { website: 'Website', referral: 'Referral', indiamart: 'India mart', 'india mart': 'India mart', justdial: 'Just dial', 'just dial': 'Just dial', 'google ads': 'Google ads', googleads: 'Google ads', facebook: 'Meta (Facebook/Instagram)', instagram: 'Meta (Facebook/Instagram)', meta: 'Meta (Facebook/Instagram)', 'walk-in': 'Walk-in', walkin: 'Walk-in' };
+const PROSPECT_SOURCE = { website: 'Website', referral: 'Referral', indiamart: 'India mart', 'india mart': 'India mart', justdial: 'Just dial', 'just dial': 'Just dial', 'google ads': 'Google ads', googleads: 'Google ads', facebook: 'Meta (Facebook/Instagram)', instagram: 'Meta (Facebook/Instagram)', meta: 'Meta (Facebook/Instagram)', tradeindia: 'TradeIndia', sulekha: 'Sulekha', 'walk-in': 'Walk-in', walkin: 'Walk-in' };
 const prospectSource = (s) => PROSPECT_SOURCE[String(s || '').trim().toLowerCase()] || 'Other';
 
 class LeadService {
@@ -475,6 +475,7 @@ class LeadService {
     const lead = await Lead.findById(leadId);
     if (!lead) throw new Error('Lead not found.');
     if (lead.currentStatus === 'Converted') throw new Error('Lead is already converted to a Prospect.');
+    if (!lead.phone) throw Object.assign(new Error('This lead has only an email. Get the phone number, then add them as a new prospect.'), { statusCode: 400 });
 
     // Check if Prospect with same phone already exists
     const customerData = {

@@ -1,3 +1,4 @@
+import { LEAD_SOURCES } from '../leadSources';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
@@ -202,11 +203,7 @@ export default function LeadPool() {
           </select>
           <select value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} className="bg-background border rounded-lg px-2.5 py-2 text-xs font-medium">
             <option value="">All Sources</option>
-            <option value="Excel">Excel / CSV</option>
-            <option value="Facebook">Facebook Ads</option>
-            <option value="Google Ads">Google Ads</option>
-            <option value="Website">Website</option>
-            <option value="Manual Entry">Manual Entry</option>
+            {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
       </div>

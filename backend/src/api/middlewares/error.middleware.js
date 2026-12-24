@@ -1,3 +1,4 @@
+const safeUrl = require('../../utils/safeUrl');
 // backend/src/api/middlewares/error.middleware.js
 
 /**
@@ -59,10 +60,10 @@ module.exports = (err, req, res, next) => {
   // The structure matches standard response format
   
   if (statusCode === 500) {
-    console.error(`[SERVER ERROR] ${req.method} ${req.originalUrl}:`, err);
+    console.error(`[SERVER ERROR] ${req.method} ${safeUrl(req)}:`, err);
   } else {
     // Only log warnings for client errors
-    console.warn(`[API WARNING] ${statusCode} ${code} at ${req.method} ${req.originalUrl}: ${message}`);
+    console.warn(`[API WARNING] ${statusCode} ${code} at ${req.method} ${safeUrl(req)}: ${message}`);
   }
 
   res.status(statusCode).json({

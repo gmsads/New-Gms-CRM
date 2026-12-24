@@ -5,7 +5,8 @@ const leadSchema = new mongoose.Schema(
     leadNumber: { type: String, required: true, unique: true, trim: true },
     companyName: { type: String, trim: true },
     contactPerson: { type: String, required: true, trim: true },
-    phone: { type: String, required: true, trim: true },
+    // Some enquiries (IndiaMART) come with only an email.
+    phone: { type: String, required: function phoneNeeded() { return !this.email; }, trim: true },
     alternatePhone: { type: String, trim: true },
     email: { type: String, trim: true, lowercase: true },
     address: { type: String, trim: true },
@@ -53,6 +54,7 @@ const leadSchema = new mongoose.Schema(
       timeline: { type: String, trim: true, maxlength: 60 },
       hasDesign: { type: Boolean, default: false },
     },
+    enquiryRefs: [{ type: mongoose.Schema.Types.ObjectId, ref: 'LeadIntake' }], // enquiries from outside that became this lead
     lostReason: { type: String, trim: true, maxlength: 120 },
     lastOutcome: { type: String, trim: true },
     
@@ -117,6 +119,7 @@ leadSchema.index({ assignedEmployee: 1, priority: 1 });
 leadSchema.index({ phone: 1, email: 1 });
 leadSchema.index({ campaign: 1, currentStatus: 1 });
 leadSchema.index({ createdAt: -1 });
+leadSchema.index({ enquiryRefs: 1 });
 
 // Text index for fast multi-column search
 leadSchema.index({ companyName: 'text', contactPerson: 'text', phone: 'text', email: 'text', city: 'text' });

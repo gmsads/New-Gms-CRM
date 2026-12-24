@@ -1,510 +1,352 @@
-import { useState, useEffect } from 'react';
-import {
-  MessageCircle, Megaphone, FileSpreadsheet,
-  LayoutTemplate, Store,
-  Calendar, CreditCard, MessageSquare,
-  Link2, Settings, FileText, Search, PhoneCall, X, Copy
-} from 'lucide-react';
+// Settings > Integrations: connect the places enquiries come from. Each enquiry becomes a lead
+// in Lead Pool Master with its source name. Saved keys never come back to the browser.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, Circle, Copy, Loader2, PauseCircle, RefreshCw, X } from 'lucide-react';
 import api from '../../../../services/api';
 import { useAuth } from '../../../../context/AuthContext';
 
-const providerConfig = {
-  FACEBOOK_LEAD_ADS: { icon: LayoutTemplate, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
-  FACEBOOK_COMMENTS: { icon: MessageCircle, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
-  CLICK_TO_WHATSAPP_ADS: { icon: MessageSquare, iconColor: 'text-green-500', iconBg: 'bg-green-50' },
-  WHATSAPP: { icon: MessageCircle, iconColor: 'text-green-500', iconBg: 'bg-green-50' },
-  INDIAMART_LEADS: { icon: Store, iconColor: 'text-red-500', iconBg: 'bg-red-50' },
-  JUSTDIAL: { icon: PhoneCall, iconColor: 'text-orange-500', iconBg: 'bg-orange-50' },
-  SULEKHA: { icon: Store, iconColor: 'text-red-600', iconBg: 'bg-red-50' },
-  TRADEINDIA: { icon: Store, iconColor: 'text-yellow-600', iconBg: 'bg-yellow-50' },
-  RAZORPAY: { icon: CreditCard, iconColor: 'text-blue-700', iconBg: 'bg-blue-50' },
-  GOOGLE_SHEETS: { icon: FileSpreadsheet, iconColor: 'text-green-600', iconBg: 'bg-green-50' },
-  GOOGLE_ADS: { icon: Megaphone, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
-  GOOGLE_CALENDAR: { icon: Calendar, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
-  GOOGLE_BUSINESS: { icon: Store, iconColor: 'text-blue-600', iconBg: 'bg-blue-50' },
+const API = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+
+const STEPS = {
+  INDIAMART_LEADS: {
+    before: 'Create your private link, then add it in IndiaMART.',
+    after: ['Sign in at seller.indiamart.com and open Lead Manager.', 'Tap the three dots, then Import/Export Leads, then Push API.', 'Choose "Other", type GMS CRM as the platform name, and paste this link.', 'Confirm with the OTP IndiaMART sends you.'],
+  },
+  JUSTDIAL: {
+    before: 'Create your private link, then send it to your Justdial account manager.',
+    after: ['Send this link to your Justdial account manager.', 'Ask them to "send my leads to this API link".', 'They switch it on from their side. You cannot do it yourself.'],
+    note: 'Justdial does not publish its format. When the first enquiry arrives, open Recent enquiries here and check that the name and phone are right.',
+  },
+  SULEKHA: {
+    before: 'Create your private link, then send it to your Sulekha account manager.',
+    after: ['Email this link to your Sulekha account manager.', 'Ask them to "send my leads to this API link".'],
+    note: 'Sulekha does not publish its format. When the first enquiry arrives, open Recent enquiries here and check that the name and phone are right.',
+  },
+  WEBSITE: {
+    before: 'Create your private link, then add it to the contact form on your website.',
+    after: ['Open the settings of your website form and find Webhook.', 'Paste this link, with method POST.', 'Name the form fields name, phone, email, city, service and message.'],
+    note: 'Keep this link in the form settings, not in the page itself, or visitors could see it.',
+  },
+  GOOGLE_ADS: {
+    before: 'Create your link and key, then add them to your lead form in Google Ads.',
+    after: ['In Google Ads, open your lead form and go to Export leads.', 'Open Other data integration options.', 'Paste the link and the key, then press Send test data.', 'The test shows under Recent enquiries here. It is not added as a lead.'],
+    note: 'Do this for each lead form. The same link and key work for Google and YouTube ads.',
+  },
+  FACEBOOK_LEAD_ADS: {
+    before: 'Create your callback link first. Then add your Page details.',
+    after: ['In your Meta app, open Webhooks and choose Page.', 'Paste the callback link and verify token, then subscribe to leadgen.', 'Fill in the Page details below and press Save.'],
+    note: 'The token needs these permissions: leads_retrieval, pages_manage_metadata, pages_show_list, pages_read_engagement and ads_management. Use a system user token so it does not expire.',
+  },
+  TRADEINDIA: {
+    before: '',
+    after: ['Sign in to TradeIndia and open Inquiries & Contacts, then My Inquiry API.', 'Copy the user ID, profile ID and key from that page into the boxes below.'],
+    note: 'TradeIndia does not publish its format. After connecting, open Recent enquiries here and check that the name and phone are right.',
+  },
 };
 
-const Integrations = () => {
-  const { user } = useAuth();
-  const [integrations, setIntegrations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+const FIELDS = {
+  FACEBOOK_LEAD_ADS: [
+    { name: 'pageId', label: 'Facebook Page ID', view: 'pageId' },
+    { name: 'accessToken', label: 'Access token', secret: 'accessTokenSet' },
+    { name: 'appSecret', label: 'App secret', secret: 'appSecretSet' },
+  ],
+  TRADEINDIA: [
+    { name: 'userId', label: 'User ID', view: 'userId' },
+    { name: 'profileId', label: 'Profile ID', view: 'profileId' },
+    { name: 'apiKey', label: 'Key', secret: 'apiKeySet' },
+    { name: 'apiLink', label: 'API link (optional)', hint: 'Only if TradeIndia shows a different link. You can paste the full link here.' },
+  ],
+};
 
-  const [selectedProvider, setSelectedProvider] = useState(null);
-  const emptyForm = {
-    apiKey: '',
-    webhookUrl: '',
-    whatsappPhoneNumberId: '',
-    whatsappWabaId: '',
-    whatsappAccessToken: '',
-    whatsappAppSecret: ''
-  };
-  const [configFormData, setConfigFormData] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [formMessage, setFormMessage] = useState(null); // { type: 'error' | 'success', text }
+const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-  const selectedItem = integrations.find(i => i.provider === selectedProvider);
-  const savedConfig = selectedItem?.config || {};
-  const keepHint = 'Saved — leave blank to keep';
-
-  const fetchIntegrations = async () => {
-    try {
-      const res = await api.get('/integrations', user?.token);
-      if (res.success && res.data && res.data.length > 0) {
-        setIntegrations(res.data);
-      } else {
-        throw new Error('Empty data');
-      }
-    } catch (err) {
-      console.error('Failed to fetch integrations, using fallback data', err);
-      // Fallback data if backend is down or MongoDB SSL error occurs
-      const fallbackData = Object.keys(providerConfig).map(key => ({
-        provider: key,
-        title: key.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase()),
-        desc: 'Connect ' + key.replace(/_/g, ' ').toLowerCase(),
-        status: 'NOT_CONNECTED',
-        isActive: false
-      }));
-      setIntegrations(fallbackData);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchIntegrations();
-  }, []);
-
-  const applyServerState = (data) => {
-    if (!data?.provider) return;
-    setIntegrations(prev => prev.map(i => i.provider === data.provider
-      ? { ...i, status: data.status, isActive: data.isActive, config: data.config || {} }
-      : i));
-  };
-
-  const handleToggle = async (provider, currentState) => {
-    // Optimistic update, rolled back if the server refuses
-    setIntegrations(prev => prev.map(i => i.provider === provider ? { ...i, isActive: !currentState } : i));
-    try {
-      const res = await api.post('/integrations/toggle', { provider, isActive: !currentState }, user?.token);
-      applyServerState(res.data);
-    } catch (err) {
-      console.error('Failed to toggle integration', err);
-      setIntegrations(prev => prev.map(i => i.provider === provider ? { ...i, isActive: currentState } : i));
-    }
-  };
-
-  const handleConnectClick = (provider) => {
-    setSelectedProvider(provider);
-    setConfigFormData(emptyForm);
-    setFormMessage(null);
-  };
-
-  const handleSaveConfig = async () => {
-    if (!selectedProvider) return;
-    setSaving(true);
-    setFormMessage(null);
-    try {
-      // The status shown comes from the server: "Connected" only if a token was really saved.
-      const res = await api.post('/integrations/connect', { provider: selectedProvider, ...configFormData }, user?.token);
-      applyServerState(res.data);
-      if (res.data?.status === 'CONNECTED') {
-        setSelectedProvider(null);
-      } else {
-        setConfigFormData(emptyForm);
-        setFormMessage({ type: 'error', text: res.message || 'Saved, but required credentials are still missing.' });
-      }
-    } catch (err) {
-      setFormMessage({ type: 'error', text: err.message || 'Could not save the integration.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleTestConnection = async () => {
-    setSaving(true);
-    setFormMessage(null);
-    try {
-      const res = await api.post('/integrations/test', { provider: selectedProvider }, user?.token);
-      const d = res.data || {};
-      setFormMessage({ type: 'success', text: `Connected to ${d.verifiedName || 'WhatsApp'} ${d.displayPhoneNumber ? `(${d.displayPhoneNumber})` : ''}`.trim() });
-    } catch (err) {
-      setFormMessage({ type: 'error', text: err.message || 'Connection test failed.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setSaving(true);
-    setFormMessage(null);
-    try {
-      const res = await api.post('/integrations/disconnect', { provider: selectedProvider }, user?.token);
-      applyServerState(res.data);
-      setSelectedProvider(null);
-    } catch (err) {
-      setFormMessage({ type: 'error', text: err.message || 'Could not disconnect.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="p-8 text-center text-slate-500">Loading Integrations...</div>;
+function statusOf(item) {
+  if (item.kind === 'elsewhere') {
+    return item.status === 'CONNECTED' && item.isActive ? { label: 'Set up', tone: 'text-emerald-700 bg-emerald-50', Icon: CheckCircle2 } : { label: 'Not set up', tone: 'text-slate-600 bg-slate-100', Icon: Circle };
   }
+  if (item.status === 'NOT_CONNECTED') return { label: 'Not connected', tone: 'text-slate-600 bg-slate-100', Icon: Circle };
+  if (item.keyUnreadable || item.lastError) return { label: 'Needs attention', tone: 'text-red-700 bg-red-50', Icon: AlertTriangle };
+  if (item.status !== 'CONNECTED') return { label: 'Finish setup', tone: 'text-amber-800 bg-amber-50', Icon: AlertTriangle };
+  if (!item.isActive) return { label: 'Off', tone: 'text-slate-600 bg-slate-100', Icon: PauseCircle };
+  if (item.lastLeadAt || item.kind === 'pull') return { label: 'Connected', tone: 'text-emerald-700 bg-emerald-50', Icon: CheckCircle2 };
+  return { label: 'Waiting for first enquiry', tone: 'text-sky-800 bg-sky-50', Icon: Circle };
+}
 
-  const filteredIntegrations = integrations.filter(item => 
-    item.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    item.desc.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+function detailOf(item) {
+  if (item.keyUnreadable) return 'The saved key cannot be read. Disconnect and set it up again.';
+  if (item.lastError) return item.lastError;
+  if (item.lastLeadAt) return `Last enquiry ${when(item.lastLeadAt)}`;
+  if (item.lastCheckAt) return `Last checked ${when(item.lastCheckAt)}`;
+  return '';
+}
 
+function Badge({ item }) {
+  const s = statusOf(item);
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${s.tone}`}><s.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{s.label}</span>;
+}
+
+const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500';
+const quiet = `${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
+const main = `${btn} bg-blue-600 text-white hover:bg-blue-700`;
+
+function CopyBox({ label, value }) {
+  const [done, setDone] = useState('');
+  const input = useRef(null);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setDone('Copied'); }
+    catch { input.current?.select(); setDone('Press Ctrl+C'); }
+    setTimeout(() => setDone(''), 2000);
+  };
   return (
-    <div className="p-8 max-w-[1600px] mx-auto animate-in fade-in duration-700 h-[calc(100vh-4rem)] flex flex-col overflow-y-auto bg-slate-50">
-      
-      {/* Header section matching the image layout structure */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 shrink-0 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Connect your stack</h1>
-          <p className="text-slate-500 text-sm mt-1">Plug ChatHub into the tools your team already uses.</p>
-        </div>
-        <div className="relative w-full md:w-64">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Search className="h-4 w-4 text-slate-400" />
-          </div>
-          <input
-            type="text"
-            className="block w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all shadow-sm"
-            placeholder="Search integrations..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            autoComplete="off"
-          />
-        </div>
-      </div>
-
-      {/* Grid of integrations */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-12">
-        {filteredIntegrations.map((item) => {
-          const config = providerConfig[item.provider] || { icon: Settings, iconColor: 'text-slate-600', iconBg: 'bg-slate-50' };
-          const Icon = config.icon;
-          
-          return (
-            <div key={item.provider} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[220px] transition-all hover:shadow-md">
-              <div className="p-5 flex-1 flex flex-col">
-                <div className="flex justify-between items-start mb-3">
-                  <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${config.iconBg}`}>
-                    <Icon className={`h-5 w-5 ${config.iconColor}`} />
-                  </div>
-                  
-                  {/* Status Indicator Top Right */}
-                  {item.status === 'CONNECTED' ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-600">Active</span>
-                      <button 
-                        onClick={() => handleToggle(item.provider, item.isActive)}
-                        className={`w-10 h-5 rounded-full relative transition-colors ${item.isActive ? 'bg-blue-600' : 'bg-slate-200'}`}
-                      >
-                        <div className={`absolute top-0.5 bottom-0.5 w-4 bg-white rounded-full transition-transform ${item.isActive ? 'right-0.5 translate-x-0' : 'left-0.5 translate-x-0'}`} />
-                      </button>
-                    </div>
-                  ) : item.status === 'NEEDS_CONFIGURATION' ? (
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 bg-amber-50 px-2 py-1 rounded-md">
-                      <div className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                      Configure
-                    </div>
-                  ) : (
-                    <div className="text-xs font-semibold text-slate-400 bg-slate-50 border px-2 py-1 rounded-md">
-                      Not connected
-                    </div>
-                  )}
-                </div>
-                
-                <h3 className="font-bold text-slate-900 text-[15px] mb-1">{item.title}</h3>
-                <p className="text-slate-500 text-[13px] leading-relaxed line-clamp-2">{item.desc}</p>
-              </div>
-
-              {/* Action Buttons Footer */}
-              <div className="p-3 border-t bg-slate-50 flex gap-3">
-                {item.status === 'CONNECTED' || item.status === 'NEEDS_CONFIGURATION' ? (
-                  <>
-                    {item.status === 'CONNECTED' && (
-                      <button className="btn-icon-sm flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors">
-                        <FileText className="h-3.5 w-3.5" />
-                        Logs
-                      </button>
-                    )}
-                    <button onClick={() => handleConnectClick(item.provider)} className="btn-icon-sm flex-1 flex items-center justify-center gap-2 py-2 px-3 bg-emerald-50 border border-emerald-100 text-emerald-700 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-colors">
-                      <Settings className="h-3.5 w-3.5" />
-                      Manage
-                    </button>
-                  </>
-                ) : (
-                  <button 
-                    onClick={() => handleConnectClick(item.provider)}
-                    className="btn-icon-sm w-full flex items-center justify-center gap-2 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
-                  >
-                    <Link2 className="h-3.5 w-3.5" />
-                    Connect
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Configuration Modal */}
-      {selectedProvider && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center animate-in fade-in duration-200 p-4 modal-backdrop">
-          <div className={`bg-white rounded-xl shadow-xl w-full ${selectedProvider === 'WHATSAPP' ? 'max-w-3xl' : 'max-w-md'} max-h-full overflow-hidden flex flex-col animate-in zoom-in-95 duration-200`}>
-            <div className="flex justify-between items-center p-5 border-b shrink-0">
-              <h3 className="font-bold text-slate-900">
-                Connect {providerConfig[selectedProvider]?.title || selectedProvider}
-              </h3>
-              <button onClick={() => setSelectedProvider(null)} className="text-slate-400 hover:text-slate-600">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            
-            
-            <div className="overflow-y-auto flex-1">
-              {(() => {
-                const isOauth = ['FACEBOOK_COMMENTS', 'FACEBOOK_LEAD_ADS', 'CLICK_TO_WHATSAPP_ADS', 'GOOGLE_SHEETS', 'GOOGLE_CALENDAR', 'GOOGLE_ADS', 'GOOGLE_BUSINESS'].includes(selectedProvider);
-                const isWebhook = ['JUSTDIAL', 'SULEKHA', 'TRADEINDIA', 'INDIAMART_LEADS'].includes(selectedProvider);
-
-                if (selectedProvider === 'WHATSAPP') {
-                  return (
-                    <div className="p-6 space-y-8">
-                      <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg">
-                        <h4 className="text-blue-800 font-bold mb-2 flex items-center gap-2">
-                          <MessageCircle className="h-5 w-5" /> 
-                          Official Meta WhatsApp Cloud API Setup Guide
-                        </h4>
-                        <p className="text-blue-700 text-sm">
-                          <strong>Important:</strong> You do NOT buy any third-party software (like Wati, Interakt, or WappBlaster). You register directly with Meta (Facebook) for the Official Meta WhatsApp Cloud API.
-                          Registration is FREE, the first 1,000 Service Chats every month are FREE, and marketing messages cost approx ₹0.70 – ₹0.78 per conversation directly to your Facebook Credit/Debit Card. Zero monthly subscription fees.
-                        </p>
-                      </div>
-
-                      <div className="space-y-6 text-sm text-slate-700">
-                        <section>
-                          <h5 className="font-bold text-slate-900 text-base mb-2">Step 1: Create a Meta Developer Account</h5>
-                          <ol className="list-decimal pl-5 space-y-1">
-                            <li>Open <a href="https://developers.facebook.com" target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">developers.facebook.com</a> in your browser.</li>
-                            <li>Log in using your primary Facebook account.</li>
-                            <li>Click <strong>Get Started</strong> in the top right corner to accept Developer Terms.</li>
-                          </ol>
-                        </section>
-
-                        <section>
-                          <h5 className="font-bold text-slate-900 text-base mb-2">Step 2: Create a Meta Business App for WhatsApp</h5>
-                          <ol className="list-decimal pl-5 space-y-1">
-                            <li>Click <strong>My Apps</strong> &rarr; <strong>Create App</strong>.</li>
-                            <li>Select App Type: <strong>Business</strong> &rarr; Click <strong>Next</strong>.</li>
-                            <li>App Display Name: Type <code className="bg-slate-100 px-1 rounded text-pink-600">GMS-CRM</code>.</li>
-                            <li>App Contact Email: Enter your admin email.</li>
-                            <li>Business Account: Select your Meta Business Account (or let Meta auto-create one for you).</li>
-                            <li>Click <strong>Create App</strong>.</li>
-                            <li>On the <strong>Add Products</strong> dashboard, scroll to <strong>WhatsApp</strong> and click <strong>Set up</strong>.</li>
-                          </ol>
-                        </section>
-
-                        <section>
-                          <h5 className="font-bold text-slate-900 text-base mb-2">Step 3: Add & Verify Your WhatsApp Phone Number</h5>
-                          <ol className="list-decimal pl-5 space-y-1">
-                            <li>In the left menu, go to <strong>WhatsApp</strong> &rarr; <strong>API Setup</strong>.</li>
-                            <li>Scroll to <strong>Step 5: Add a phone number</strong> and click <strong>Add phone number</strong>.</li>
-                            <li>Fill in your business info (Display Name: <code className="bg-slate-100 px-1 rounded text-pink-600">GMS-CRM</code>, Category: Software & Technology).</li>
-                            <li>Enter your phone number.
-                               <div className="bg-amber-50 text-amber-800 p-2 mt-1 rounded border border-amber-200">
-                                 <strong>Warning:</strong> The phone number must NOT be actively linked to a personal WhatsApp app on any phone. If it is, delete the account from that phone first.
-                               </div>
-                            </li>
-                            <li>Select verification option and enter the OTP code.</li>
-                          </ol>
-                        </section>
-
-                        <section>
-                          <h5 className="font-bold text-slate-900 text-base mb-2">Step 4: Generate Permanent System User Access Token</h5>
-                          <ol className="list-decimal pl-5 space-y-1">
-                            <li>Go to <a href="https://business.facebook.com/settings" target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">business.facebook.com/settings</a>.</li>
-                            <li>Under <strong>Users</strong>, click <strong>System Users</strong> &rarr; Click <strong>Add</strong>.</li>
-                            <li>System User Name: <code className="bg-slate-100 px-1 rounded text-pink-600">ERP_WhatsApp_Admin</code> &rarr; Role: <strong>Admin</strong>.</li>
-                            <li>Click <strong>Add Assets</strong>, select the app and WhatsApp account, and enable Full Control. Save Changes.</li>
-                            <li>Click <strong>Generate New Token</strong>: Select App, set Expiration to <strong>Never</strong>, and check <code className="bg-slate-100 px-1 rounded">whatsapp_business_messaging</code> and <code className="bg-slate-100 px-1 rounded">whatsapp_business_management</code>.</li>
-                            <li>Generate and copy the long access token string.</li>
-                          </ol>
-                        </section>
-                        
-                        <section>
-                          <h5 className="font-bold text-slate-900 text-base mb-2">Step 5: Add Payment Method & Message Templates</h5>
-                          <p className="mb-2">Add your card in Meta Billing, then create your Message Templates in the WhatsApp dashboard.</p>
-                        </section>
-
-                        <div className="border-t border-slate-200 pt-6 mt-6">
-                          <h5 className="font-bold text-slate-900 text-lg mb-4">Step 6: Enter Credentials into GMS-CRM</h5>
-                          <div className="space-y-4">
-                            <div>
-                              <label className="block text-sm font-medium text-slate-700 mb-1">WhatsApp Phone Number ID</label>
-                              <input
-                                type="text"
-                                value={configFormData.whatsappPhoneNumberId}
-                                onChange={(e) => setConfigFormData({ ...configFormData, whatsappPhoneNumberId: e.target.value })}
-                                placeholder={savedConfig.phoneNumberId ? `Saved: ${savedConfig.phoneNumberId} — leave blank to keep` : 'e.g. 123456789012345'}
-                                autoComplete="off"
-                                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-sm font-medium text-slate-700 mb-1">WhatsApp Business Account ID (optional)</label>
-                              <input
-                                type="text"
-                                value={configFormData.whatsappWabaId}
-                                onChange={(e) => setConfigFormData({ ...configFormData, whatsappWabaId: e.target.value })}
-                                placeholder={savedConfig.wabaId ? `Saved: ${savedConfig.wabaId} — leave blank to keep` : 'e.g. 102345678901234'}
-                                autoComplete="off"
-                                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-sm font-medium text-slate-700 mb-1">Permanent Access Token</label>
-                              <input
-                                type="password"
-                                value={configFormData.whatsappAccessToken}
-                                onChange={(e) => setConfigFormData({ ...configFormData, whatsappAccessToken: e.target.value })}
-                                placeholder={savedConfig.accessTokenSet ? keepHint : 'EAAG...'}
-                                autoComplete="new-password"
-                                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-sm font-medium text-slate-700 mb-1">App Secret</label>
-                              <input
-                                type="password"
-                                value={configFormData.whatsappAppSecret}
-                                onChange={(e) => setConfigFormData({ ...configFormData, whatsappAppSecret: e.target.value })}
-                                autoComplete="new-password"
-                                placeholder={savedConfig.appSecretSet ? keepHint : 'Found under App Settings > Basic'}
-                                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-
-                if (isOauth) {
-                  return (
-                    <div className="p-5 space-y-4">
-                      <div className="text-sm text-slate-600 mb-4">
-                        Authorize ChatHub to access your {selectedProvider.includes('GOOGLE') ? 'Google' : 'Meta'} account to enable this integration.
-                      </div>
-                      <button className="btn-icon-sm w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">
-                        <Link2 className="h-4 w-4" />
-                        Authenticate with {selectedProvider.includes('GOOGLE') ? 'Google' : 'Meta'}
-                      </button>
-                    </div>
-                  );
-                }
-                
-                if (isWebhook) {
-                  return (
-                    <div className="p-5 space-y-4">
-                      <div className="p-3 bg-blue-50 text-blue-700 text-sm rounded-lg border border-blue-100 mb-2">
-                        <strong>{providerConfig[selectedProvider]?.title}</strong> pushes leads via Webhooks. Copy the URL below and paste it in your provider dashboard.
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Your Webhook URL</label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            readOnly
-                            value={`https://api.chathub.com/webhooks/${selectedProvider.toLowerCase()}`}
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-600 text-sm focus:outline-none"
-                          />
-                          <button className="p-2 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 bg-white shadow-sm transition-colors">
-                            <Copy className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-
-                // Default API Key Form
-                return (
-                  <div className="p-5 space-y-4">
-                    <div className="p-3 bg-blue-50 text-blue-700 text-sm rounded-lg border border-blue-100 mb-4">
-                      Setting up <strong>{providerConfig[selectedProvider]?.title}</strong> requires an API key from your dashboard.
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">API Key / Secret Token</label>
-                      <input
-                        type="password"
-                        value={configFormData.apiKey}
-                        onChange={(e) => setConfigFormData({ ...configFormData, apiKey: e.target.value })}
-                        placeholder={savedConfig.apiKeySet ? keepHint : 'Enter API Key'}
-                        autoComplete="new-password"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-            
-            {formMessage && (
-              <div
-                role={formMessage.type === 'error' ? 'alert' : 'status'}
-                className={`mx-4 mt-3 px-3 py-2 rounded-lg text-sm border ${formMessage.type === 'error' ? 'bg-red-50 text-red-700 border-red-100' : 'bg-emerald-50 text-emerald-700 border-emerald-100'}`}
-              >
-                {formMessage.text}
-              </div>
-            )}
-            <div className="p-4 border-t bg-slate-50 flex flex-wrap justify-end gap-3 shrink-0">
-              {selectedItem && selectedItem.status !== 'NOT_CONNECTED' && (
-                <button
-                  type="button"
-                  onClick={handleDisconnect}
-                  disabled={saving}
-                  className="mr-auto px-4 py-2 text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-50 transition-colors"
-                >
-                  Disconnect
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSelectedProvider(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                Cancel
-              </button>
-              {selectedProvider === 'WHATSAPP' && savedConfig.accessTokenSet && (
-                <button
-                  type="button"
-                  onClick={handleTestConnection}
-                  disabled={saving}
-                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors"
-                >
-                  Test connection
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleSaveConfig}
-                disabled={saving}
-                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
-              >
-                {saving ? 'Saving…' : 'Save & Connect'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+    <div>
+      <label className="mb-1 block text-sm font-medium text-slate-700">{label}
+        <input ref={input} readOnly value={value} onFocus={(e) => e.target.select()} className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 font-mono text-xs font-normal text-slate-700" />
+      </label>
+      <button type="button" onClick={copy} className={`${quiet} w-full sm:w-auto`} aria-label={`Copy ${label.toLowerCase()}`}>
+        {done === 'Copied' ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}<span aria-live="polite">{done || 'Copy'}</span>
+      </button>
     </div>
   );
+}
+
+const LOG_STATUS = {
+  added: ['Added to pool', 'text-emerald-700 bg-emerald-50'], repeat: ['Same person again', 'text-sky-800 bg-sky-50'], test: ['Test', 'text-slate-600 bg-slate-100'],
+  check: ['Needs checking', 'text-red-700 bg-red-50'], paused: ['Not added', 'text-amber-800 bg-amber-50'], retry: ['Trying again', 'text-amber-800 bg-amber-50'], new: ['Just arrived', 'text-slate-600 bg-slate-100'],
 };
 
-export default Integrations;
+function RecentLog({ provider, token, onRefresh }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const load = useCallback(async () => {
+    try { setRows((await api.get(`/integrations/log/${provider}`, token)).data || []); setError(''); } catch (e) { setError(e.message); }
+  }, [provider, token]);
+  useEffect(() => { load(); }, [load]);
+  const retry = async (id) => {
+    setBusy(id);
+    try { await api.post(`/integrations/log/${id}/retry`, {}, token); await load(); } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+  return (
+    <section aria-labelledby="recent-title">
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="recent-title" className="text-sm font-semibold text-slate-900">Recent enquiries</h3>
+        <button type="button" onClick={() => { load(); onRefresh(); }} className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium text-blue-700 hover:underline"><RefreshCw className="h-4 w-4" />Refresh</button>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {!rows && !error && <p className="text-sm text-slate-500">Loading…</p>}
+      {rows?.length === 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Nothing has arrived yet.</p>}
+      {rows?.length > 0 && (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+          {rows.map((r) => (
+            <li key={r.id} className="p-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="min-w-0 break-words text-sm font-medium text-slate-900">{r.name || 'No name'}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${LOG_STATUS[r.status]?.[1]}`}>{LOG_STATUS[r.status]?.[0]}</span>
+                <span className="text-xs text-slate-500">{when(r.at)}{r.leadNumber ? `, ${r.leadNumber}` : ''}</span>
+              </div>
+              {r.why && <p className="mt-1 break-words text-xs text-slate-600">{r.why}</p>}
+              <div className="flex flex-wrap items-start gap-x-4">
+                <details className="min-w-0 max-w-full text-xs">
+                  <summary className="cursor-pointer py-2 font-medium text-blue-700">What was sent</summary>
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-2 text-slate-700">{r.raw}</pre>
+                </details>
+                {['check', 'paused', 'retry'].includes(r.status) && (
+                  <button type="button" disabled={Boolean(busy)} onClick={() => retry(r.id)} className="py-2 text-xs font-medium text-blue-700 hover:underline disabled:opacity-50">{busy === r.id ? 'Trying…' : 'Try again'}</button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SourceDialog({ item, token, onChange, onRefresh, onClose }) {
+  const steps = STEPS[item.provider];
+  const fields = FIELDS[item.provider] || [];
+  const c = item.config;
+  const [form, setForm] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.view ? c[f.view] : ''])));
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState(null);
+  const [asking, setAsking] = useState('');
+  const box = useRef(null);
+  const link = c.path ? `${API}${c.path}` : '';
+  const showSteps = Boolean(link) || item.kind === 'pull';
+  const showFields = fields.length > 0 && showSteps;
+
+  useEffect(() => {
+    const before = document.activeElement;
+    box.current?.focus();
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; before?.focus?.(); };
+  }, []);
+
+  // On the whole page: a pressed button can disappear and take the focus with it.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab') return;
+      const all = [...box.current.querySelectorAll('a[href],button:not(:disabled),input,summary')].filter((n) => n.offsetParent);
+      const edge = e.shiftKey ? all[0] : all[all.length - 1];
+      if (document.activeElement === edge || document.activeElement === box.current || !box.current.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0])?.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const send = async (what, path, body) => {
+    setBusy(what); setNote(null); setAsking('');
+    try {
+      const res = await api.post(`/integrations/${path}`, { provider: item.provider, ...body }, token);
+      onChange(res.data);
+      setForm((f) => Object.fromEntries(fields.map((x) => [x.name, x.view ? f[x.name] : ''])));
+      if (res.message) setNote({ bad: res.problem, text: res.message });
+    } catch (e) { setNote({ bad: true, text: e.message }); }
+    setBusy('');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="source-title" tabIndex={-1}
+        className="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-t-2xl bg-white shadow-xl outline-none sm:rounded-2xl">
+        <header className="flex items-start justify-between gap-3 border-b border-slate-200 p-4">
+          <div className="min-w-0">
+            <h2 id="source-title" className="text-lg font-semibold text-slate-900">{item.title}</h2>
+            <div className="mt-1"><Badge item={item} /></div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+        </header>
+
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+          {(item.keyUnreadable || item.lastError) && !note && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{detailOf(item)}</p>}
+          {!showSteps && <p className="text-sm text-slate-700">{steps.before}</p>}
+          {showSteps && (
+            <>
+              {link && <CopyBox label={item.kind === 'meta' ? 'Callback link' : 'Your private link'} value={link} />}
+              {c.key && <CopyBox label={item.kind === 'meta' ? 'Verify token' : 'Key'} value={c.key} />}
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700">{steps.after.map((s) => <li key={s}>{s}</li>)}</ol>
+              {steps.note && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{steps.note}</p>}
+            </>
+          )}
+          {showFields && (
+            <form id="source-form" className="space-y-3" onSubmit={(e) => { e.preventDefault(); send('save', 'connect', form); }}>
+              {fields.map((f) => (
+                <label key={f.name} className="block text-sm font-medium text-slate-700">{f.label}
+                  <input type={f.secret ? 'password' : 'text'} name={`${item.provider}-${f.name}`} autoComplete={f.secret ? 'new-password' : 'off'} value={form[f.name]}
+                    placeholder={f.secret && c[f.secret] ? 'Saved. Leave empty to keep it' : ''} onChange={(e) => setForm({ ...form, [f.name]: e.target.value })}
+                    className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-base font-normal text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:text-sm" />
+                  {f.hint && <span className="mt-1 block text-xs font-normal text-slate-500">{f.hint}</span>}
+                </label>
+              ))}
+              {c.pageName && <p className="text-sm text-slate-600">Page: {c.pageName}</p>}
+            </form>
+          )}
+          {item.status !== 'NOT_CONNECTED' && <RecentLog key={note?.text || ''} provider={item.provider} token={token} onRefresh={onRefresh} />}
+        </div>
+
+        <footer className="space-y-3 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {note && <p role={note.bad ? 'alert' : 'status'} className={`rounded-xl p-3 text-sm ${note.bad ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800'}`}>{note.text}</p>}
+          {asking ? (
+            <div className="space-y-3">
+              <p className="text-sm text-slate-700">{asking === 'off'
+                ? `Disconnect ${item.title}? New enquiries will not reach the CRM. Leads you already have stay.`
+                : 'Make a new link? The old one stops working at once, so you must replace it wherever you used it.'}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => (asking === 'off' ? send('off', 'disconnect') : send('link', 'connect', { newLink: true }))} className={`${btn} bg-red-600 text-white hover:bg-red-700`}>{asking === 'off' ? 'Disconnect' : 'Make a new link'}</button>
+                <button type="button" onClick={() => setAsking('')} className={quiet}>Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {!showSteps && <button type="button" disabled={Boolean(busy)} onClick={() => send('save', 'connect', {})} className={`${main} w-full sm:w-auto`}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Create my link</button>}
+              {showFields && <button type="submit" form="source-form" disabled={Boolean(busy)} className={main}>{busy === 'save' && <Loader2 className="h-4 w-4 animate-spin" />}Save</button>}
+              {item.status === 'CONNECTED' && item.kind === 'pull' && <button type="button" disabled={Boolean(busy)} onClick={() => send('check', 'check')} className={quiet}>{busy === 'check' && <Loader2 className="h-4 w-4 animate-spin" />}Check now</button>}
+              {item.status === 'CONNECTED' && <button type="button" disabled={Boolean(busy)} onClick={() => send('toggle', 'toggle', { isActive: !item.isActive })} className={quiet}>{item.isActive ? 'Turn off' : 'Turn on'}</button>}
+              {link && <button type="button" disabled={Boolean(busy)} onClick={() => setAsking('link')} className={quiet}>New link</button>}
+              {item.status !== 'NOT_CONNECTED' && <button type="button" disabled={Boolean(busy)} onClick={() => setAsking('off')} className={`${btn} text-red-700 hover:bg-red-50`}>Disconnect</button>}
+            </div>
+          )}
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+const card = 'flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm';
+
+export default function Integrations() {
+  const { user } = useAuth();
+  const token = user?.token;
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState('');
+
+  const load = useCallback(async () => {
+    setError('');
+    try { setItems((await api.get('/integrations', token)).data); } catch (e) { setError(e.message || 'Could not load.'); }
+  }, [token]);
+  useEffect(() => { load(); }, [load]);
+
+  const group = (g) => (items || []).filter((i) => i.group === g);
+  const current = items?.find((i) => i.provider === open);
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-8 p-4 sm:p-6">
+      <header>
+        <h1 className="text-2xl font-semibold text-slate-900">Integrations</h1>
+        <p className="mt-1 max-w-2xl text-sm text-slate-600">Connect the places your enquiries come from. Each one becomes a lead in <Link to="/telecrm/pool" className="font-medium text-blue-700 underline">Lead Pool Master</Link> with its source name.</p>
+      </header>
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-700">
+          <span className="min-w-0 flex-1">{error}</span><button type="button" onClick={load} className={quiet}>Try again</button>
+        </div>
+      )}
+      {!items && !error && <div role="status" className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" />Loading…</div>}
+
+      {items && (
+        <>
+          <section aria-labelledby="g-leads">
+            <h2 id="g-leads" className="mb-3 text-base font-semibold text-slate-900">Lead sources</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {group('leads').map((i) => (
+                <button key={i.provider} type="button" onClick={() => setOpen(i.provider)} className={`${card} transition-colors hover:border-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}>
+                  <span className="flex w-full items-center justify-between gap-2"><span className="font-semibold text-slate-900">{i.title}</span><ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" /></span>
+                  <span className="mb-3 mt-1 text-sm text-slate-600">{i.desc}</span>
+                  <span className="mt-auto"><Badge item={i} /></span>
+                  {i.status !== 'NOT_CONNECTED' && detailOf(i) && <span className={`mt-2 line-clamp-2 break-words text-xs ${i.lastError || i.keyUnreadable ? 'text-red-700' : 'text-slate-500'}`}>{detailOf(i)}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="g-messages">
+            <h2 id="g-messages" className="mb-3 text-base font-semibold text-slate-900">Messages</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {group('messages').map((i) => (
+                <div key={i.provider} className={card}>
+                  <span className="font-semibold text-slate-900">{i.title}</span>
+                  <span className="mb-3 mt-1 text-sm text-slate-600">{i.desc}</span>
+                  <span className="mt-auto flex flex-wrap items-center justify-between gap-2"><Badge item={i} /><Link to="/communications/whatsapp" className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline">Open WhatsApp settings</Link></span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="g-later">
+            <h2 id="g-later" className="mb-3 text-base font-semibold text-slate-900">Not available yet</h2>
+            <ul className="grid gap-x-6 gap-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
+              {group('later').map((i) => <li key={i.provider}><span className="font-medium text-slate-800">{i.title}</span><span className="block text-slate-600">{i.desc}</span></li>)}
+            </ul>
+          </section>
+        </>
+      )}
+
+      {current && <SourceDialog key={current.provider} item={current} token={token} onRefresh={load} onClose={() => { setOpen(''); load(); }}
+        onChange={(d) => setItems((all) => all.map((i) => (i.provider === d.provider ? d : i)))} />}
+    </div>
+  );
+}
