@@ -10,7 +10,7 @@ const LeadIntake = require('../../domains/integration/models/leadIntake.model');
 const { LEAD_SOURCES } = require('../../domains/integration/leadSources');
 const { connectPage } = require('../../domains/integration/metaLeads');
 const { parseLink } = require('../../domains/integration/tradeIndia');
-const { pullTradeIndia, work } = require('../../domains/integration/leadIntake.service');
+const { UNREAD, setState, pullTradeIndia, work } = require('../../domains/integration/leadIntake.service');
 const { encrypt, decrypt, isEncrypted, isConfigured: encryptionConfigured } = require('../../utils/secretBox');
 
 const NOT_BUILT = [
@@ -34,7 +34,7 @@ function leadView(provider, doc) {
   const status = doc?.status === 'CONNECTED' && spec.ready(c) ? 'CONNECTED' : doc?.status !== 'NOT_CONNECTED' && (secret || s.lastError) ? 'NEEDS_CONFIGURATION' : 'NOT_CONNECTED';
   return {
     provider, group: 'leads', title: spec.title, desc: spec.desc, kind: spec.kind, status, isActive: Boolean(doc?.isActive),
-    lastLeadAt: s.lastLeadAt || null, lastCheckAt: s.lastCheckAt || null, lastError: s.lastError || '',
+    lastLeadAt: s.lastLeadAt || null, lastCheckAt: s.lastCheckAt || null, lastError: s.lastError || (s.unreadAt ? UNREAD : ''),
     keyUnreadable: isEncrypted(c.webhookSecret) && !secret,
     config: {
       path: !secret || spec.kind === 'pull' ? '' : spec.kind === 'link' ? `/webhooks/leads/${spec.slug}/${secret}` : `/webhooks/leads/${spec.slug}`,
@@ -82,11 +82,13 @@ exports.connectIntegration = async (req, res) => {
 
     const doc = await findDoc(provider) || new IntegrationRegistry({ provider, tenantId: null });
     const wasConnected = doc.status === 'CONNECTED' && spec.ready(doc.config);
+    const old = { config: doc.config, state: doc.state };
+    const newLink = req.body.newLink === true;
     const config = { ...(doc.config || {}) };
-    if (spec.kind !== 'pull' && (!decrypt(config.webhookSecret) || req.body.newLink === true)) config.webhookSecret = encrypt(crypto.randomBytes(20).toString('hex'));
+    if (spec.kind !== 'pull' && (!decrypt(config.webhookSecret) || newLink)) config.webhookSecret = encrypt(crypto.randomBytes(20).toString('hex'));
 
     let problem = '';
-    if (spec.kind === 'meta') {
+    if (spec.kind === 'meta' && !(newLink && wasConnected)) {
       const pageId = clean(req.body.pageId);
       if (pageId && !/^\d{5,25}$/.test(pageId)) return bad(res, 'The Page ID is a number, for example 102345678901234.');
       if (pageId) config.pageId = pageId;
@@ -111,6 +113,10 @@ exports.connectIntegration = async (req, res) => {
       if (!spec.ready(config)) problem = 'Add the user ID, profile ID and key to finish.';
     }
 
+    // A mistake while changing a working connection must not switch it off.
+    const keepOld = () => res.json({ success: true, message: `${problem} Nothing was changed, the old details are still in use.`, problem: true, data: leadView(provider, doc) });
+    if (problem && wasConnected) return keepOld();
+
     doc.config = config;
     doc.markModified('config');
     doc.status = problem || spec.kind === 'pull' ? 'NEEDS_CONFIGURATION' : 'CONNECTED';
@@ -124,7 +130,15 @@ exports.connectIntegration = async (req, res) => {
         const r = await pullTradeIndia();
         message = r.found ? `Connected. ${r.found} inquiries found, ${r.added} new.` : 'Connected. No inquiries in the last day.';
         await IntegrationRegistry.updateOne({ _id: doc._id }, { $set: { status: 'CONNECTED' } });
-      } catch (err) { problem = err.message; }
+      } catch (err) {
+        problem = err.message;
+        if (wasConnected) {
+          Object.assign(doc, { config: old.config, state: old.state, status: 'CONNECTED' });
+          doc.markModified('config'); doc.markModified('state');
+          await doc.save();
+          return keepOld();
+        }
+      }
     }
     return res.json({ success: true, message: problem || message || 'Saved.', problem: Boolean(problem), data: leadView(provider, await findDoc(provider)) });
   } catch (error) { return bad(res, error.message, 500); }
@@ -153,6 +167,7 @@ exports.getLog = async (req, res) => {
     if (!LEAD_SOURCES[req.params.provider]) return bad(res, 'Unknown source.', 404);
     const rows = await LeadIntake.find({ provider: req.params.provider }).sort({ createdAt: -1 }).limit(50)
       .populate({ path: 'lead', select: 'leadNumber contactPerson' }).lean();
+    await setState(req.params.provider, { unreadAt: null });
     return res.json({ success: true, data: rows.map((r) => ({
       id: r._id, at: r.createdAt, status: r.status, why: r.why, name: r.name || r.lead?.contactPerson || '', leadNumber: r.lead?.leadNumber || '', raw: r.raw.slice(0, 5000),
     })) });

@@ -419,7 +419,7 @@ class LeadController {
           leadId,
           callerId: req.user._id,
           callerName: req.user.name,
-          calleePhone: lead.phone,
+          calleePhone: lead.phone || 'No phone number',
           companyName: lead.companyName,
           callStatus: callStatus || 'Connected',
           durationSeconds: talkDur,

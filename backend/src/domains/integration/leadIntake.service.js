@@ -6,7 +6,7 @@
  */
 const LeadIntake = require('./models/leadIntake.model');
 const IntegrationRegistry = require('./models/integrationRegistry.model');
-const { LEAD_SOURCES, cleanPhone, cleanEmail, idFor, str } = require('./leadSources');
+const { LEAD_SOURCES, cleanPhone, cleanEmail, idFor, hashOf, str } = require('./leadSources');
 const { fetchLead } = require('./metaLeads');
 const { fetchInquiries } = require('./tradeIndia');
 const { decrypt } = require('../../utils/secretBox');
@@ -17,6 +17,7 @@ const RETRY_AFTER = [1, 5, 30, 120, 360, 720, 1440].map((m) => m * MIN);
 const PULL_EVERY = 15 * MIN;
 const MAX_RAW = 60000;
 const ALERT_TITLE = 'New leads in Lead Pool Master';
+const UNREAD = 'An enquiry arrived without a phone or email the CRM could read. Open Recent enquiries.';
 
 const findSource = (provider) => IntegrationRegistry.findOne({ provider, tenantId: null });
 const setState = (provider, state) => IntegrationRegistry.updateOne({ provider, tenantId: null },
@@ -50,6 +51,32 @@ async function alertPool(lead) {
   }
 }
 
+// Many leads at once make one alert, and making leads never waits for it.
+let latest = null;
+let alerting = false;
+async function tellPool(lead) {
+  latest = lead;
+  if (alerting) return;
+  alerting = true;
+  while (latest) {
+    const next = latest;
+    latest = null;
+    await alertPool(next).catch((e) => console.error('[Lead sources] alert:', e.message));
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  alerting = false;
+}
+
+async function alertUnread(title) {
+  const User = require('../users/user.model');
+  const Notification = require('../hr/notification.model');
+  const people = await User.find({ role: 'ADMIN', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').limit(10).lean();
+  for (const p of people) {
+    await Notification.findOneAndUpdate({ recipient: p._id, title: `${title}: an enquiry needs checking`, isRead: false },
+      { $set: { message: UNREAD }, $setOnInsert: { type: 'System', link: '/settings/integrations', priority: 'HIGH' } }, { upsert: true });
+  }
+}
+
 async function alertOwner(lead, source) {
   const Notification = require('../hr/notification.model');
   await Notification.create({ recipient: lead.assignedEmployee, type: 'System', priority: 'HIGH', link: '/telecrm/my-leads',
@@ -79,7 +106,7 @@ async function toLead(row, read, source) {
     const set = { ...(words && { lastRemark: words }), ...(reopen && { currentStatus: 'New', queueCategory: 'New' }), ...(!known.email && email && { email }) };
     await Lead.updateOne({ _id: known._id }, { $push: { timeline: entry }, $addToSet: { enquiryRefs: row._id }, $set: set, $inc: { __v: 1 } });
     await LeadActivity.create({ leadId: known._id, performedByName: source, activityType: 'ENQUIRY', description: `${entry.title}. ${entry.description}` });
-    if (known.assignedEmployee) await alertOwner(known, source); else await alertPool({ ...known.toObject(), source });
+    if (known.assignedEmployee) await alertOwner(known, source); else tellPool({ ...known.toObject(), source });
     return { status: 'repeat', lead: known._id, why: `Added to ${known.leadNumber}, which this person already had.` };
   }
 
@@ -96,7 +123,7 @@ async function toLead(row, read, source) {
     timeline: [entry],
   });
   await LeadActivity.create({ leadId: lead._id, performedByName: source, activityType: 'CREATED', description: `Created lead ${lead.leadNumber} from ${source}` });
-  await alertPool(lead).catch((e) => console.error('[Lead sources] alert:', e.message));
+  tellPool(lead);
   return { status: 'added', lead: lead._id };
 }
 
@@ -123,7 +150,12 @@ async function work(row) {
       const read = spec.read(data);
       result = { name: str(read.name, 120) };
       Object.assign(result, read.test ? { status: 'test', why: 'Test enquiry, not added.' } : await inTurn(() => toLead(row, read, read.source || spec.source)));
-      await setState(provider, { lastLeadAt: new Date(), lastError: '' });
+      if (['added', 'repeat'].includes(result.status)) await setState(provider, { lastLeadAt: new Date(), lastError: '' });
+    }
+    // Said out loud: a source whose enquiries cannot be read must never look healthy.
+    if (result.status === 'check') {
+      await setState(provider, { unreadAt: new Date() }); // stays until an admin opens Recent enquiries
+      await alertUnread(spec.title).catch((e) => console.error('[Lead sources] alert:', e.message));
     }
   } catch (err) {
     const wait = RETRY_AFTER[row.tries];
@@ -147,7 +179,8 @@ async function pullTradeIndia() {
     const rows = await fetchInquiries(doc.config, key, from, now);
     let added = 0;
     for (const r of rows) {
-      const saved = await save('TRADEINDIA', r, { externalId: LEAD_SOURCES.TRADEINDIA.read(r).externalId });
+      // The same days are read again each time, so a row without an id is known by its content.
+      const saved = await save('TRADEINDIA', r, { externalId: LEAD_SOURCES.TRADEINDIA.read(r).externalId || `row-${hashOf(JSON.stringify(r))}` });
       if (saved) { added += 1; await work(saved); }
     }
     await setState('TRADEINDIA', { readTo: now, lastCheckAt: now, lastError: '', nextPullAt: new Date(Date.now() + PULL_EVERY) });
@@ -185,4 +218,4 @@ function start() {
   timer.unref?.();
 }
 
-module.exports = { save, work, pullTradeIndia, findSource, start, tick };
+module.exports = { UNREAD, save, work, pullTradeIndia, findSource, setState, start, tick };

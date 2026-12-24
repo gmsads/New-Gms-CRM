@@ -137,6 +137,7 @@ function cleanPhone(v) {
 const cleanEmail = (v) => { const e = str(v, 200).toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : ''; };
 
 /** An id for senders that give none: the same content on the same day is the same enquiry. */
-const idFor = (raw) => `auto-${new Date().toISOString().slice(0, 10)}-${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 32)}`;
+const hashOf = (raw) => crypto.createHash('sha256').update(raw).digest('hex').slice(0, 32);
+const idFor = (raw) => `auto-${new Date().toISOString().slice(0, 10)}-${hashOf(raw)}`;
 
-module.exports = { LEAD_SOURCES, bySlug, cleanPhone, cleanEmail, idFor, str };
+module.exports = { LEAD_SOURCES, bySlug, cleanPhone, cleanEmail, idFor, hashOf, str };

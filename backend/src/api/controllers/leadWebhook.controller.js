@@ -101,8 +101,10 @@ exports.meta = async (req, res) => {
     const sent = req.get('x-hub-signature-256') || '';
     const right = req.rawBody && `sha256=${crypto.createHmac('sha256', ok.secret).update(req.rawBody).digest('hex')}`;
     if (!right || !same(sent, right)) return res.sendStatus(401);
+    // Meta's ids are longer than JavaScript numbers can hold, so they are read as text.
+    const body = JSON.parse(req.rawBody.toString('utf8').replace(/([:[,]\s*)(\d{16,})(?=\s*[,}\]])/g, '$1"$2"'));
     const rows = [];
-    for (const e of Array.isArray(req.body?.entry) ? req.body.entry : []) {
+    for (const e of Array.isArray(body?.entry) ? body.entry : []) {
       for (const c of Array.isArray(e?.changes) ? e.changes : []) {
         const v = c?.value;
         if (c?.field !== 'leadgen' || !v?.leadgen_id) continue;

@@ -154,7 +154,9 @@ export default function LeadPool() {
 
   const handleExportCSV = () => {
     const headers = ['Lead Number,Company,Contact Person,Phone,Email,Source,Status,Priority'];
-    const rows = leads.map(l => `"${l.leadNumber}","${l.companyName || ''}","${l.contactPerson}","${l.phone}","${l.email || ''}","${l.source}","${l.currentStatus}","${l.priority}"`);
+    // Names now come from outside, so nothing may run as a formula when the file opens in Excel.
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^(?=[=@\t\r]|[+-](?!\d+$))/, "'")}"`;
+    const rows = leads.map(l => [l.leadNumber, l.companyName, l.contactPerson, l.phone, l.email, l.source, l.currentStatus, l.priority].map(cell).join(','));
     const blob = new Blob([[headers, ...rows].join('\n')], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `Leads_Pool_Export_${Date.now()}.csv`; a.click();
