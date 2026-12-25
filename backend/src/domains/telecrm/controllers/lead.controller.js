@@ -615,6 +615,28 @@ class LeadController {
     }
   }
 
+  // GET /api/telecrm/connected: what the admin connected that the lead screens need to know
+  async connected(req, res, next) {
+    try {
+      const outpero = require('../../integration/outpero.service');
+      const Custom = require('../../integration/models/customIntegration.model');
+      const [doc, mine] = await Promise.all([outpero.find(), Custom.find({ 'receive.on': true }).select('name').sort({ name: 1 }).lean()]);
+      res.json({ success: true, data: { aiCalls: outpero.isReady(doc), sources: mine.map((c) => c.name) } });
+    } catch (err) { next(err); }
+  }
+
+  // POST /api/telecrm/leads/:id/ai-call: an AI rings this person now
+  async aiCall(req, res, next) {
+    try {
+      const lead = await findOwnLead(req, res);
+      if (!lead) return;
+      res.json({ success: true, message: await require('../../integration/outpero.service').callNow(lead.toObject(), req.user) });
+    } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
+      next(err);
+    }
+  }
+
   // POST /api/telecrm/leads/:id/remark  { text }
   // A note on the lead without logging a call.
   async addRemark(req, res, next) {

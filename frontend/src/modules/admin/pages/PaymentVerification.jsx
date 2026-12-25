@@ -175,7 +175,13 @@ const PaymentVerification = () => {
                 </div>
               </div>
 
-              {selectedPayment.proofUrl && (
+              {selectedPayment.proofUrl && selectedPayment.method === 'Razorpay' && (
+                <div className="rounded-2xl border bg-slate-50 p-4 text-sm text-slate-700">
+                  <p>Paid online. Razorpay reported this payment to the CRM.</p>
+                  <a href={selectedPayment.proofUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center font-semibold text-blue-700 hover:underline">Open in Razorpay</a>
+                </div>
+              )}
+              {selectedPayment.proofUrl && selectedPayment.method !== 'Razorpay' && (
                 <div>
                   <p className="text-[10px] font-black text-slate-400 uppercase mb-2">Payment Proof</p>
                   <div className="relative rounded-2xl overflow-hidden border-2 border-slate-100 h-36 bg-slate-50 group cursor-pointer"

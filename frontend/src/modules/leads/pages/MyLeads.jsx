@@ -1,4 +1,4 @@
-import { LEAD_SOURCES } from '../leadSources';
+import useConnected from '../useConnected';
 import React, { useState, useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
@@ -29,6 +29,7 @@ export default function MyLeads() {
 
 function MyLeadsWorkspace() {
   const { user } = useAuth();
+  const { sources } = useConnected(user?.token);
 
   // Ownership Top Toggles: 'assigned' vs 'created'
   const [ownerTab, setOwnerTab] = useState('assigned');
@@ -506,6 +507,7 @@ function MyLeadsWorkspace() {
 
       {/* ── CREATE LEAD MODAL ──────────────────────────────────────── */}
       <CreateLeadModal
+        sources={sources}
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         onSave={handleCreateSave}
@@ -629,7 +631,7 @@ function MyLeadsWorkspace() {
                 <label className="font-semibold text-muted-foreground">Acquisition Source</label>
                 <select value={filters.source} onChange={e => setFilters({...filters, source: e.target.value})} className="w-full p-2 border rounded-xl mt-1 bg-background">
                   <option value="">All Sources</option>
-                  {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {sources.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
             </div>

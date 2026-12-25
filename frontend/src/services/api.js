@@ -345,6 +345,11 @@ export const clientUpdatesApi = {
   delays:        (token)           => api.get('/client-updates/delays', token),
   decide:        (id, data, token) => api.post(`/client-updates/delays/${id}`, data, token),
 };
+export const paymentLinkApi = {
+  list:   (orderId, token)         => api.get(`/orders/${orderId}/payment-links`, token),
+  create: (orderId, amount, token) => api.post(`/orders/${orderId}/payment-links`, { amount }, token),
+  act:    (orderId, id, what, token) => api.post(`/orders/${orderId}/payment-links/${id}/${what}`, {}, token), // check or cancel
+};
 export const inboxApi = {
   list:         (query, token)      => api.get(`/inbox${query}`, token),
   count:        (token)             => api.get('/inbox/count', token),

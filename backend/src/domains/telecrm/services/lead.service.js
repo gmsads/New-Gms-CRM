@@ -106,6 +106,7 @@ class LeadService {
       description: `Created lead ${newLead.leadNumber}`
     });
 
+    require('../../integration/outbox.service').announce('LEAD_ADDED', newLead.toObject());
     return newLead;
   }
 

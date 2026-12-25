@@ -245,7 +245,7 @@ const lineItemSchema = new mongoose.Schema({
 // ─── Payment Record (embedded) ────────────────────────────────────────────────
 const paymentRecordSchema = new mongoose.Schema({
   amount:       { type: Number, required: true },
-  method:       { type: String, enum: ['Cash', 'UPI', 'PhonePe', 'GPay', 'Bank Transfer', 'Cheque', 'Other'], required: true },
+  method:       { type: String, enum: ['Cash', 'UPI', 'PhonePe', 'GPay', 'Bank Transfer', 'Cheque', 'Razorpay', 'Other'], required: true },
   chequeNumber: { type: String },
   notes:        { type: String },
   proofUrl:     { type: String },          // uploaded screenshot/receipt

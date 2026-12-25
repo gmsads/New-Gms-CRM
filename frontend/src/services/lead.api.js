@@ -11,6 +11,8 @@ export const leadApi = {
   getActivity: (id, token) => api.get(`/telecrm/leads/${id}/activity`, token),
   addRemark: (id, text, token) => api.post(`/telecrm/leads/${id}/remark`, { text }, token),
   addFollowup: (id, data, token) => api.post(`/telecrm/leads/${id}/followup`, data, token),
+  aiCall: (id, token) => api.post(`/telecrm/leads/${id}/ai-call`, {}, token),
+  getConnected: (token) => api.get('/telecrm/connected', token),
   getDashboard: (token) => api.get('/telecrm/dashboard', token),
   
   // Bulk Import

@@ -32,6 +32,7 @@ const integrationRegistrySchema = new mongoose.Schema({
       'GOOGLE_ADS',
       'GOOGLE_BUSINESS',
       'WEBSITE',
+      'OUTPERO',
       // Communication Center channels (see communicationChannel.controller)
       'EMAIL_SMTP',
       'SMS'

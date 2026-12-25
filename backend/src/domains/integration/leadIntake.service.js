@@ -6,7 +6,8 @@
  */
 const LeadIntake = require('./models/leadIntake.model');
 const IntegrationRegistry = require('./models/integrationRegistry.model');
-const { LEAD_SOURCES, cleanPhone, cleanEmail, idFor, hashOf, str } = require('./leadSources');
+const Custom = require('./models/customIntegration.model');
+const { LEAD_SOURCES, customSource, cleanPhone, cleanEmail, idFor, hashOf, str } = require('./leadSources');
 const { fetchLead } = require('./metaLeads');
 const { fetchInquiries } = require('./tradeIndia');
 const { decrypt } = require('../../utils/secretBox');
@@ -19,9 +20,25 @@ const MAX_RAW = 60000;
 const ALERT_TITLE = 'New leads in Lead Pool Master';
 const UNREAD = 'An enquiry arrived without a phone or email the CRM could read. Open Recent enquiries.';
 
-const findSource = (provider) => IntegrationRegistry.findOne({ provider, tenantId: null });
-const setState = (provider, state) => IntegrationRegistry.updateOne({ provider, tenantId: null },
-  { $set: Object.fromEntries(Object.entries(state).map(([k, v]) => [`state.${k}`, v])) });
+// Services that send something other than enquiries. Each has handle(row, data, doc).
+const APPS = {
+  RAZORPAY: { title: 'Razorpay', unread: 'A payment needs checking. Open Recent payments.', handle: (...a) => require('./razorpay.service').handle(...a) },
+  OUTPERO: { title: 'Outpero', unread: 'A call result needs checking. Open Recent results.', handle: (...a) => require('./outpero.service').handle(...a) },
+};
+const customId = (provider) => (/^custom:[a-f\d]{24}$/.test(provider) ? provider.slice(7) : '');
+
+/** The saved connection. One the admin built looks the same as a built-in one from here on. */
+async function findSource(provider) {
+  const id = customId(provider);
+  if (!id) return IntegrationRegistry.findOne({ provider, tenantId: null });
+  const c = await Custom.findById(id).lean();
+  return c && { custom: c, status: c.receive?.on ? 'CONNECTED' : 'NOT_CONNECTED', isActive: c.isActive, config: { webhookSecret: c.receive?.secret }, state: c.state };
+}
+function setState(provider, state) {
+  const set = { $set: Object.fromEntries(Object.entries(state).map(([k, v]) => [`state.${k}`, v])) };
+  const id = customId(provider);
+  return id ? Custom.updateOne({ _id: id }, set) : IntegrationRegistry.updateOne({ provider, tenantId: null }, set);
+}
 
 /** Saves one enquiry. Returns the new row, or null when this enquiry was already received. */
 async function save(provider, data, { externalId, status = 'new' } = {}) {
@@ -67,13 +84,13 @@ async function tellPool(lead) {
   alerting = false;
 }
 
-async function alertUnread(title) {
+async function alertUnread(title, message = UNREAD, what = 'an enquiry') {
   const User = require('../users/user.model');
   const Notification = require('../hr/notification.model');
   const people = await User.find({ role: 'ADMIN', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').limit(10).lean();
   for (const p of people) {
-    await Notification.findOneAndUpdate({ recipient: p._id, title: `${title}: an enquiry needs checking`, isRead: false },
-      { $set: { message: UNREAD }, $setOnInsert: { type: 'System', link: '/settings/integrations', priority: 'HIGH' } }, { upsert: true });
+    await Notification.findOneAndUpdate({ recipient: p._id, title: `${title}: ${what} needs checking`, isRead: false },
+      { $set: { message }, $setOnInsert: { type: 'System', link: '/settings/integrations', priority: 'HIGH' } }, { upsert: true });
   }
 }
 
@@ -124,6 +141,7 @@ async function toLead(row, read, source) {
   });
   await LeadActivity.create({ leadId: lead._id, performedByName: source, activityType: 'CREATED', description: `Created lead ${lead.leadNumber} from ${source}` });
   tellPool(lead);
+  require('./outbox.service').announce('LEAD_ADDED', lead.toObject());
   return { status: 'added', lead: lead._id };
 }
 
@@ -132,15 +150,23 @@ let line = Promise.resolve();
 const inTurn = (fn) => { const run = line.then(fn); line = run.catch(() => {}); return run; };
 
 async function work(row) {
-  const spec = LEAD_SOURCES[row.provider];
   const provider = row.provider;
+  const app = APPS[provider];
+  let spec = LEAD_SOURCES[provider] || app;
   let result;
   try {
     const doc = await findSource(provider);
+    if (doc?.custom) spec = customSource(doc.custom);
     let data; try { data = JSON.parse(row.raw); } catch { data = null; }
-    if (!doc || !doc.isActive) result = { status: 'paused', why: 'Arrived while this source was off.' };
+    // Money that was paid is recorded even while Razorpay is switched off.
+    if (!doc || !spec || (!doc.isActive && provider !== 'RAZORPAY')) result = { status: 'paused', why: 'Arrived while this source was off.' };
     else if (!data) result = { status: 'check', why: 'The CRM cannot read this format yet.' };
-    else {
+    else if (app) {
+      const { told, ...rest } = await inTurn(() => app.handle(row, data, doc));
+      result = rest;
+      await setState(provider, { lastLeadAt: new Date(), ...(rest.status !== 'check' && { lastError: '' }) });
+      if (rest.status === 'check') { await setState(provider, { unreadAt: new Date() }); if (!told) await alertUnread(app.title, app.unread, 'a message').catch(() => {}); }
+    } else {
       if (spec.kind === 'meta' && !data.field_data) {
         const token = decrypt(doc.config?.accessToken);
         if (!token) throw new Error('The saved Meta token cannot be read. Save it again.');
@@ -153,7 +179,7 @@ async function work(row) {
       if (['added', 'repeat'].includes(result.status)) await setState(provider, { lastLeadAt: new Date(), lastError: '' });
     }
     // Said out loud: a source whose enquiries cannot be read must never look healthy.
-    if (result.status === 'check') {
+    if (result.status === 'check' && !app) {
       await setState(provider, { unreadAt: new Date() }); // stays until an admin opens Recent enquiries
       await alertUnread(spec.title).catch((e) => console.error('[Lead sources] alert:', e.message));
     }
@@ -162,7 +188,8 @@ async function work(row) {
     const why = String(err.message || 'Something went wrong.').slice(0, 300);
     console.error(`[Lead sources] ${provider} ${row._id}: ${err.name === 'Error' ? why : err.name}`);
     result = wait ? { status: 'retry', why, nextTryAt: new Date(Date.now() + wait) } : { status: 'check', why };
-    await setState(provider, { lastError: why, lastErrorAt: new Date() }).catch(() => {});
+    await setState(provider, { lastError: why, lastErrorAt: new Date(), ...(!wait && { unreadAt: new Date() }) }).catch(() => {});
+    if (!wait && spec) await alertUnread(spec.title, app?.unread, app ? 'a message' : undefined).catch(() => {});
   }
   await LeadIntake.updateOne({ _id: row._id }, { $set: { nextTryAt: null, why: '', ...result } });
 }
@@ -198,6 +225,7 @@ async function tick() {
     if (!row) break;
     await work(row);
   }
+  await require('./razorpay.service').checkOpen().catch((err) => console.error('[Razorpay] check:', err.message));
   // Claiming the turn first means two servers never pull at the same time.
   const due = await IntegrationRegistry.findOneAndUpdate(
     { provider: 'TRADEINDIA', tenantId: null, status: 'CONNECTED', isActive: true, $or: [{ 'state.nextPullAt': null }, { 'state.nextPullAt': { $lte: new Date() } }] },
@@ -218,4 +246,4 @@ function start() {
   timer.unref?.();
 }
 
-module.exports = { UNREAD, save, work, pullTradeIndia, findSource, setState, start, tick };
+module.exports = { UNREAD, APPS, phoneMatch, save, work, pullTradeIndia, findSource, setState, start, tick };

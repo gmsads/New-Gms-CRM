@@ -1,22 +1,28 @@
 /**
  * integration.controller.js
  * Settings > Integrations. Admin only.
- * Lead sources are set up here. WhatsApp shares its record with Communication Center and is set
+ * Lead sources, Razorpay, Outpero, Claude, ChatGPT and the admin's own connections are set up
+ * here. WhatsApp shares its record with Communication Center and is set
  * up there. The rest are listed as not available, so nobody saves a key that does nothing.
  */
 const crypto = require('crypto');
 const IntegrationRegistry = require('../../domains/integration/models/integrationRegistry.model');
 const LeadIntake = require('../../domains/integration/models/leadIntake.model');
-const { LEAD_SOURCES } = require('../../domains/integration/leadSources');
+const Custom = require('../../domains/integration/models/customIntegration.model');
+const Outbox = require('../../domains/integration/models/outbox.model');
+const { LEAD_SOURCES, customSource, pathsOf, cleanPhone } = require('../../domains/integration/leadSources');
+const { CARDS, sourceNames } = require('../../domains/integration/appConnections');
+const own = require('../../domains/integration/customConnections');
+const crmEvents = require('../../domains/integration/crmEvents');
+const outbox = require('../../domains/integration/outbox.service');
 const { connectPage } = require('../../domains/integration/metaLeads');
 const { parseLink } = require('../../domains/integration/tradeIndia');
-const { UNREAD, setState, pullTradeIndia, work } = require('../../domains/integration/leadIntake.service');
+const { UNREAD, APPS, setState, pullTradeIndia, work } = require('../../domains/integration/leadIntake.service');
 const { encrypt, decrypt, isEncrypted, isConfigured: encryptionConfigured } = require('../../utils/secretBox');
 
 const NOT_BUILT = [
   { provider: 'CLICK_TO_WHATSAPP_ADS', title: 'Click to WhatsApp ads', desc: 'See which Meta ad started a WhatsApp chat.' },
   { provider: 'FACEBOOK_COMMENTS', title: 'Meta comments', desc: 'Reply to comments on Facebook and Instagram posts.' },
-  { provider: 'RAZORPAY', title: 'Razorpay', desc: 'Collect payments with a payment link.' },
   { provider: 'GOOGLE_SHEETS', title: 'Google Sheets', desc: 'Copy CRM data to a sheet.' },
   { provider: 'GOOGLE_CALENDAR', title: 'Google Calendar', desc: 'Show appointments in your calendar.' },
   { provider: 'GOOGLE_BUSINESS', title: 'Google Business Profile', desc: 'Read and answer Google reviews.' },
@@ -25,6 +31,13 @@ const NOT_BUILT = [
 const clean = (v) => (typeof v === 'string' ? v.trim().slice(0, 2000) : '');
 const findDoc = (provider) => IntegrationRegistry.findOne({ provider, tenantId: null });
 const bad = (res, message, status = 400) => res.status(status).json({ success: false, message });
+
+const isCustom = (p) => typeof p === 'string' && /^custom:[a-f\d]{24}$/.test(p);
+const isCard = (p) => typeof p === 'string' && Object.hasOwn(CARDS, p);
+const customDoc = (p) => Custom.findById(p.slice(7));
+// Problems we expected carry a statusCode and a plain message. Anything else is ours to look into.
+const trouble = (res, err) => { if (!err.statusCode) console.error('[Integrations]', err); return bad(res, err.statusCode ? err.message : 'Something went wrong. Try again.', err.statusCode || 500); };
+const NO_KEY = 'The server has no INTEGRATION_ENCRYPTION_KEY, so keys cannot be stored safely. Add it in Render, then try again.';
 
 function leadView(provider, doc) {
   const spec = LEAD_SOURCES[provider];
@@ -50,11 +63,14 @@ exports.getIntegrations = async (req, res) => {
     const docs = await IntegrationRegistry.find({ tenantId: null }).lean();
     const of = (p) => docs.find((d) => d.provider === p);
     const wa = of('WHATSAPP');
+    const [cards, mine] = await Promise.all([Promise.all(Object.values(CARDS).map((c) => c.view())), Custom.find().sort({ name: 1 }).lean()]);
     res.json({
       success: true,
       data: [
         ...Object.keys(LEAD_SOURCES).map((p) => leadView(p, of(p))),
         { provider: 'WHATSAPP', group: 'messages', title: 'WhatsApp', desc: 'Order messages, client chats and automatic replies.', kind: 'elsewhere', status: wa?.status || 'NOT_CONNECTED', isActive: Boolean(wa?.isActive) },
+        ...cards,
+        ...mine.map(own.view),
         ...NOT_BUILT.map((n) => ({ ...n, group: 'later', kind: 'later', status: 'UNAVAILABLE', isActive: false })),
       ],
     });
@@ -64,6 +80,15 @@ exports.getIntegrations = async (req, res) => {
 exports.toggleIntegration = async (req, res) => {
   try {
     const { provider } = req.body;
+    if (isCustom(provider)) {
+      const c = await Custom.findByIdAndUpdate(provider.slice(7), { $set: { isActive: req.body.isActive === true } }, { returnDocument: 'after' }).lean();
+      return c ? res.json({ success: true, data: own.view(c) }) : bad(res, 'This connection was not found.', 404);
+    }
+    if (isCard(provider)) {
+      if (!CARDS[provider].toggle || (await CARDS[provider].view()).status !== 'CONNECTED') return bad(res, 'Set this up before turning it on or off.');
+      await CARDS[provider].toggle(req.body.isActive === true);
+      return res.json({ success: true, data: await CARDS[provider].view() });
+    }
     const doc = LEAD_SOURCES[provider] && await findDoc(provider);
     if (!doc || leadView(provider, doc).status !== 'CONNECTED') return bad(res, 'Set up this source before turning it on or off.');
     doc.isActive = Boolean(req.body.isActive);
@@ -76,9 +101,16 @@ exports.toggleIntegration = async (req, res) => {
 exports.connectIntegration = async (req, res) => {
   try {
     const { provider } = req.body;
+    if (isCard(provider)) {
+      if (!encryptionConfigured()) return bad(res, NO_KEY, 500);
+      try {
+        const message = await CARDS[provider].connect(req.body, req.user);
+        return res.json({ success: true, message, data: await CARDS[provider].view() });
+      } catch (err) { return trouble(res, err); }
+    }
     const spec = LEAD_SOURCES[provider];
     if (!spec) return bad(res, 'This integration is not available yet.');
-    if (!encryptionConfigured()) return bad(res, 'The server has no INTEGRATION_ENCRYPTION_KEY, so keys cannot be stored safely. Add it in Render, then try again.', 500);
+    if (!encryptionConfigured()) return bad(res, NO_KEY, 500);
 
     const doc = await findDoc(provider) || new IntegrationRegistry({ provider, tenantId: null });
     const wasConnected = doc.status === 'CONNECTED' && spec.ready(doc.config);
@@ -147,6 +179,7 @@ exports.connectIntegration = async (req, res) => {
 exports.disconnectIntegration = async (req, res) => {
   try {
     const { provider } = req.body;
+    if (isCard(provider)) { await CARDS[provider].disconnect(); return res.json({ success: true, data: await CARDS[provider].view() }); }
     if (!LEAD_SOURCES[provider]) return bad(res, 'This integration is not available yet.');
     await IntegrationRegistry.updateOne({ provider, tenantId: null }, { $set: { config: {}, state: {}, status: 'NOT_CONNECTED', isActive: false } });
     return res.json({ success: true, data: leadView(provider, await findDoc(provider)) });
@@ -164,7 +197,7 @@ exports.checkNow = async (req, res) => {
 // GET /log/:provider: the last enquiries, as they arrived
 exports.getLog = async (req, res) => {
   try {
-    if (!LEAD_SOURCES[req.params.provider]) return bad(res, 'Unknown source.', 404);
+    if (!LEAD_SOURCES[req.params.provider] && !APPS[req.params.provider] && !isCustom(req.params.provider)) return bad(res, 'Unknown source.', 404);
     const rows = await LeadIntake.find({ provider: req.params.provider }).sort({ createdAt: -1 }).limit(50)
       .populate({ path: 'lead', select: 'leadNumber contactPerson' }).lean();
     await setState(req.params.provider, { unreadAt: null });
@@ -185,4 +218,81 @@ exports.retryLog = async (req, res) => {
     const now = await LeadIntake.findById(row._id).lean();
     return res.json({ success: true, message: ['added', 'repeat'].includes(now.status) ? 'Added to Lead Pool Master.' : now.why || 'Tried again.' });
   } catch (error) { return bad(res, error.message, 500); }
+};
+
+// ── Connections the admin builds ─────────────────────────────────────────────
+// GET /catalogue: what can be sent, and the names a lead source can have
+exports.catalogue = async (req, res) => {
+  try {
+    const mine = await Custom.find({ 'receive.on': true }).select('name').lean();
+    res.json({ success: true, data: { ...crmEvents.catalogue(), sources: [...sourceNames(), 'Manual Entry', 'Referral', ...mine.map((c) => c.name)] } });
+  } catch (error) { trouble(res, error); }
+};
+
+exports.saveCustom = async (req, res) => {
+  try {
+    if (!encryptionConfigured()) return bad(res, NO_KEY, 500);
+    const c = await own.save(req.body || {}, req.user);
+    return res.json({ success: true, message: 'Saved.', data: own.view(c.toObject()) });
+  } catch (error) { return trouble(res, error); }
+};
+
+exports.deleteCustom = async (req, res) => {
+  try {
+    if (!isCustom(`custom:${req.params.id}`)) return bad(res, 'This connection was not found.', 404);
+    await own.remove(req.params.id);
+    return res.json({ success: true });
+  } catch (error) { return trouble(res, error); }
+};
+
+// POST /custom/:id/test: sends sample details for real and shows what came back
+exports.testCustom = async (req, res) => {
+  try {
+    const c = isCustom(`custom:${req.params.id}`) && await customDoc(`custom:${req.params.id}`).lean();
+    if (!c?.send?.url) return bad(res, 'Save the address first.', 404);
+    const event = c.send.events.includes(req.body?.event) ? req.body.event : c.send.events[0];
+    if (!event) return bad(res, 'Choose when to send first.');
+    const phone = cleanPhone(req.body?.phone);
+    if (c.send.fields.some((f) => !f.secret && /\{\{\s*(vendor_)?phone/.test(f.value)) && !/^[6-9]\d{9}$/.test(phone)) return bad(res, 'Enter your own 10-digit mobile number for the test.');
+    const r = await outbox.sendCustom(c.send, crmEvents.sample(event, phone), `test-${Date.now()}`);
+    if (r.ok) await setState(`custom:${c._id}`, { lastError: '' });
+    return res.json({ success: true, message: r.ok ? `It worked. The service answered ${r.http}.` : r.why, problem: !r.ok, data: { http: r.http, reply: r.reply } });
+  } catch (error) { return trouble(res, error); }
+};
+
+// GET /custom/:id/last: the values in the last message received, to choose fields from
+exports.lastCustom = async (req, res) => {
+  try {
+    const p = `custom:${req.params.id}`;
+    const c = isCustom(p) && await customDoc(p).lean();
+    if (!c) return bad(res, 'This connection was not found.', 404);
+    const row = await LeadIntake.findOne({ provider: p }).sort({ createdAt: -1 }).lean();
+    let data = null; try { data = row && JSON.parse(row.raw); } catch { /* not readable */ }
+    if (!data || typeof data !== 'object') return res.json({ success: true, data: null });
+    const { name, phone, email, company, city, product, message } = customSource(c).read(data);
+    return res.json({ success: true, data: { at: row.createdAt, paths: pathsOf(data), read: { name, phone, email, company, city, product, message } } });
+  } catch (error) { return trouble(res, error); }
+};
+
+// GET /sent/:provider: what the CRM sent, and what came of it
+exports.getSent = async (req, res) => {
+  try {
+    if (req.params.provider !== 'OUTPERO' && !isCustom(req.params.provider)) return bad(res, 'Unknown connection.', 404);
+    const rows = await Outbox.find({ target: req.params.provider }).sort({ createdAt: -1 }).limit(50).lean();
+    return res.json({ success: true, data: rows.map((r) => ({
+      id: r._id, at: r.createdAt, event: crmEvents.EVENTS[r.event]?.title || r.event, about: r.data?.order_number || r.data?.name || r.data?.vendor || '', status: r.status, http: r.http, why: r.why, reply: r.reply, nextTryAt: r.nextTryAt, by: r.byName,
+    })) });
+  } catch (error) { return trouble(res, error); }
+};
+
+// POST /sent/:id/retry
+exports.retrySent = async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) return bad(res, 'Message not found.', 404);
+    const row = await Outbox.findOneAndUpdate({ _id: req.params.id, status: { $in: ['failed', 'unsure', 'skipped', 'retry'] } },
+      { $set: { status: 'sending', tries: 1, nextTryAt: new Date(Date.now() + 120000) } }, { returnDocument: 'after' }).lean();
+    if (!row) return bad(res, 'This message was already sent.', 409);
+    const set = await outbox.work(row);
+    return res.json({ success: true, message: set.status === 'sent' ? 'Sent.' : set.why, problem: set.status !== 'sent' });
+  } catch (error) { return trouble(res, error); }
 };

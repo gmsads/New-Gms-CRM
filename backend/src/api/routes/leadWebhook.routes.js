@@ -8,6 +8,8 @@ const anyText = express.text({ type: (req) => !/json|x-www-form-urlencoded/i.tes
 router.post('/google', c.google);
 router.get('/meta', c.metaVerify);
 router.post('/meta', c.meta);
+router.get('/custom/:id/:secret', c.custom);
+router.post('/custom/:id/:secret', anyText, c.custom);
 router.get('/:source/:secret', c.link);
 router.post('/:source/:secret', anyText, c.link);
 

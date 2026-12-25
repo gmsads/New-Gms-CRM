@@ -24,6 +24,7 @@ import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { inDateRange } from '../../../components/ui/dateRange';
 import OrderCard from './OrderCard';
 import ClientLinkCard from '../../client-updates/ClientLinkCard';
+import PaymentLinkCard from './PaymentLinkCard';
 
 import { API_BASE } from '../../../utils/apiBase';
 const getAbsoluteUrl = (path) => {
@@ -3024,6 +3025,8 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
           </section>
 
           <ClientLinkCard orderId={order._id || order.id} token={user.token} />
+          <PaymentLinkCard key={order.balanceDue} orderId={order._id || order.id} client={order.clientSnapshot} orderNumber={order.orderNumber} token={user.token}
+            onPaid={() => orderApi.get(orderId, user.token).then((r) => { if (r?.data) setOrder(r.data); }, () => {})} />
 
           {/* Payments */}
           <section className="rounded-2xl border border-paper-200 bg-white" aria-label="Payments received">

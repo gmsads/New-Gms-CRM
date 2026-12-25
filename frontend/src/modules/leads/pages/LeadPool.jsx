@@ -1,4 +1,4 @@
-import { LEAD_SOURCES } from '../leadSources';
+import useConnected from '../useConnected';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
@@ -11,6 +11,7 @@ import { Search, Filter, Download, Plus, Trash2, Eye, RefreshCw, ChevronLeft, Ch
  */
 export default function LeadPool() {
   const { user } = useAuth();
+  const { sources } = useConnected(user?.token);
   const [leads, setLeads] = useState([]);
   const [users, setUsers] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, pages: 1 });
@@ -205,7 +206,7 @@ export default function LeadPool() {
           </select>
           <select value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} className="bg-background border rounded-lg px-2.5 py-2 text-xs font-medium">
             <option value="">All Sources</option>
-            {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {sources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
       </div>

@@ -123,6 +123,31 @@ const LEAD_SOURCES = {
 };
 const bySlug = (slug) => Object.keys(LEAD_SOURCES).find((p) => LEAD_SOURCES[p].slug === slug) || null;
 
+/** What is at "contact.mobile" or "items.0.name" in what was sent. */
+const at = (data, path) => String(path || '').split('.').reduce((v, k) => (v && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined), data);
+/** Every value in a message with its path, so an admin can pick which one is the phone number. */
+function pathsOf(data, prefix = '', out = [], depth = 0) {
+  if (!data || typeof data !== 'object' || depth > 5) return out;
+  for (const [k, v] of Object.entries(data)) {
+    if (out.length >= 80) break;
+    if (k.includes('.')) continue;
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === 'object') pathsOf(v, path, out, depth + 1);
+    else if (str(v)) out.push({ path, value: str(v, 60) });
+  }
+  return out;
+}
+const MAPPABLE = ['name', 'phone', 'email', 'company', 'city', 'product', 'message'];
+/** A source the admin made: their choice of fields first, then the usual names. */
+const customSource = (c) => ({
+  title: c.name, source: c.name, kind: 'link',
+  read: (data) => {
+    const read = readAny(data);
+    for (const f of MAPPABLE) { const v = str(at(data, c.receive?.map?.[f]), f === 'message' ? 1500 : 300); if (v) read[f] = v; }
+    return read;
+  },
+});
+
 /** Indian numbers as 10 digits, the way the CRM stores them. Others keep their country code. */
 function cleanPhone(v) {
   const s = str(v, 60).split(/[,/;]/)[0];
@@ -140,4 +165,4 @@ const cleanEmail = (v) => { const e = str(v, 200).toLowerCase(); return /^[^\s@]
 const hashOf = (raw) => crypto.createHash('sha256').update(raw).digest('hex').slice(0, 32);
 const idFor = (raw) => `auto-${new Date().toISOString().slice(0, 10)}-${hashOf(raw)}`;
 
-module.exports = { LEAD_SOURCES, bySlug, cleanPhone, cleanEmail, idFor, hashOf, str };
+module.exports = { LEAD_SOURCES, MAPPABLE, customSource, pathsOf, bySlug, cleanPhone, cleanEmail, idFor, hashOf, str };

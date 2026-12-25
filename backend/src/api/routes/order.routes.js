@@ -84,6 +84,13 @@ router.delete('/:id/line-items/:itemIndex', can('orders:update'), ownSalesOrder,
 router.patch('/:id', can('orders:update'), loadAndVerifyOrderAccess, ctrl.update);
 router.delete('/:id', can('orders:delete'), loadAndVerifyOrderAccess, ctrl.deleteOrder);
 router.post('/:id/payments', can('orders:update'), ownSalesOrder, ctrl.addPayment);
+
+const links = require('../controllers/paymentLink.controller');
+const MONEY = authorize('SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'ADMIN');
+router.get('/:id/payment-links', MONEY, ownSalesOrder, links.list);
+router.post('/:id/payment-links', MONEY, ownSalesOrder, links.create);
+router.post('/:id/payment-links/:linkId/check', MONEY, ownSalesOrder, links.check);
+router.post('/:id/payment-links/:linkId/cancel', MONEY, ownSalesOrder, links.cancel);
 router.post('/:id/verify', can('orders:update'), ownSalesOrder, ctrl.verifyOrder);
 
 module.exports = router;

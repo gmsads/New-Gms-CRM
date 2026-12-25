@@ -67,6 +67,8 @@ const leadSchema = new mongoose.Schema(
       description: { type: String },
       performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       performedByName: { type: String },
+      link: { type: String }, // a recording, for example
+      linkUntil: { type: Date },
       timestamp: { type: Date, default: Date.now }
     }],
     

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X, Phone, MessageCircle, MessageSquare, CalendarClock, ArrowUpRight, Mail, MapPin, Tag,
-  Megaphone, UserRound, CalendarDays, Copy, Check, PhoneCall, PhoneMissed, Clock, StickyNote, Navigation,
+  Megaphone, UserRound, CalendarDays, Copy, Check, PhoneCall, PhoneMissed, Clock, Bot, Play, StickyNote, Navigation,
 } from 'lucide-react';
 import leadApi from '../../../services/lead.api';
+import useConnected from '../useConnected';
 
 /**
  * LeadPopup — the card that opens when an executive clicks a lead on My Leads Desk.
@@ -71,6 +72,8 @@ export default function LeadPopup({
   const [state, setState] = useState({ id: null, data: null, error: '' });
   const [copied, setCopied] = useState(false);
   const [visit, setVisit] = useState({ status: 'Completed', notes: '' });
+  const [ai, setAi] = useState({ id: null, asking: false, busy: false, bad: false, text: '' });
+  const { aiCalls } = useConnected(isOpen ? token : null);
   const closeRef = useRef(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
@@ -120,11 +123,11 @@ export default function LeadPopup({
         note: f.remarks,
       })),
       ...(full.timeline || []).map((t) => ({
-        kind: 'event', when: t.timestamp, title: t.title || 'Update', detail: t.performedByName ? `By ${t.performedByName}` : '', note: t.description,
+        kind: 'event', when: t.timestamp, title: t.title || 'Update', detail: t.performedByName ? `By ${t.performedByName}` : '', note: t.description, link: t.link && new Date(t.linkUntil) > new Date(loaded.at || 0) ? t.link : '',
       })),
     ];
     return rows.filter((r) => r.when).sort((a, b) => new Date(b.when) - new Date(a.when));
-  }, [calls, followups, full.timeline]);
+  }, [calls, followups, full.timeline, loaded.at]);
 
   if (!isOpen || !lead) return null;
 
@@ -139,6 +142,16 @@ export default function LeadPopup({
 
   const copyPhone = async () => {
     try { await navigator.clipboard.writeText(full.phone || ''); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
+  };
+
+  const aiNow = ai.id === leadId ? ai : { asking: false, busy: false, bad: false, text: '' };
+  const callWithAi = async () => {
+    setAi({ id: leadId, asking: true, busy: true, bad: false, text: '' });
+    try {
+      const r = await leadApi.aiCall(leadId, token);
+      setAi({ id: leadId, asking: false, busy: false, bad: false, text: r.message || 'The AI is calling now.' });
+      leadApi.getActivity(leadId, token).then((x) => setState((s) => (s.id === leadId ? { id: leadId, data: x.data, error: '', at: Date.now() } : s)), () => {});
+    } catch (e) { setAi({ id: leadId, asking: false, busy: false, bad: true, text: e.message }); }
   };
 
   return (
@@ -179,12 +192,25 @@ export default function LeadPopup({
             <button type="button" onClick={() => onRemark(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
               <MessageSquare className="h-4 w-4" /> Remark
             </button>
+            {aiCalls && full.phone && (
+              <button type="button" disabled={aiNow.busy || aiNow.asking} onClick={() => setAi({ id: leadId, asking: true, busy: false, bad: false, text: '' })} className="col-span-4 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20 disabled:opacity-60">
+                <Bot className="h-4 w-4" /> AI call
+              </button>
+            )}
             {full.currentStatus !== 'Converted' && (
               <button type="button" onClick={() => onConvert(full._id)} className="col-span-4 sm:col-auto sm:ml-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-ink-900 hover:bg-ink-50">
                 Make prospect <ArrowUpRight className="h-4 w-4" />
               </button>
             )}
           </div>
+          {aiNow.asking && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-white/10 p-3 text-sm">
+              <span className="basis-full">The AI will ring {full.phone} now.</span>
+              <button type="button" autoFocus disabled={aiNow.busy} onClick={callWithAi} className="min-h-11 rounded-xl bg-white px-4 font-semibold text-ink-900 hover:bg-ink-50 disabled:opacity-60">{aiNow.busy ? 'Calling…' : 'Call now'}</button>
+              <button type="button" disabled={aiNow.busy} onClick={() => setAi({ id: null })} className="min-h-11 rounded-xl px-4 font-medium text-white hover:bg-white/10">Cancel</button>
+            </div>
+          )}
+          {aiNow.text && <p role={aiNow.bad ? 'alert' : 'status'} className={`mt-3 rounded-xl p-3 text-sm ${aiNow.bad ? 'bg-stop-50 text-stop-700' : 'bg-go-50 text-go-800'}`}>{aiNow.text}</p>}
         </header>
 
         {/* Body */}
@@ -272,7 +298,8 @@ export default function LeadPopup({
                               <time className="text-xs text-paper-500 tabular-nums">{dt(a.when, true)}</time>
                             </div>
                             {a.detail && <div className="text-xs text-paper-500">{a.detail}</div>}
-                            {a.note && <p className="mt-1 text-sm text-paper-700">{a.note}</p>}
+                            {a.note && <p className="mt-1 whitespace-pre-line text-sm text-paper-700">{a.note}</p>}
+                            {a.link && <a href={a.link} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-700 hover:underline"><Play className="h-4 w-4" /> Listen (link works for a day)</a>}
                           </div>
                         </li>
                       );

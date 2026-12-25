@@ -42,6 +42,8 @@ router.post('/leads/distribute', ctrl.distributePoolLeads);
 router.post('/leads/:id/convert', ctrl.convertLead);
 router.get('/leads/:id/activity', ctrl.getLeadActivity);
 router.post('/leads/:id/remark', ctrl.addRemark);
+router.post('/leads/:id/ai-call', ctrl.aiCall);
+router.get('/connected', ctrl.connected);
 router.post('/leads/:id/followup', ctrl.addFollowup);
 
 // Admin Dashboard stats

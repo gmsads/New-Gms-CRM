@@ -8,7 +8,7 @@ import { X, Building2, User, Phone, Mail, MapPin, Tag, Flag, Megaphone, FileText
  * Professional Enterprise Modal for creating a new Lead.
  * Consistent with existing CRM design system.
  */
-export default function CreateLeadModal({ isOpen, onClose, onSave, campaigns = [] }) {
+export default function CreateLeadModal({ isOpen, onClose, onSave, campaigns = [], sources = LEAD_SOURCES }) {
   const initialForm = {
     companyName: '',
     contactPerson: '',
@@ -131,7 +131,7 @@ export default function CreateLeadModal({ isOpen, onClose, onSave, campaigns = [
               <div>
                 <label className="font-semibold text-foreground">Lead Source</label>
                 <select name="source" value={form.source} onChange={handleChange} className="w-full mt-1 p-2 border rounded-xl bg-background text-foreground font-medium outline-none">
-                  {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {sources.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
 

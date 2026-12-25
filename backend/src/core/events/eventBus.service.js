@@ -27,6 +27,9 @@ class EventBusService {
       timestamp: new Date()
     });
 
+    // Services the admin connected in Settings > Integrations. Never throws and never holds this up.
+    require('../../domains/integration/outbox.service').announce(eventName, payload);
+
     console.log(`[EventBus] Published event ${eventName} (ID: ${eventId}, Corr: ${correlationId})`);
     return { eventId, correlationId };
   }
