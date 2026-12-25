@@ -170,6 +170,7 @@ exports.connectIntegration = async (req, res) => {
           await doc.save();
           return keepOld();
         }
+        if (['service', 'server', 'network', 'limit'].includes(err.reason)) problem += ' Your details are saved. Open this again later and press Save.';
       }
     }
     return res.json({ success: true, message: problem || message || 'Saved.', problem: Boolean(problem), data: leadView(provider, await findDoc(provider)) });

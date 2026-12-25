@@ -38,3 +38,18 @@ was found: open "What was sent" to see it. Meta fetches that fail are tried agai
 - `backend/src/domains/integration/leadSources.js`: names, and how each format is read
 - `backend/src/domains/integration/leadIntake.service.js`: saving, making leads, retries, TradeIndia
 - `backend/src/api/controllers/leadWebhook.controller.js`: the public links
+
+## When TradeIndia does not connect
+
+The CRM shows the reason, the status number and TradeIndia's own words. The Render log has the same on a line starting with `[TradeIndia]`, with the length of the key but never the key, the ids or a client's details.
+
+| Reason in the log | What it means |
+|---|---|
+| `credentials` | TradeIndia says the user ID, profile ID or key is wrong |
+| `access` | The account may not use the API |
+| `service` | "Under maintenance". TradeIndia also says this for ids that do not exist, so it does not show whether the details are right |
+| `refused` | Blocked without a clear reason |
+| `endpoint` | The API link is wrong |
+| `request` | A required detail is missing |
+| `limit`, `server`, `network` | Too many requests, a problem at TradeIndia, or no answer |
+| `unreadable` | An answer in a shape the CRM does not know |
