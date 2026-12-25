@@ -107,7 +107,9 @@ async function getPage(config, savedKey, from, to, page) {
   const says = isPage ? 'a web page instead of inquiries' : safeText(own, [key, userId.length > 3 && userId, profileId.length > 3 && profileId]);
   const reason = reasonOf(res.status, isPage ? '' : says, isPage);
   if (res.ok && reason === 'unreadable' && (!text || /^no\s+(\w+\s+){0,3}(inquir|enquir|record|data|result|lead|rfi)/i.test(says))) return []; // "No inquiries found"
-  throw fail(reason, res.status, says);
+  // Inquiries in an unknown shape hold client names, so only the shape is told, not the content.
+  const shape = data && typeof data === 'object' ? `fields ${Object.keys(data).slice(0, 12).join(', ') || 'none'}` : `${text.length} characters of text`;
+  throw fail(reason, res.status, reason === 'unreadable' && (says.length > 120 || !says) ? shape : says);
 }
 
 /** All inquiries between two dates, a week at a time. */
