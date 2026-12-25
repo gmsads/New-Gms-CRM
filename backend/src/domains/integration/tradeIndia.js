@@ -99,7 +99,9 @@ async function getPage(config, savedKey, from, to, page) {
 
   let data;
   try { data = JSON.parse(text); } catch { /* plain words or a web page */ }
-  const rows = res.ok ? rowsOf(data) : null;
+  // A refusal can come with status 200 and an empty list. That must not look like "no inquiries".
+  const denied = data && !Array.isArray(data) && (data.success === false || /^(error|fail)/i.test(data.status));
+  const rows = res.ok && !denied ? rowsOf(data) : null;
   if (rows) return rows.filter((r) => r && typeof r === 'object');
 
   const isPage = /^\s*<(!doctype|html)/i.test(text);
