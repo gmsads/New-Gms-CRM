@@ -1,4 +1,5 @@
 import useConnected from '../useConnected';
+import LeadPopup from '../components/LeadPopup';
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
@@ -13,6 +14,7 @@ export default function LeadPool() {
   const { user } = useAuth();
   const { sources } = useConnected(user?.token);
   const [leads, setLeads] = useState([]);
+  const [openLead, setOpenLead] = useState(null);
   const [users, setUsers] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, pages: 1 });
   const [loading, setLoading] = useState(true);
@@ -315,7 +317,7 @@ export default function LeadPool() {
                     </td>
                     <td className="p-3 font-mono font-bold text-primary">{ld.leadNumber}</td>
                     <td className="p-3">
-                      <div className="font-bold text-foreground">{ld.companyName || ld.contactPerson}</div>
+                      <button type="button" onClick={() => setOpenLead(ld)} className="min-h-8 text-left font-bold text-foreground hover:text-primary hover:underline">{ld.companyName || ld.contactPerson || ld.phone}</button>
                       {ld.companyName && <div className="text-[11px] text-muted-foreground">{ld.contactPerson}</div>}
                     </td>
                     <td className="p-3 font-mono">
@@ -368,6 +370,8 @@ export default function LeadPool() {
           </div>
         </div>
       </div>
+
+      <LeadPopup isOpen={Boolean(openLead)} lead={openLead} token={user?.token} userRole={user?.role} onClose={() => setOpenLead(null)} />
 
       {/* Manual Entry Modal */}
       {showNewModal && (

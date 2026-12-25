@@ -7,7 +7,8 @@ import leadApi from '../../../services/lead.api';
 import useConnected from '../useConnected';
 
 /**
- * LeadPopup — the card that opens when an executive clicks a lead on My Leads Desk.
+ * LeadPopup — the card that opens when a lead is clicked on My Leads Desk or in Lead Pool Master.
+ * Only the actions that are passed in are shown.
  * Shows who the lead is, where it stands, and everything that has happened with it
  * (calls, follow-ups, timeline), with the next actions one tap away.
  * Centred card on desktop, bottom sheet on phones.
@@ -180,24 +181,24 @@ export default function LeadPopup({
 
           {/* Actions */}
           <div className="mt-5 grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
-            <button type="button" onClick={() => onCall(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-go-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-go-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+            {onCall && <button type="button" onClick={() => onCall(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-go-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-go-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
               <Phone className="h-4 w-4" /> Call<span className="hidden sm:inline tabular-nums">{full.phone}</span>
-            </button>
-            <button type="button" onClick={() => onWhatsApp(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
+            </button>}
+            {onWhatsApp && <button type="button" onClick={() => onWhatsApp(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
               <MessageCircle className="h-4 w-4" /> WhatsApp
-            </button>
-            <button type="button" onClick={() => onFollowup(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
+            </button>}
+            {onFollowup && <button type="button" onClick={() => onFollowup(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
               <CalendarClock className="h-4 w-4" /> Follow-up
-            </button>
-            <button type="button" onClick={() => onRemark(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
+            </button>}
+            {onRemark && <button type="button" onClick={() => onRemark(full)} className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
               <MessageSquare className="h-4 w-4" /> Remark
-            </button>
+            </button>}
             {aiCalls && full.phone && (
               <button type="button" disabled={aiNow.busy || aiNow.asking} onClick={() => setAi({ id: leadId, asking: true, busy: false, bad: false, text: '' })} className="col-span-4 sm:col-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20 disabled:opacity-60">
                 <Bot className="h-4 w-4" /> AI call
               </button>
             )}
-            {full.currentStatus !== 'Converted' && (
+            {onConvert && full.currentStatus !== 'Converted' && (
               <button type="button" onClick={() => onConvert(full._id)} className="col-span-4 sm:col-auto sm:ml-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-ink-900 hover:bg-ink-50">
                 Make prospect <ArrowUpRight className="h-4 w-4" />
               </button>

@@ -184,7 +184,9 @@ const AdvancePaymentApprovals = () => {
                     </div>
                     <div className="shrink-0">
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Payment Proof</p>
-                      {pmtRecord.proofUrl ? (
+                      {pmtRecord.proofUrl && pmtRecord.method === 'Razorpay' ? (
+                        <a href={pmtRecord.proofUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 hover:underline">Paid online. Open in Razorpay</a>
+                      ) : pmtRecord.proofUrl ? (
                         <div className="w-32 h-32 rounded-2xl overflow-hidden border-2 border-slate-100 shadow-inner group relative cursor-zoom-in" onClick={() => window.open(getAbsoluteUrl(pmtRecord.proofUrl))}>
                           <img src={getAbsoluteUrl(pmtRecord.proofUrl)} alt="proof" className="w-full h-full object-cover" />
                           <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">

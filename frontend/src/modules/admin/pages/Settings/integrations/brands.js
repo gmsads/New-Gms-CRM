@@ -14,7 +14,7 @@ export const BRANDS = {
 export const CATEGORIES = [['all', 'All'], ['leads', 'Leads'], ['payments', 'Payments'], ['ai', 'AI'], ['calling', 'Voice calling'], ['messages', 'Messages'], ['own', 'Anything else']];
 
 const lead = (...keys) => keys.map((k) => ({ key: k, value: `{{${k}}}` }));
-const LINE = [{ key: 'text', value: 'New lead: {{name}}, {{phone}}. {{requirement}} (from {{source}})' }];
+const LINE = [{ key: 'text', value: '{{event}}: {{name}}{{vendor}} {{phone}} {{requirement}}{{order_number}}' }];
 const ALL = lead('name', 'phone', 'email', 'company', 'city', 'source', 'requirement', 'lead_number');
 
 // Ready-made starting points for services the CRM does not have its own page for.
