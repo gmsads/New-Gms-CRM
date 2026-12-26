@@ -1,7 +1,7 @@
 // Owner dashboard charts on a light board with frosted-glass cards and gradient marks.
 // Every value is written beside its mark in slate text, so colour only
 // carries identity; every mark opens the matching filtered list.
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   AreaChart, Area, LabelList,
@@ -291,16 +291,23 @@ export const AttentionCard = ({ owed, debtors, todo, onAge, onDebtor, className 
 };
 
 /* ── Value booked and orders: neon columns, one scale per chart ─────────── */
+const PHONE = '(max-width: 639px)';
+const watchPhone = (cb) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
+const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches);
+
 const NeonBars = ({ points, dataKey, color, format, axis, name, onPick, many }) => {
   const id = useSvgId();
+  // Twelve month names run into each other on a phone, so they are written at a slant there.
+  const slant = useIsPhone() && points.length > 6;
   return (
-    <div className="h-44 sm:h-48 -mx-1">
+    <div className={`${slant ? 'h-52' : 'h-44'} sm:h-48 -mx-1`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={points} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap={many ? '14%' : '26%'}
           onClick={(e) => { const p = e?.activePayload?.[0]?.payload; if (p && onPick) onPick(p); }}>
           <defs><Grad id={id} color={color} /></defs>
           <CartesianGrid {...grid} />
-          <XAxis dataKey="label" interval={many ? 'preserveStartEnd' : 0} axisLine={false} tickLine={false} tick={tick} minTickGap={4} />
+          <XAxis dataKey="label" interval={many ? 'preserveStartEnd' : 0} axisLine={false} tickLine={false} tick={tick} minTickGap={4}
+            {...(slant && { angle: -45, textAnchor: 'end', height: 46, tickMargin: 4 })} />
           <YAxis axisLine={false} tickLine={false} width={44} tick={tick} tickFormatter={axis} allowDecimals={false} />
           <Tooltip cursor={{ fill: 'rgba(15,23,42,0.04)' }} content={<Tip rows={(d) => [[name, format(d[dataKey]), color]]} />} />
           <Bar dataKey={dataKey} name={name} fill={`url(#${id})`} radius={[6, 6, 0, 0]} maxBarSize={26} style={{ cursor: 'pointer', filter: `drop-shadow(0 0 6px ${color}66)` }} />
