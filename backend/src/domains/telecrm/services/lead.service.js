@@ -540,7 +540,7 @@ class LeadService {
 
     // Carry what the client needs (captured on the call outcome pop-up) into the prospect.
     const req = lead.requirement || {};
-    if (prospect && (req.type || req.budget || req.quantity) && !prospect.requirement?.service) {
+    if (prospect && (req.type || req.budget || req.quantity || req.location || req.timeline) && !prospect.requirement?.service) {
       const PROSPECT_TYPES = ['Boards', 'Banners', 'Digital Marketing', 'Hoarding', 'Standees', 'Brochures', 'Social Media', 'Video Ads', 'Other'];
       const qty = parseInt(req.quantity, 10);
       prospect.requirement = {

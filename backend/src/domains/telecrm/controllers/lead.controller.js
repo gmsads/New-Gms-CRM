@@ -385,7 +385,7 @@ class LeadController {
         if (rule.needsFollowup && !followupDate) return res.status(400).json({ success: false, message: 'Set when to follow up.' });
         if (outcome === 'Not Interested' && !String(req.body.lostReason || '').trim()) return res.status(400).json({ success: false, message: 'Pick why they are not interested.' });
         if (followupDate) {
-          const when = new Date(`${followupDate}T${followupTime || '10:00'}:00`);
+          const when = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
           if (Number.isNaN(when.getTime())) return res.status(400).json({ success: false, message: 'The follow-up date is not valid.' });
           if (when < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'The follow-up time has already passed.' });
         }
@@ -452,7 +452,7 @@ class LeadController {
 
       // 2. Schedule Followup if date provided
       if (followupDate) {
-        const schedDate = new Date(`${followupDate}T${followupTime || '10:00'}:00`);
+        const schedDate = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
         await LeadFollowup.create({
           leadId,
           userId: req.user._id,
@@ -497,18 +497,20 @@ class LeadController {
         const r = req.body.requirement;
         if (r && typeof r === 'object' && rule.connected) {
           const clean = (v, n) => (v == null ? undefined : String(v).trim().slice(0, n) || undefined);
+          // A box sent empty was cleared; one not sent at all is left as it was.
+          const next = (k, n) => (r[k] === undefined ? lead.requirement?.[k] : clean(r[k], n));
           lead.requirement = {
-            type: clean(r.type, 40) ?? lead.requirement?.type,
-            quantity: clean(r.quantity, 60) ?? lead.requirement?.quantity,
-            location: clean(r.location, 120) ?? lead.requirement?.location,
-            budget: clean(r.budget, 60) ?? lead.requirement?.budget,
-            timeline: clean(r.timeline, 60) ?? lead.requirement?.timeline,
+            type: next('type', 40),
+            quantity: next('quantity', 60),
+            location: next('location', 120),
+            budget: next('budget', 60),
+            timeline: next('timeline', 60),
             hasDesign: typeof r.hasDesign === 'boolean' ? r.hasDesign : Boolean(lead.requirement?.hasDesign),
           };
         }
         // The retry engine below counts the attempt; here we only keep the chosen retry time.
         if (!rule.connected) {
-          if (followupDate) lead.nextRetryDate = new Date(`${followupDate}T${followupTime || '10:00'}:00`);
+          if (followupDate) lead.nextRetryDate = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
         }
       }
 
@@ -664,7 +666,7 @@ class LeadController {
       if (!/^\d{2}:\d{2}$/.test(String(time))) return res.status(400).json({ success: false, message: 'Pick a follow-up time.' });
       if (!TYPES.includes(type)) return res.status(400).json({ success: false, message: 'Pick how you will follow up.' });
       if (note.length > 500) return res.status(400).json({ success: false, message: 'Keep the note under 500 characters.' });
-      const when = new Date(`${date}T${time}:00`);
+      const when = new Date(`${date}T${time}:00+05:30`);
       if (Number.isNaN(when.getTime())) return res.status(400).json({ success: false, message: 'The follow-up date is not valid.' });
       if (when < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'That time has already passed.' });
 

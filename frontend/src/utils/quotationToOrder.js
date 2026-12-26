@@ -1,3 +1,17 @@
+// The order's client: details changed on the quotation win, the rest is filled in by the server from the prospect.
+export const orderClientFromQuotation = (q) => {
+  const p = q.prospect || {};
+  const c = q.clientSnapshot || {};
+  return {
+    name: c.contactPerson || c.name || p.name,
+    phone: c.phone || p.phone,
+    company: c.company || p.company,
+    ...(c.gstin && { gstin: c.gstin }),
+    ...(c.panNumber && { panNumber: c.panNumber }),
+    ...(c.address && { address: c.address, billingAddress: { line1: c.address }, state: p.billingAddress?.state }),
+  };
+};
+
 // The order made from a quotation must come to exactly the same total: extra charges become lines,
 // the discount is spread over every line as a percentage, and GST follows the quotation.
 export const orderLinesFromQuotation = (q) => {

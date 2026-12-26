@@ -1,4 +1,4 @@
-import { orderLinesFromQuotation } from '../../../utils/quotationToOrder';
+import { orderClientFromQuotation, orderLinesFromQuotation } from '../../../utils/quotationToOrder';
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -90,8 +90,7 @@ const QuotationManagementList = () => {
         const orderPayload = {
           prospect: q.prospect?._id,
           quotation: q._id,
-          // Address, email and GST number are filled in by the server from the prospect.
-          clientSnapshot: { name: q.prospect?.name, phone: q.prospect?.phone, company: q.prospect?.company },
+          clientSnapshot: orderClientFromQuotation(q),
           ...orderLinesFromQuotation(q),
           orderType: 'Standard'
         };
