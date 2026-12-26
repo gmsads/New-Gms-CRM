@@ -10,7 +10,7 @@ const mongoose = require('mongoose');
 const safeBody = require('../../utils/safeBody');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
 const { isDesignChoice, applyDesignChoice, mergeLineItems } = require('../../domains/orders/designChoice');
-const { finishSnapshot } = require('../../utils/customerDetails');
+const { finishSnapshot, cleanAddress, hasAddress, addressText, realGst } = require('../../utils/customerDetails');
 
 class OrderWorkflowService {
   async confirmOrder(orderId, user, reqContext = {}) {
@@ -148,6 +148,47 @@ class OrderWorkflowService {
       throw error;
     }
   }
+  /**
+   * Corrects who the order is for, after it is confirmed. Writes the client details only, so amounts,
+   * products, payments and other departments' work cannot change. The phone is left out: tracking
+   * links and client matching depend on it.
+   */
+  async updateClientDetails(orderId, data, user, reqContext = {}) {
+    const old = await Order.findById(orderId).lean();
+    if (!old || old.isDeleted) throw new Error('Order not found.');
+    if (old.orderType === 'Historical') throw new Error('Imported old orders cannot be changed.');
+    if (['Cancelled', 'Canceled'].includes(old.status)) throw new Error('This order is cancelled, so its details cannot be changed.');
+
+    const was = old.clientSnapshot || {};
+    const str = (v) => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
+    const next = { ...was };
+    for (const k of ['name', 'company', 'email', 'alternateMobile', 'panNumber']) if (typeof data[k] === 'string') next[k] = str(data[k]);
+    if (typeof data.gstNumber === 'string') next.gstin = realGst(data.gstNumber) || 'Unregistered';
+    for (const k of ['billingAddress', 'shippingAddress']) if (hasAddress(data[k])) next[k] = cleanAddress(data[k]);
+
+    if (!next.name) throw new Error('The contact person is required.');
+    if (!hasAddress(next.billingAddress)) throw new Error('The billing address is required.');
+    if (next.email && !/^\S+@\S+\.\S+$/.test(next.email)) throw new Error('Check the email address.');
+    const gst = realGst(next.gstin);
+    if (gst !== realGst(was.gstin) && gst && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(gst)) throw new Error('Check the GST number (15 characters).');
+
+    const billing = (s) => JSON.stringify([s.company || '', realGst(s.gstin), s.panNumber || '', hasAddress(s.billingAddress) ? addressText(s.billingAddress) : '']);
+    if (billing(next) !== billing(was)) {
+      const Invoice = require('../../domains/sales/invoices/invoice.model');
+      const issued = await Invoice.findOne({ order: old._id, status: 'ISSUED' }).select('invoiceNumber').lean();
+      if (issued) throw new Error(`Invoice ${issued.invoiceNumber} is already issued, so the company, GST, PAN and billing address cannot change. The delivery address and contact details can.`);
+      next.address = ''; // rebuilt from the corrected address
+      finishSnapshot(next);
+    }
+
+    const order = await Order.findByIdAndUpdate(orderId, {
+      $set: { clientSnapshot: next },
+      $push: { timeline: { event: 'Client details corrected', detail: `Corrected by ${user.name}`, by: user._id, byRole: user.role, at: new Date() } },
+    }, { returnDocument: 'after', runValidators: true }).lean();
+    await auditWorkflow.trackUpdate('Order', orderId, user._id, old, order, reqContext);
+    return order;
+  }
+
   async deleteOrder(orderId, user, reqContext = {}) {
     const session = await mongoose.startSession();
     session.startTransaction();

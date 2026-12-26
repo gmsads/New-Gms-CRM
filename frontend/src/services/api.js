@@ -188,6 +188,7 @@ export const orderApi = {
   },
   create:         (data, token)     => api.post('/orders', data, token),
   update:         (id, data, token) => api.patch(`/orders/${id}`, data, token),
+  updateClient:   (id, data, token) => api.patch(`/orders/${id}/client-details`, data, token),
   delete:         (id, token)       => api.delete(`/orders/${id}`, token),
   bulkImport:     (data, token)     => runChunkedImport('/orders/bulk', data, token, true),
   confirm:        (id, token)       => api.post(`/orders/${id}/confirm`, {}, token),

@@ -89,7 +89,7 @@ const AddressFields = ({ prefix, title, address, onAddressChange, disabled, erro
   );
 };
 
-const CustomerInformationForm = ({ data = {}, onChange, readOnly = false, errors = {} }) => {
+const CustomerInformationForm = ({ data = {}, onChange, readOnly = false, lockPhone = false, errors = {} }) => {
   const handleChange = (field, value) => {
     if (readOnly) return;
     onChange(field, value);
@@ -165,7 +165,7 @@ const CustomerInformationForm = ({ data = {}, onChange, readOnly = false, errors
           <input
             value={data.phone || data.mobile || ''}
             onChange={(e) => handleChange('phone', e.target.value?.replace(/\D/g, "").slice(0, 10))}
-            disabled={readOnly}
+            disabled={readOnly || lockPhone}
             placeholder="10-digit mobile"
             className={`h-9 w-full rounded border ${errors.phone ? "border-red-500 bg-red-50" : "border-slate-300"} bg-white px-3 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500`}
           />

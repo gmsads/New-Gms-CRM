@@ -685,6 +685,15 @@ exports.update = async (req, res) => {
   }
 };
 
+exports.updateClientDetails = async (req, res) => {
+  try {
+    const order = await orderWorkflow.updateClientDetails(req.params.id, req.body, req.user, getReqContext(req));
+    res.json({ success: true, data: order });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
 exports.deleteOrder = async (req, res) => {
   try {
     const existing = await Order.findById(req.params.id);

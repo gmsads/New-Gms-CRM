@@ -82,6 +82,10 @@ const loadAndVerifyOrderAccess = async (req, res, next) => {
 router.patch('/:id/line-items/:itemIndex', can('orders:update'), ownSalesOrder, ctrl.updateLineItem);
 router.delete('/:id/line-items/:itemIndex', can('orders:update'), ownSalesOrder, ctrl.deleteLineItem);
 router.patch('/:id', can('orders:update'), loadAndVerifyOrderAccess, ctrl.update);
+// A wrong or missing address on an order that is already confirmed. Amounts, products and payments stay locked.
+router.patch('/:id/client-details',
+  authorize('SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'ADMIN'),
+  ownSalesOrder, ctrl.updateClientDetails);
 router.delete('/:id', can('orders:delete'), loadAndVerifyOrderAccess, ctrl.deleteOrder);
 router.post('/:id/payments', can('orders:update'), ownSalesOrder, ctrl.addPayment);
 

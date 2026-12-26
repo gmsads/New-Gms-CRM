@@ -119,6 +119,11 @@ const showFirstProblem = (ref) => setTimeout(() => ref.current?.querySelector('.
 const ORDER_EDITORS = ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'HR', 'DESIGNER', 'OPERATION_EXEC', 'OPERATION_MANAGER', 'ADMIN', 'MD_CEO'];
 export const canEditOrder = (order, user) => canModifyOrder(order, user) && ORDER_EDITORS.includes(user.role) && ['Draft', 'Pending_Approval'].includes(order.status);
 
+// After that, only the client's details can be corrected; amounts stay locked.
+const CLIENT_CORRECTORS = ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'ADMIN', 'MD_CEO', 'MD', 'CEO'];
+export const canCorrectClient = (order, user) => CLIENT_CORRECTORS.includes(user?.role) && !canEditOrder(order, user)
+  && !['Cancelled', 'Canceled'].includes(order?.status) && order?.orderType !== 'Historical';
+
 export const OrderList = ({
   orders = [],
   onCreateOrder,
@@ -2862,6 +2867,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
   const [showInvoicePreview, setShowInvoicePreview] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const [deletingOrder, setDeletingOrder] = useState(null);
+  const [correcting, setCorrecting] = useState(false);
 
   const fetchOrder = async () => {
     try {
@@ -3033,6 +3039,24 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
             </section>
           </div>
 
+          {/* Client */}
+          {user?.role !== 'DESIGNER' && <section className="mt-4 rounded-2xl border border-paper-200 bg-white p-4" aria-label="Client details">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className={sectionTitle}>Client details</h3>
+                {canCorrectClient(order, user) && (
+                  <button type="button" onClick={() => setCorrecting(true)} className="flex h-9 items-center gap-1.5 rounded-lg border border-ink-200 px-3 text-xs font-semibold text-ink-700 hover:bg-ink-50"><Edit className="h-3.5 w-3.5" /> Correct details</button>
+                )}
+              </div>
+              <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                {[['Billing address', customerAddress(order.clientSnapshot)], ['Delivery address', addressText(order.clientSnapshot?.shippingAddress)], ['GST number', realGst(order.clientSnapshot?.gstin)], ['Email', order.clientSnapshot?.email]].map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-xs text-paper-600">{label}</dt>
+                    <dd className="break-words font-medium text-paper-900">{value || 'Not given'}</dd>
+                  </div>
+                ))}
+              </dl>
+          </section>}
+
           {/* Items */}
           <section className="rounded-2xl border border-paper-200 bg-white" aria-label="Items">
             <div className="flex items-center justify-between px-4 pt-4">
@@ -3150,6 +3174,8 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
           }}
         />
       )}
+
+      {correcting && <ClientDetailsModal order={order} user={user} onClose={() => setCorrecting(false)} onSaved={() => { setCorrecting(false); fetchOrder(); }} />}
 
       {deletingOrder && (
         <DeleteOrderModal
@@ -3583,6 +3609,58 @@ export const DeleteOrderModal = ({ order, user, onClose, onSuccess }) => {
           <button onClick={handleDelete} disabled={loading} className="flex-1 h-11 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700 transition-colors disabled:opacity-70">
             {loading ? 'Deleting...' : 'Yes, Delete'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ClientDetailsModal = ({ order, user, onClose, onSaved }) => {
+  const [form, setForm] = useState(() => customerFormValues(order.clientSnapshot));
+  const [errors, setErrors] = useState({});
+  const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  const bodyRef = useRef(null);
+  const change = (field, value) => {
+    setForm((prev) => (typeof field === 'object' ? { ...prev, ...field } : { ...prev, [field]: value }));
+    setProblem('');
+  };
+  const save = async () => {
+    const found = customerErrors(form);
+    delete found.phone; // cannot be changed here
+    setErrors(found);
+    if (Object.keys(found).length) { showFirstProblem(bodyRef); return; }
+    setSaving(true);
+    try {
+      const { name, company, email, alternateMobile, gstNumber, panNumber } = form;
+      const res = await orderApi.updateClient(order._id || order.id, { name, company, email, alternateMobile, gstNumber, panNumber, ...customerAddresses(form) }, user.token);
+      if (!res.success) throw new Error(res.message);
+      onSaved();
+    } catch (err) {
+      setProblem(err.message || 'The details were not saved. Try again.');
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center modal-backdrop sm:items-center sm:px-4 sm:py-6">
+      <div role="dialog" aria-modal="true" aria-label="Correct client details" className="flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-paper-200 px-4 py-4 sm:px-6">
+          <div>
+            <h2 className="text-lg font-bold text-paper-900">Correct client details</h2>
+            <p className="mt-0.5 text-sm text-paper-600">Order {order.orderNumber}. Products, amounts, payments and the mobile number do not change.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-paper-600 hover:bg-paper-100"><X className="h-5 w-5" /></button>
+        </div>
+        <div ref={bodyRef} className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+          <CustomerInformationForm data={form} errors={errors} lockPhone onChange={change} />
+        </div>
+        <div className="border-t border-paper-200 px-4 pb-4 pt-1 sm:px-6">
+          <FormProblems errors={errors} />
+          {problem && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{problem}</p>}
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" onClick={onClose} className="h-11 rounded-xl border border-paper-200 px-5 text-sm font-semibold text-paper-700 hover:bg-paper-50">Cancel</button>
+            <button type="button" onClick={save} disabled={saving} className="h-11 rounded-xl bg-ink-700 px-5 text-sm font-semibold text-white hover:bg-ink-800 disabled:opacity-50">{saving ? 'Saving...' : 'Save details'}</button>
+          </div>
         </div>
       </div>
     </div>
