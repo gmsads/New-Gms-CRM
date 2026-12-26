@@ -1,3 +1,4 @@
+import { hasAddress } from '../../utils/customer';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, FileText, AlertCircle, MessageCircle, Send } from 'lucide-react';
@@ -459,8 +460,8 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
               {(() => {
                 const companyName = clientSnapshot.company || clientSnapshot.companyName || (clientSnapshot.name && !clientSnapshot.contactPerson ? clientSnapshot.name : '');
                 const contactPerson = clientSnapshot.contactPerson || clientSnapshot.contactPersonName || (clientSnapshot.company && clientSnapshot.name ? clientSnapshot.name : '');
-                const rawBillAddr = clientSnapshot.billingAddress || clientSnapshot.address || clientSnapshot.location || order.location || order.address || '';
-                const rawShipAddr = clientSnapshot.shippingAddress || order.shippingAddress || rawBillAddr;
+                const rawBillAddr = (hasAddress(clientSnapshot.billingAddress) && clientSnapshot.billingAddress) || clientSnapshot.address || clientSnapshot.location || order.location || order.address || '';
+                const rawShipAddr = (hasAddress(clientSnapshot.shippingAddress) && clientSnapshot.shippingAddress) || order.shippingAddress || rawBillAddr;
                 const billAddr = formatAddress(rawBillAddr);
                 const shipAddr = formatAddress(rawShipAddr);
                 const phone = clientSnapshot.phone || clientSnapshot.mobile || clientSnapshot.mobileNumber || clientSnapshot.alternateMobile || '';
@@ -512,8 +513,11 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                       const qty = Number(it.quantity || 1);
                       const unit = it.unit || 'PCS';
                       const rate = Number(it.unitPrice || it.rate || 0);
-                      const itemTax = Number(it.taxAmount || (qty * rate * 0.18));
-                      const itemAmt = Number(it.amount || (qty * rate));
+                      // An order's line amount includes GST; the invoice column is before GST and after discount.
+                      const off = Number(it.discount || 0);
+                      const isOrderLine = it.gstRate !== undefined;
+                      const itemAmt = isOrderLine ? qty * rate * (1 - off / 100) : Number(it.amount ?? (qty * rate));
+                      const itemTax = isOrderLine ? itemAmt * (Number(it.gstRate) / 100) : Number(it.taxAmount ?? (itemAmt * 0.18));
                       const desc = it.description || it.name || 'SERVICE ITEM';
                       const subDesc = it.details || it.notes || '';
 
@@ -522,6 +526,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                           <td className="py-3 px-3">
                             <span className="font-semibold text-slate-900 block">{desc}</span>
                             {subDesc && <span className="text-[11px] text-slate-600 font-normal block mt-0.5">{subDesc}</span>}
+                            {off > 0 && <span className="text-[11px] text-slate-600 font-normal block mt-0.5">Less discount {Number(off.toFixed(2))}%</span>}
                           </td>
                           <td className="py-3 px-3 text-center font-normal text-slate-900 whitespace-nowrap">
                             {qty} {unit}

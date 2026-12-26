@@ -1,3 +1,4 @@
+import { orderLinesFromQuotation } from '../../../utils/quotationToOrder';
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -89,39 +90,16 @@ const QuotationManagementList = () => {
         const orderPayload = {
           prospect: q.prospect?._id,
           quotation: q._id,
-          clientSnapshot: {
-            name: q.prospect?.name,
-            phone: q.prospect?.phone,
-            company: q.prospect?.company
-          },
-          lineItems: q.items.map(it => ({
-            description: it.name,
-            quantity: it.quantity,
-            unitPrice: it.unitCost,
-            discount: 0,
-            gstRate: 0,
-            amount: it.totalCost
-          })),
-          payment: {
-            rawSubtotal: q.subtotal,
-            discount: 0,
-            discountAmount: 0,
-            taxableAmount: q.subtotal,
-            cgst: 0,
-            sgst: 0,
-            igst: 0,
-            totalAmount: q.totalAmount,
-            advance: Math.round(q.totalAmount * 0.5), // Default 50% advance
-            paymentMethod: 'UPI',
-            requiresApproval: false
-          },
+          // Address, email and GST number are filled in by the server from the prospect.
+          clientSnapshot: { name: q.prospect?.name, phone: q.prospect?.phone, company: q.prospect?.company },
+          ...orderLinesFromQuotation(q),
           orderType: 'Standard'
         };
 
         const res = await orderApi.create(orderPayload, user.token);
         if (res.success) {
           // Update Quotation Status to Converted to Order
-          await quotationApi.updateStatus(q._id, { status: 'Converted to Order' }, user.token);
+          await quotationApi.updateStatus(q._id, { status: 'Converted to Order', orderId: res.data?._id }, user.token);
           alert('Successfully converted to order!');
           fetchQuotations();
         }

@@ -15,7 +15,7 @@ const TONE = {
  * One order, laid out for a sales executive: who it is for, where the job is,
  * how much is still to collect, and the next thing to do.
  */
-const OrderCard = ({ order, innerRef, canModify, showExec, isVerifier, onView, onUploadPayment, onEdit, onDelete, onVerify }) => {
+const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, onView, onUploadPayment, onEdit, onDelete, onVerify }) => {
   const p = getOrderProgress(order);
   const company = order.clientSnapshot?.company;
   const contact = order.clientSnapshot?.name || (typeof order.client === 'string' ? order.client : '') || '';
@@ -152,9 +152,9 @@ const OrderCard = ({ order, innerRef, canModify, showExec, isVerifier, onView, o
         )}
         {canModify && (
           <>
-            <button type="button" onClick={() => onEdit?.(order)} aria-label="Edit order" title="Edit order" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-paper-200 bg-white text-paper-600 hover:bg-paper-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400">
+            {canEdit && <button type="button" onClick={() => onEdit?.(order)} aria-label="Edit order" title="Edit order" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-paper-200 bg-white text-paper-600 hover:bg-paper-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400">
               <Edit className="h-4 w-4" />
-            </button>
+            </button>}
             <button type="button" onClick={() => onDelete?.(order)} aria-label="Delete order" title="Delete order" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stop-100 bg-white text-stop-600 hover:bg-stop-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stop-300">
               <Trash2 className="h-4 w-4" />
             </button>

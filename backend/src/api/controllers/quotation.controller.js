@@ -57,7 +57,7 @@ exports.list = async (req, res) => {
     const hasPagination = page !== undefined || limit !== undefined;
     
     let query = Quotation.find(filter)
-      .populate('prospect', 'name phone company')
+      .populate('prospect', 'name phone company email address billingAddress shippingAddress shippingSameAsBilling gstNumber panNumber requirement.location')
       .populate('executive', 'name')
       .sort({ createdAt: -1 });
 

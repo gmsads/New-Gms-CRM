@@ -15,6 +15,8 @@ const safeBody = require('../../utils/safeBody');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
 const attention = require('../../services/orderAttention');
 const orderGroups = require('../../services/orderGroups');
+const { applyDesignChoice } = require('../../domains/orders/designChoice');
+const { hasAddress, realGst, fillSnapshotFromProspect, finishSnapshot, missingOnProspect } = require('../../utils/customerDetails');
 const { readOrders, employeeFinder } = require('../../services/orderImport.service');
 
 const getReqContext = (req) => ({
@@ -145,12 +147,13 @@ exports.list = async (req, res) => {
     if (and.length) filter.$and = [...(filter.$and || []), ...and];
 
     if (search) {
-      filter.$or = [
+      // Added to the filters above, never in place of them: a designer's own-jobs limit is an $or too.
+      filter.$and = [...(filter.$and || []), { $or: [
         { orderNumber: { $regex: escapeRegex(search), $options: 'i' } },
         { 'clientSnapshot.name': { $regex: escapeRegex(search), $options: 'i' } },
         { 'clientSnapshot.company': { $regex: escapeRegex(search), $options: 'i' } },
         { 'clientSnapshot.phone': { $regex: escapeRegex(search), $options: 'i' } },
-      ];
+      ] }];
     }
 
     let totalCount = 0;
@@ -240,12 +243,36 @@ exports.searchClient = async (req, res) => {
       filter.salesExec = { $in: accessibleIds.map(id => new mongoose.Types.ObjectId(id)) };
     }
 
-    const order = await Order.findOne(filter)
-      .populate('salesExec', 'name email role')
-      .lean();
+    // The prospect holds the latest details; the newest order fills in anything it lacks.
+    const who = [];
+    if (phone) who.push({ phone });
+    if (company) who.push({ company: { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
+    const pFilter = { $and: [{ $or: who }] };
+    if (accessibleIds) pFilter.$and.push({ $or: [{ assignedTo: { $in: accessibleIds } }, { createdBy: { $in: accessibleIds } }] });
 
-    if (!order) return res.json({ success: true, found: false });
-    res.json({ success: true, found: true, data: { ...order.clientSnapshot, clientType: order.orderType } });
+    const [order, prospect] = await Promise.all([
+      Order.findOne(filter).sort({ createdAt: -1 }).lean(),
+      Prospect.findOne(pFilter).sort({ updatedAt: -1 }).lean(),
+    ]);
+    if (!order && !prospect) return res.json({ success: true, found: false });
+
+    const snap = order?.clientSnapshot || {};
+    const samePerson = !order || !prospect || snap.phone === prospect.phone;
+    if (!prospect || !samePerson) {
+      const data = order ? { ...snap, clientType: order.orderType } : null;
+      return res.json({ success: true, found: true, data });
+    }
+    const data = {
+      prospectId: prospect._id,
+      name: prospect.name, phone: prospect.phone, clientType: prospect.clientType,
+      requirement: { location: prospect.requirement?.location },
+      address: prospect.address,
+      ...missingOnProspect({}, prospect),
+      shippingSameAsBilling: prospect.shippingSameAsBilling,
+      ...missingOnProspect(prospect, snap),
+    };
+    if (!hasAddress(data.billingAddress) && !data.address && snap.address) data.address = snap.address;
+    res.json({ success: true, found: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -354,6 +381,11 @@ exports.bulkImport = async (req, res) => {
   }
 };
 
+const canSeeProspect = async (user, p) => {
+  const ids = await getAccessibleUserIds(user);
+  return !ids || [p.assignedTo, p.createdBy].some((id) => id && ids.includes(String(id)));
+};
+
 // ── POST /api/orders ──────────────────────────────────────────────────────────
 exports.create = async (req, res) => {
   try {
@@ -402,7 +434,7 @@ exports.create = async (req, res) => {
         phone: body.phone || body.clientSnapshot?.phone || body.clientPhone,
         alternateMobile: body.alternateMobile || body.clientSnapshot?.alternateMobile,
         email: body.email || body.clientSnapshot?.email || body.clientEmail,
-        gstNumber: body.gstNumber || body.clientSnapshot?.gstin,
+        gstNumber: realGst(body.gstNumber) || realGst(body.clientSnapshot?.gstin) || undefined,
         panNumber: body.panNumber || body.clientSnapshot?.panNumber,
         company: body.company || body.clientSnapshot?.company || body.clientCompany,
         billingAddress: body.billingAddress || body.clientSnapshot?.billingAddress,
@@ -422,46 +454,27 @@ exports.create = async (req, res) => {
         }
       }
 
+      // Whatever the form left empty comes from the prospect, and the other way round.
+      const linked = mongoose.isValidObjectId(prospectId) ? await Prospect.findById(prospectId) : null;
+      if (body.prospect && !linked) throw new Error('This prospect was not found. Search for the client again.');
+      const mine = linked && await canSeeProspect(req.user, linked);
+      if (body.clientSnapshot) {
+        if (mine) fillSnapshotFromProspect(body.clientSnapshot, linked);
+        finishSnapshot(body.clientSnapshot);
+      }
+
       const order = new Order({
         ...body,
+        // The form sends a choice here, not a stored status; applyDesignChoice sets the real one.
+        designStatus: undefined,
         prospect: prospectId,
         client: clientId,
         salesExec: req.user._id,
         status: 'Draft',
       });
 
-      // Map design status from frontend
-      if (body.designStatus === 'Need Design') {
-        order.designRequired = true;
-        order.designStatus   = 'Pending';
-        order.lineItems.forEach(item => {
-          if (!item.designerWorkflow) item.designerWorkflow = {};
-          item.designerWorkflow.workflowType = 'DESIGN_CREATED';
-          item.designerWorkflow.currentStatus = 'Assigned';
-        });
-      } else if (body.designStatus === 'Design Provided') {
-        order.designRequired = true; // Still required so it goes to designer for check
-        order.designStatus   = 'Pending';
-        
-        order.lineItems.forEach((item, idx) => {
-          if (!item.designerWorkflow) item.designerWorkflow = {};
-          item.designerWorkflow.workflowType = 'CLIENT_UPLOADED';
-          item.designerWorkflow.currentStatus = 'Assigned';
-          
-          // Attach item specific uploaded design file, or fall back to order root designFileUrl for idx === 0
-          const fileUrlToUse = item.designFileUrl || (idx === 0 ? body.designFileUrl : null);
-          if (fileUrlToUse) {
-            item.designFileUrl = fileUrlToUse;
-            if (!item.serviceFiles) item.serviceFiles = [];
-            item.serviceFiles.push({
-              type: 'CLIENT_UPLOAD',
-              fileUrl: fileUrlToUse,
-              uploadedBy: req.user._id,
-              uploadedAt: new Date()
-            });
-          }
-        });
-      }
+      // "Need Design" / "Design Provided" from the form
+      applyDesignChoice(order, body.designStatus, { userId: req.user._id, rootFile: body.designFileUrl });
 
       // Snapshot client info
       if (!order.clientSnapshot?.name) {
@@ -509,6 +522,11 @@ exports.create = async (req, res) => {
 
       await session.commitTransaction();
       session.endSession();
+
+      if (mine && order.clientSnapshot?.phone === linked.phone) {
+        const missing = missingOnProspect(linked, order.clientSnapshot.toObject ? order.clientSnapshot.toObject() : order.clientSnapshot);
+        if (Object.keys(missing).length) await Prospect.updateOne({ _id: linked._id }, { $set: missing }).catch((e) => console.error('[ORDER_CREATE] Prospect details not filled in:', e.message));
+      }
 
       // Asked on the order form. Saved before confirming, because confirming sends the first message.
       if (body.whatsappOptIn === true) {
@@ -658,6 +676,9 @@ exports.update = async (req, res) => {
           item.designFileUrl = await saveBase64ToFileIfDataUrl(item.designFileUrl, 'orders/designs', req);
         }
       }
+    }
+    if (req.body.isPO && req.body.poDocument) {
+      req.body.poDocument = await saveBase64ToFileIfDataUrl(req.body.poDocument, 'orders/po', req);
     }
     const order = await orderWorkflow.updateOrder(req.params.id, req.body, req.user, getReqContext(req));
     res.json({ success: true, data: order });

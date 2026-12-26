@@ -31,7 +31,7 @@ const CAN_SEND = {
   quotation: [...MANAGEMENT, ...SALES_SCOPED],
   invoice: [...MANAGEMENT, 'ACCOUNTS', ...SALES_SCOPED],
 };
-const PROSPECT_FIELDS = 'name phone email company companyName businessName contactPerson address billingAddress shippingAddress location state placeOfSupply gstin gstNumber mobile';
+const PROSPECT_FIELDS = 'name phone email company companyName businessName contactPerson address billingAddress shippingAddress location state placeOfSupply gstin gstNumber panNumber mobile';
 
 const money = (n) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -355,6 +355,7 @@ const INVOICE_TO_VIEW = (inv, order) => {
       description: li.description,
       quantity: li.quantity,
       unitPrice: li.rate,
+      discount: li.discount || 0,
       taxAmount: li.gstAmount || 0,
       amount: li.taxableValue ?? (Number(li.quantity || 0) * Number(li.rate || 0)),
     })),

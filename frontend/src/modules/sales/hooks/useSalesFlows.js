@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { prospectApi, orderApi, paymentApi, brochureApi } from '../../../services/api';
+import { customerAddresses, realGst } from '../../../utils/customer';
 
 export const useProspectFlow = (user, onSaved) => {
   const [showPhoneSearch, setShowPhoneSearch] = useState(false);
@@ -28,17 +29,31 @@ export const useProspectFlow = (user, onSaved) => {
 
   const handleProspectSubmit = async (formData) => {
     try {
+      const existing = showCreateProspect?._id || showCreateProspect?.id ? showCreateProspect : null;
+      const old = existing?.requirement && typeof existing.requirement === 'object' ? existing.requirement : {};
+      const { billingAddress, shippingAddress, shippingSameAsBilling } = customerAddresses(formData);
+      const place = (a) => [a?.city, a?.state].filter(Boolean).join(', ');
+      // A site location noted during the call stays, unless the city or state was changed here.
+      const location = old.location && place(existing.billingAddress) === place(billingAddress) ? old.location : place(billingAddress);
       const payload = {
         name: formData.name,
         company: formData.company,
         phone: formData.phone,
+        alternateMobile: formData.alternateMobile || '',
+        email: (formData.email || '').trim(),
+        gstNumber: realGst(formData.gstNumber),
+        panNumber: (formData.panNumber || '').trim(),
+        billingAddress,
+        shippingAddress,
+        shippingSameAsBilling,
         source: formData.source,
         priority: formData.priority,
         clientType: formData.clientType,
         requirement: { 
+          ...old, // quantity, timeline and the rest noted on the call
           service: formData.products ? formData.products.join(', ') : '', 
           notes: formData.notes, 
-          location: formData.location || (formData.billingAddress ? `${formData.billingAddress.city || ''}, ${formData.billingAddress.state || ''}`.replace(/^, | , $/g, '') : ''), 
+          location,
           budget: formData.budget 
         },
         nextFollowUpDate: formData.nextFollowUpDate || undefined,
@@ -122,7 +137,8 @@ export const useProspectFlow = (user, onSaved) => {
       await brochureApi.send({ 
         brochureId: brochure._id, 
         clientPhone: prospect.phone,
-        clientName: prospect.name 
+        clientName: prospect.name,
+        prospectId: prospect._id || prospect.id
       }, user?.token);
       
       setToastMsg(`Catalog "${brochure.title}" sent successfully!`);
@@ -136,6 +152,7 @@ export const useProspectFlow = (user, onSaved) => {
   };
 
   return { 
+    onSaved,
     showPhoneSearch, setShowPhoneSearch, 
     showProspectDetails, setShowProspectDetails, 
     showCreateProspect, setShowCreateProspect, 
@@ -213,7 +230,8 @@ export const useOrderFlow = (user, onSaved) => {
     }
   };
 
-  return { 
+  return {
+    fetch: onSaved, 
     showOrderSearch, setShowOrderSearch, 
     showOrderClientDetails, setShowOrderClientDetails, 
     showCreateOrder, setShowCreateOrder, 

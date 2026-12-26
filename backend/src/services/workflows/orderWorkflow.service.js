@@ -9,6 +9,8 @@ const domainEvents = require('../../core/events/domainEvents');
 const mongoose = require('mongoose');
 const safeBody = require('../../utils/safeBody');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
+const { isDesignChoice, applyDesignChoice, mergeLineItems } = require('../../domains/orders/designChoice');
+const { finishSnapshot } = require('../../utils/customerDetails');
 
 class OrderWorkflowService {
   async confirmOrder(orderId, user, reqContext = {}) {
@@ -85,9 +87,36 @@ class OrderWorkflowService {
       // approvals). Dotted keys are checked by their root, so "paymentRecords.0.status" is dropped too.
       const sanitizedUpdate = safeBody(data, { deny: ORDER_SERVER_FIELDS });
 
+      // The edit form sends a design choice, not a stored status (it used to make every edit fail).
+      const designChoice = isDesignChoice(sanitizedUpdate.designStatus) ? sanitizedUpdate.designStatus : null;
+      if (designChoice) delete sanitizedUpdate.designStatus;
+      if (Array.isArray(sanitizedUpdate.lineItems)) {
+        if (!sanitizedUpdate.lineItems.length) throw new Error('An order needs at least one product or service.');
+        sanitizedUpdate.lineItems = mergeLineItems(oldOrder.lineItems, sanitizedUpdate.lineItems);
+      }
+      // Details the form does not show stay as they were.
+      if (sanitizedUpdate.clientSnapshot && typeof sanitizedUpdate.clientSnapshot === 'object') {
+        sanitizedUpdate.clientSnapshot = finishSnapshot({ ...oldOrder.clientSnapshot, ...sanitizedUpdate.clientSnapshot });
+      }
+
       const order = await Order.findByIdAndUpdate(orderId, { $set: sanitizedUpdate }, { new: true, runValidators: true, session });
+      applyDesignChoice(order, designChoice, {
+        userId: user._id, rootFile: sanitizedUpdate.designFileUrl,
+        keepIds: new Set((oldOrder.lineItems || []).map((l) => String(l._id))),
+      });
       order.addTimelineEvent('Order Updated', `Updated by ${user.name}`, user);
       await order.save({ session });
+
+      // An approval still waiting must show the new amount.
+      if (order.grandTotal !== oldOrder.grandTotal) {
+        const OrderApproval = require('../../domains/approvals/approval.model');
+        const paid = order.paymentRecords.filter((p) => p.status !== 'Rejected').reduce((t, p) => t + p.amount, 0);
+        await OrderApproval.updateMany({ order: order._id, status: 'Pending' }, { $set: {
+          grandTotal: order.grandTotal,
+          clientName: order.clientSnapshot?.name || 'Unknown',
+          advancePct: order.grandTotal > 0 ? Number(((paid / order.grandTotal) * 100).toFixed(2)) : 0,
+        } }, { session });
+      }
 
       await auditWorkflow.trackUpdate('Order', orderId, user._id, oldOrder, order.toObject(), reqContext);
       

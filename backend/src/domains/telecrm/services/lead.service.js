@@ -6,6 +6,7 @@ const LeadFollowup = require('../models/leadFollowup.model');
 const Prospect = require('../../sales/prospects/prospect.model');
 const Order = require('../../orders/order.model');
 const customerMatchingService = require('../../../services/customerMatching.service');
+const { hasAddress, cleanAddress, missingOnProspect } = require('../../../utils/customerDetails');
 
 /**
  * LeadService
@@ -485,8 +486,13 @@ class LeadService {
       alternateMobile: lead.alternatePhone,
       email: lead.email,
       company: lead.companyName,
-      location: lead.city ? `${lead.city}, ${lead.state || ''}`.trim() : undefined,
+      location: lead.city || undefined,
     };
+    const address = { line1: lead.address, city: lead.city, district: lead.district, state: lead.state, pincode: lead.pincode };
+    if (hasAddress(address)) {
+      customerData.billingAddress = cleanAddress(address);
+      customerData.shippingAddress = cleanAddress(address);
+    }
     
     let prospect;
     const matchResult = await customerMatchingService.ensureUniqueCustomer(customerData, actor._id);
@@ -521,6 +527,12 @@ class LeadService {
        prospect.assignedTo = lead.assignedEmployee || actor._id;
        prospect.remarks = lead.lastRemark || `Converted from Lead ${lead.leadNumber}`;
        await prospect.save();
+    }
+
+    // Already a prospect or a client: add only what is missing there, never replace it.
+    if (prospect && !matchResult.isNew) {
+      const missing = missingOnProspect(prospect, customerData);
+      if (Object.keys(missing).length) { prospect.set(missing); await prospect.save(); }
     }
 
     // Carry what the client needs (captured on the call outcome pop-up) into the prospect.

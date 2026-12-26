@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, CheckCircle2, XCircle, Clock, Eye, ShoppingCart, Calendar, User, RefreshCw, IndianRupee, Package } from 'lucide-react';
 import { approvalApi, leaveApi, orderApi, paymentApi } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
+import { OrderDetailsModal } from '../components/Panels';
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 const TABS = [
@@ -65,6 +66,7 @@ const ApprovalsTerminal = () => {
   const [statusFilter, setStatusFilter]     = useState('Pending');
   const [selectedLeave, setSelectedLeave]   = useState(null);
   const [notes, setNotes]                   = useState('');
+  const [openOrderId, setOpenOrderId]       = useState(null);
 
   const canReviewLeaves = ['HR', 'ADMIN', 'MD_CEO'].includes(user.role);
 
@@ -249,6 +251,12 @@ const ApprovalsTerminal = () => {
                       <CheckCircle2 className="h-4 w-4" />
                       <span className="text-[10px] font-black uppercase tracking-widest">Approved</span>
                     </div>
+                  )}
+                  {/* A waiting order is not in the Orders list, so it is opened and corrected from here. */}
+                  {app.order && (
+                    <button type="button" onClick={() => setOpenOrderId(app.order._id || app.order)} className="mt-2 flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                      <Eye className="h-4 w-4" /> Open order
+                    </button>
                   )}
                 </div>
               </Card>
@@ -523,6 +531,8 @@ const ApprovalsTerminal = () => {
           </div>
         </div>
       )}
+
+      {openOrderId && <OrderDetailsModal orderId={openOrderId} hideVerification onClose={() => { setOpenOrderId(null); fetchData(); }} />}
     </div>
   );
 };

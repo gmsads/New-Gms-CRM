@@ -11,7 +11,7 @@ class AppointmentRepository extends BaseRepository {
       populate: [
         { path: 'createdBy', select: 'name' },
         { path: 'assignedTo', select: 'name role' },
-        { path: 'prospect', select: 'name company phone status requirement' }
+        { path: 'prospect', select: 'name company phone status stage clientType requirement email alternateMobile address billingAddress shippingAddress shippingSameAsBilling gstNumber panNumber' }
       ],
       sort: { date: 1, time: 1 },
       lean: true

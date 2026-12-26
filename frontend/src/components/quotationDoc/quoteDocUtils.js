@@ -1,3 +1,4 @@
+import { hasAddress } from '../../utils/customer';
 // Turns a saved quotation + company branding into one clean model that the
 // quotation document renders. No invented values: if admin hasn't saved a
 // GSTIN or bank account, the document simply leaves that line out.
@@ -138,8 +139,8 @@ export const quoteFrom = (quotation = {}, brand) => {
   const p = quotation.prospect && typeof quotation.prospect === 'object' ? quotation.prospect : (quotation.clientSnapshot || {});
   const company = clean(p.company || p.companyName || p.businessName) || '';
   const person = clean(p.contactPerson || p.contactPersonName || p.name) || '';
-  const billTo = formatAddress(p.billingAddress || p.address || p.location);
-  const shipRaw = formatAddress(p.shippingAddress);
+  const billTo = formatAddress(hasAddress(p.billingAddress) ? p.billingAddress : (p.address || p.location || p.requirement?.location));
+  const shipRaw = hasAddress(p.shippingAddress) ? formatAddress(p.shippingAddress) : '';
   const gstin = clean(p.gstin || p.gstNumber || '').toUpperCase();
 
   const items = (quotation.items || []).map((it) => {
@@ -167,7 +168,7 @@ export const quoteFrom = (quotation = {}, brand) => {
   const taxRate = Number(quotation.tax?.rate) || 18;
   const taxAmount = !taxOn ? 0 : (quotation.tax?.amount !== undefined ? Number(quotation.tax.amount) : (taxable * taxRate) / 100);
 
-  const clientState = stateFromGstin(gstin) || clean(p.placeOfSupply || p.state) || '';
+  const clientState = stateFromGstin(gstin) || clean(p.placeOfSupply || p.state || p.billingAddress?.state) || '';
   const interState = Boolean(brand.state && clientState && clientState.toLowerCase() !== brand.state.toLowerCase());
 
   const exact = taxable + taxAmount;

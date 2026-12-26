@@ -9,6 +9,13 @@ const normalizeStr = (str) => {
   return str.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 };
 
+// The same letters and digits in the same order, ignoring spaces, dots and dashes. It used to allow anything
+// in between, so "Om Ads" matched "Global Media Ads Hub" and orders were linked to the wrong client.
+const sameText = (norm, whole = true) => {
+  const body = norm.split('').join('[^a-z0-9]*');
+  return new RegExp(whole ? `^[^a-z0-9]*${body}[^a-z0-9]*$` : `(^|[^a-z0-9])${body}([^a-z0-9]|$)`, 'i');
+};
+
 /**
  * Normalizes mobile number (removes +91, spaces, dashes)
  */
@@ -107,7 +114,7 @@ class CustomerMatchingService {
     if (companyNorm && phone) {
       // Need a bit more manual checking for company normalization, or regex search
       // Using regex for simple 'like' match
-      const companyRegex = new RegExp(companyNorm.split('').join('.*?'), 'i');
+      const companyRegex = sameText(companyNorm);
       const result = await queryBoth({
         company: { $regex: companyRegex },
         $or: [
@@ -123,8 +130,8 @@ class CustomerMatchingService {
     // 5. Company + City Match (Weaker, but possible)
     if (companyNorm && cityNorm) {
       // Since city could be in billingAddress.city or location
-      const companyRegex = new RegExp(companyNorm.split('').join('.*?'), 'i');
-      const cityRegex = new RegExp(cityNorm.split('').join('.*?'), 'i');
+      const companyRegex = sameText(companyNorm);
+      const cityRegex = sameText(cityNorm, false);
       
       const result = await queryBoth({
         company: { $regex: companyRegex },

@@ -175,6 +175,7 @@ const ModalsRenderer = ({ prospectFlow, orderFlow, user, hideVerification }) => 
         onSaved={() => {
           prospectFlow.setToastMsg('Appointment scheduled!');
           setTimeout(() => prospectFlow.setToastMsg(null), 3000);
+          prospectFlow.onSaved?.();
         }} 
       />
     )}

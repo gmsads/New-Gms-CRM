@@ -4,6 +4,13 @@ const Prospect = require('../../domains/sales/prospects/prospect.model');
 const auditWorkflow = require('./auditWorkflow.service');
 const documentNumberingService = require('../documentNumbering.service');
 
+// GST only when "Add GST" was ticked. It used to be forced to 0 here, so saving such a quotation was refused.
+const taxFor = (tax, taxable) => {
+  if (!tax || tax.enabled !== true) return { enabled: false, rate: 0, cgst: 0, sgst: 0, amount: 0 };
+  const amount = Number((taxable * 0.18).toFixed(2));
+  return { enabled: true, rate: 18, cgst: amount / 2, sgst: amount / 2, amount };
+};
+
 class QuotationWorkflowService {
   async createQuotation(data, creatorId, reqContext = {}) {
     const quoteData = { ...data, executive: creatorId };
@@ -34,7 +41,8 @@ class QuotationWorkflowService {
     }
 
     const computedTaxableAmount = totalBeforeDiscount - computedDiscountAmount;
-    const computedGstAmount = 0; // Tax is 0 as per requirements
+    const tax = taxFor(quoteData.tax, computedTaxableAmount);
+    const computedGstAmount = tax.amount;
     const computedFinalTotal = computedTaxableAmount + computedGstAmount;
 
     // Validate payload against server calculation
@@ -44,7 +52,7 @@ class QuotationWorkflowService {
 
     quoteData.subtotal = computedSubtotal;
     quoteData.totalAmount = computedFinalTotal;
-    quoteData.tax = { enabled: false, rate: 0, cgst: 0, sgst: 0, amount: 0 };
+    quoteData.tax = tax;
 
     // Check if approval is required
     const hasCustomPrice = quoteData.items?.some(i => i.isCustomPrice);
@@ -164,10 +172,11 @@ class QuotationWorkflowService {
     }
 
     const computedTaxableAmount = totalBeforeDiscount - computedDiscountAmount;
-    const computedFinalTotal = computedTaxableAmount; // Tax is 0
+    const tax = taxFor(data.tax || oldQuotation.tax, computedTaxableAmount);
+    const computedFinalTotal = computedTaxableAmount + tax.amount;
 
     data.totalAmount = computedFinalTotal;
-    data.tax = { enabled: false, rate: 0, cgst: 0, sgst: 0, amount: 0 };
+    data.tax = tax;
     data.updatedBy = actorId;
     data.lastModifiedAt = new Date();
 

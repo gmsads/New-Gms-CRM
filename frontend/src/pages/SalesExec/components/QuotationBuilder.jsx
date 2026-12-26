@@ -1,3 +1,4 @@
+import { customerAddress } from '../../../utils/customer';
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, Settings, Search, Plus, Trash2, Calendar, Phone, Mail, ShoppingBag, Eye, Printer, MessageCircle } from 'lucide-react';
@@ -63,7 +64,7 @@ const QuotationBuilder = ({ prospect, onClose, onSave }) => {
   const [clientPanNumber, setClientPanNumber] = useState(prospect?.panNumber || '');
   const [clientCompany, setClientCompany] = useState(prospect?.company || prospect?.companyName || prospect?.name || '');
   const [clientContactPerson, setClientContactPerson] = useState(prospect?.contactPerson || prospect?.contactPersonName || (prospect?.company ? prospect?.name : '') || '');
-  const [clientAddress, setClientAddress] = useState(prospect?.address || prospect?.location || prospect?.billingAddress || '');
+  const [clientAddress, setClientAddress] = useState(customerAddress(prospect));
   const [clientPhone, setClientPhone] = useState(prospect?.phone || prospect?.mobile || prospect?.mobileNumber || '');
   
   const [template, setTemplate] = useState(null);
@@ -398,6 +399,8 @@ Sales Executive`;
         contactPersonName: clientContactPerson,
         name: clientContactPerson || clientCompany,
         address: clientAddress,
+        // Typed here for this paper, so it replaces the saved address on it.
+        ...(clientAddress !== customerAddress(prospect) && { billingAddress: undefined }),
         phone: clientPhone,
         gstin: clientGstNumber || prospect?.gstin || prospect?.gstNumber || '',
         panNumber: clientPanNumber || prospect?.panNumber || ''

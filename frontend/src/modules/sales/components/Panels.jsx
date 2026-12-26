@@ -2,6 +2,7 @@ import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { toTitleCase } from '../../../utils/stringUtils';
+import { addressText, customerAddress, customerAddresses, customerErrors, customerFormValues, isOtherState, realGst } from '../../../utils/customer';
 import {
   Calendar, CheckCircle, Clock, MapPin, ShieldCheck,
   Plus, X, Upload, Printer, IndianRupee, AlertCircle, FileText, MessageCircle, Image, Link, Edit, Trash2, XCircle, AlertTriangle, Quote, User, Phone, Eye, ShoppingBag, RefreshCw, Filter, Search
@@ -98,6 +99,24 @@ export const canModifyOrder = (order, user) => {
   const ageInMs = new Date() - new Date(order.createdAt || order.date);
   return ageInMs <= 24 * 60 * 60 * 1000;
 };
+
+// A form longer than the screen hid its own errors: the button seemed to do nothing. These name
+// what is missing beside the button, and bring the first one into view.
+const PROBLEM_NAMES = {
+  company: 'Company name', name: 'Contact person', phone: 'Mobile number', alternateMobile: 'Alternate mobile', email: 'Email', gstNumber: 'GST number', panNumber: 'PAN number',
+  billingCity: 'Billing city', billingPincode: 'Billing pincode', shippingCity: 'Shipping city', shippingPincode: 'Shipping pincode',
+  source: 'Lead from', priority: 'Prospect type', nextFollowUpDate: 'Follow-up date', products: 'Products / services needed',
+  orderType: 'Client type', deliveryDate: 'Delivery date', poNumber: 'PO number', poDate: 'PO date', poDocument: 'PO document', advance: 'Advance amount', paymentProof: 'Payment proof', designFile: 'Design file',
+};
+const FormProblems = ({ errors }) => {
+  const names = [...new Set(Object.keys(errors || {}).filter((k) => errors[k]).map((k) => PROBLEM_NAMES[k] || (k.startsWith('item_') ? 'Product details' : k.startsWith('designFile_') ? 'Design file' : k)))];
+  if (!names.length) return null;
+  return <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Please check: {names.join(', ')}</p>;
+};
+const showFirstProblem = (ref) => setTimeout(() => ref.current?.querySelector('.border-red-500, .text-red-500, .text-red-600')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+
+// The server accepts edits only until the order is confirmed, so the button is shown only then.
+export const canEditOrder = (order, user) => canModifyOrder(order, user) && ['Draft', 'Pending_Approval'].includes(order.status);
 
 export const OrderList = ({
   orders = [],
@@ -316,7 +335,7 @@ export const OrderList = ({
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-400" />
               <input
                 value={search} onChange={e => setSearch(e.target.value)}
-                placeholder="Search order or client"
+                placeholder="Search order, client or phone"
                 aria-label="Search orders"
                 className="h-11 w-full rounded-xl border border-paper-200 bg-paper-50 pl-9 pr-9 text-sm outline-none focus:border-ink-500 focus:bg-white focus:ring-1 focus:ring-ink-500"
               />
@@ -385,7 +404,7 @@ export const OrderList = ({
           <div className="mb-4 relative hidden sm:block">
             <input
               value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Search by order ID, client name..."
+              placeholder="Search by order ID, client, business or phone"
               className="h-11 w-full rounded-full border border-slate-300 px-5 text-sm outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 placeholder:text-slate-400 bg-white shadow-sm"
             />
             {search && (
@@ -475,6 +494,7 @@ export const OrderList = ({
                 key={order._id || order.id || i}
                 order={order}
                 canModify={canModifyOrder(order, user)}
+                canEdit={canEditOrder(order, user)}
                 showExec={!['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user?.role)}
                 isVerifier={isVerifier}
                 onView={onViewDetails}
@@ -904,7 +924,8 @@ export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose
             { label: 'Business Name', value: client.company || client.businessName || 'N/A' },
             { label: 'Contact Person', value: client.name || client.contactPerson || 'N/A' },
             { label: 'Phone Number', value: client.phone || 'N/A' },
-            { label: 'Location', value: client.location || 'N/A' },
+            { label: 'Address', value: customerAddress(client) || 'N/A' },
+            { label: 'GST Number', value: realGst(client.gstNumber || client.gstin) || 'N/A' },
             { label: 'Client Type', value: client.clientType || 'N/A' },
           ].map((field, i) => (
             <div key={i}>
@@ -943,6 +964,7 @@ const RENEWAL_OF = { retail: 'renewal', agent: 'agentRenewal', corporate: 'corpo
 
 // ─── Create Order Modal ───────────────────────────────────────────────────────
 export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, existingOrder }) => {
+  const formRef = useRef(null);
   const getDefaultDeliveryDate = () => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
@@ -961,18 +983,10 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     executiveName: existingOrder?.salesExec?.name || executiveName || '',
     orderDate: existingOrder?.invoiceDate ? existingOrder.invoiceDate.split('T')[0] : (existingOrder?.createdAt ? existingOrder.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
     orderType: existingOrder?.orderType || getInitialOrderType(client?.clientType),
-    hasGst: existingOrder?.clientSnapshot?.gstin && existingOrder.clientSnapshot.gstin !== 'Unregistered',
-    gstNumber: existingOrder?.clientSnapshot?.gstin !== 'Unregistered' ? (existingOrder?.clientSnapshot?.gstin || '') : '',
-    panNumber: existingOrder?.clientSnapshot?.panNumber || '',
-    company: existingOrder?.clientSnapshot?.company || client?.company || client?.businessName || '',
-    name: existingOrder?.clientSnapshot?.name || existingOrder?.clientSnapshot?.contactPerson || client?.name || client?.contactPerson || '',
-    phone: existingOrder?.clientSnapshot?.phone || client?.phone || '',
-    location: existingOrder?.clientSnapshot?.address || existingOrder?.clientSnapshot?.billingAddress?.city || client?.location || client?.requirement?.location || '',
-    state: existingOrder?.clientSnapshot?.state || existingOrder?.clientSnapshot?.billingAddress?.state || 'Telangana',
-    pincode: existingOrder?.clientSnapshot?.pincode || existingOrder?.clientSnapshot?.billingAddress?.pincode || '',
+    ...customerFormValues(existingOrder?.clientSnapshot || client),
     birthDate: '',
     anniversaryDate: '',
-    designStatus: 'Design Provided',
+    designStatus: existingOrder?.lineItems?.length && !existingOrder.lineItems.some(li => li.designerWorkflow?.workflowType === 'CLIENT_UPLOADED') ? 'Need Design' : 'Design Provided',
     deliveryDate: existingOrder?.deliveryDate ? existingOrder.deliveryDate.split('T')[0] : getDefaultDeliveryDate(),
   });
 
@@ -1075,11 +1089,16 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   const [poDate, setPoDate] = useState(existingOrder?.poDate ? existingOrder.poDate.split('T')[0] : '');
   const [poDocument, setPoDocument] = useState(existingOrder?.poDocument || null);
 
-  const initialGst = existingOrder ? (existingOrder.payment?.cgst > 0 || existingOrder.payment?.igst > 0) : false;
+  // GST and discount are kept on the order's lines.
+  const savedLines = existingOrder?.lineItems || [];
+  const initialGst = savedLines.some(li => Number(li.gstRate) > 0);
   const [applyGst, setApplyGst] = useState(initialGst);
 
-  const initialDiscount = existingOrder?.payment?.discount ||
-    (existingOrder?.payment?.discountAmount && existingOrder?.payment?.rawSubtotal ? (existingOrder.payment.discountAmount / existingOrder.payment.rawSubtotal) * 100 : 0);
+  const lineBase = li => Number(li.quantity || 0) * Number(li.unitPrice || 0);
+  const savedBase = savedLines.reduce((t, li) => t + lineBase(li), 0);
+  const initialDiscount = savedLines.every(li => Number(li.discount || 0) === Number(savedLines[0].discount || 0))
+    ? Number(savedLines[0]?.discount || 0)
+    : (savedBase > 0 ? savedLines.reduce((t, li) => t + lineBase(li) * Number(li.discount || 0), 0) / savedBase : 0);
   const [discount, setDiscount] = useState(initialDiscount || 0);
 
   const [errors, setErrors] = useState({});
@@ -1163,23 +1182,17 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     const newErrors = {};
     if (!formData.orderType) newErrors.orderType = 'Required';
     if (!formData.deliveryDate) newErrors.deliveryDate = 'Required';
-    if (!formData.company) newErrors.company = 'Required';
-    if (!formData.name) newErrors.name = 'Required';
-    if (!formData.phone) newErrors.phone = 'Required';
-    else if (formData.phone.length !== 10) newErrors.phone = 'Enter 10 digits';
-
-    if (!formData.billingAddress?.city && !formData.location) newErrors.billingCity = 'Required';
-    if (formData.billingAddress?.pincode && formData.billingAddress.pincode.length !== 6) newErrors.billingPincode = 'Enter 6 digits';
-    else if (formData.pincode && formData.pincode.length !== 6) newErrors.pincode = 'Enter 6 digits';
-    if (formData.hasGst) {
-      // Optional fields
-    }
+    Object.assign(newErrors, customerErrors(formData));
+    items.forEach((item, idx) => {
+      if (!(item.isCustom ? (item.customDesc || item.desc) : item.desc)?.trim()) newErrors[`item_${idx}`] = 'Choose a product, or tick customization and describe it';
+      else if (!(Number(item.qty) > 0)) newErrors[`item_${idx}`] = 'Enter the quantity';
+    });
 
     if (isPO) {
       if (!poNumber) newErrors.poNumber = 'Required';
       if (!poDate) newErrors.poDate = 'Required';
       if (!poDocument) newErrors.poDocument = 'Required';
-    } else {
+    } else if (!existingOrder) { // payments already recorded are changed from Payment, not here
       if (!advance || Number(advance) <= 0) {
         newErrors.advance = 'Required';
       } else if (Number(advance) > totalAmount) {
@@ -1249,14 +1262,15 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   const discountAmount = rawSubtotal * (Number(discount) / 100);
   const taxableAmount = rawSubtotal - discountAmount;
 
-  const isInterState = formData.state !== 'Telangana';
+  const isInterState = isOtherState(formData);
   const cgst = applyGst && !isInterState ? taxableAmount * 0.09 : 0;
   const sgst = applyGst && !isInterState ? taxableAmount * 0.09 : 0;
   const igst = applyGst && isInterState ? taxableAmount * 0.18 : 0;
   const totalAmount = taxableAmount + cgst + sgst + igst;
 
   const advancePct = totalAmount > 0 ? (Number(advance) / totalAmount) * 100 : 0;
-  const advanceLow = totalAmount > 0 && advancePct < 50 && advance !== '';
+  const advanceLow = !existingOrder && totalAmount > 0 && advancePct < 50 && advance !== '';
+  const recordedPayments = (existingOrder?.paymentRecords || []).filter(p => p.status !== 'Rejected');
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -1289,7 +1303,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   };
 
   // Look up whether this client has ordered before (by prospect or phone number).
-  const clientId = client?._id;
+  const clientId = existingOrder ? (existingOrder.prospect?._id || existingOrder.prospect) : (client?.prospectId || (client?.stage ? client._id : undefined));
   const phone10 = String(formData.phone || '').replace(/\D/g, '');
   React.useEffect(() => {
     if (!user?.token || (!clientId && phone10.length !== 10)) return undefined;
@@ -1390,39 +1404,48 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   };
 
   const handleFormSubmit = () => {
-    if (!validate()) return;
+    if (!validate()) { showFirstProblem(formRef); return; }
 
     const lineItems = items.map(it => ({
       _id: it._id,
       description: it.isCustom ? (it.customDesc || it.desc) : it.desc,
       quantity: Number(it.qty),
       unitPrice: Number(it.cost),
-      discount: 0,
+      discount: Number(discount) || 0, // %, so the saved total is the one shown here
       gstRate: applyGst ? 18 : 0,
       deliveryDate: it.deliveryDate, // optional item level fallback
       designFileUrl: it.designFileUrl || designFile || null,
       productId: it.productId || null
     }));
 
+    const { billingAddress, shippingAddress, shippingSameAsBilling } = customerAddresses(formData);
+    const state = billingAddress.state || 'Telangana';
+
     onSubmit({
       ...formData,
+      ...(!existingOrder && clientId && { prospect: clientId }),
       lineItems,
       deliveryDate: formData.deliveryDate,
       invoiceDate: formData.orderDate || new Date().toISOString().split('T')[0],
       designFileUrl: items[0]?.designFileUrl || designFile || null,
+      billingAddress,
+      shippingAddress,
+      shippingSameAsBilling,
       clientSnapshot: {
         name: formData.name,
         phone: formData.phone,
         company: formData.company,
         contactPerson: formData.name,
-        address: formData.location || client?.address || "",
-        billingAddress: formData.billingAddress || { city: formData.location || "" },
-        shippingAddress: formData.shippingAddress || client?.shippingAddress || formData.billingAddress || { city: formData.location || "" },
-        gstin: formData.hasGst ? (formData.gstNumber || client?.gstin || client?.gstNumber || '') : 'Unregistered',
-        panNumber: formData.hasGst ? (formData.panNumber || client?.panNumber || '') : '',
-        state: formData.billingAddress?.state || formData.state || client?.state || 'Telangana',
-        placeOfSupply: formData.billingAddress?.state || formData.state || client?.state || 'Telangana',
-        pincode: formData.billingAddress?.pincode || formData.pincode || ''
+        email: (formData.email || '').trim(),
+        alternateMobile: formData.alternateMobile || '',
+        address: addressText(billingAddress),
+        billingAddress,
+        shippingAddress,
+        gstin: realGst(formData.gstNumber) || 'Unregistered',
+        panNumber: (formData.panNumber || '').trim(),
+        state,
+        placeOfSupply: state,
+        pincode: billingAddress.pincode || ''
       },
       payment: {
         rawSubtotal,
@@ -1461,7 +1484,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
           <button onClick={onClose} className="text-emerald-200 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
 
-        <div className="overflow-y-auto flex-1 p-5 space-y-6 bg-slate-50">
+        <div ref={formRef} className="overflow-y-auto flex-1 p-5 space-y-6 bg-slate-50">
           <div className="bg-white p-5 rounded-xl border shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 border-b pb-2">1. Basic Information</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1580,6 +1603,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                     {items.length > 1 && (
                       <button onClick={() => removeItem(i)} className="absolute top-2 right-2 h-7 w-7 rounded bg-red-100 hover:bg-red-200 flex items-center justify-center shrink-0"><X className="h-3 w-3 text-red-600" /></button>
                     )}
+                    {errors[`item_${i}`] && <p className="mb-2 text-xs font-bold text-red-600">{errors[`item_${i}`]}</p>}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                       <div className="col-span-1 sm:col-span-2">
                         <label className="text-[10px] font-bold uppercase text-slate-500 mb-1 block">Requirement</label>
@@ -1779,6 +1803,21 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                   </div>
                 </div>
               </>
+            ) : existingOrder ? (
+              <>
+                <h3 className="font-bold text-slate-800 mb-4 border-b pb-2">4. Payments</h3>
+                {recordedPayments.length ? (
+                  <ul className="space-y-2 text-sm text-slate-800">
+                    {recordedPayments.map((p, i) => (
+                      <li key={p._id || i} className="flex justify-between gap-3">
+                        <span>{p.method} ({p.status === 'Verified' ? 'verified' : 'waiting for accounts'})</span>
+                        <span className="font-semibold">₹{Number(p.amount || 0).toLocaleString('en-IN')}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-sm text-slate-600">No payment recorded yet.</p>}
+                <p className="mt-3 text-xs text-slate-600">To add another payment, use the payment button on the order.</p>
+              </>
             ) : (
               <>
                 <h3 className="font-bold text-slate-800 mb-4 border-b pb-2">4. Advanced Payment & Proof</h3>
@@ -1829,6 +1868,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
           </div>
         </div>
 
+        <div className="px-5 bg-white"><FormProblems errors={errors} /></div>
         <div className="p-5 border-t shrink-0 flex gap-4 bg-white">
           <button onClick={onClose} className="h-11 px-8 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
           <button
@@ -1944,7 +1984,7 @@ export const ProspectDetailsModal = ({ prospect, onBack, onCreateNew, onClose })
             { label: 'Business Name', value: prospect.company },
             { label: 'Contact Person', value: prospect.name },
             { label: 'Phone Number', value: prospect.phone },
-            { label: 'Location', value: prospect.requirement?.location || prospect.location },
+            { label: 'Address', value: customerAddress(prospect) },
             { label: 'Prospect Type', value: prospect.priority },
             { label: 'Client Type', value: prospect.clientType },
             { label: 'Lead From', value: prospect.source },
@@ -1981,10 +2021,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
     executiveName: (typeof initialData?.assignedTo === 'object' ? initialData?.assignedTo?.name : null) || initialData?.executiveName || executiveName || '',
-    name: initialData?.name || '',
-    company: initialData?.company || company || '',
-    phone: initialData?.phone || phone || '',
-    location: initialData?.requirement?.location || '',
+    ...customerFormValues(initialData || { phone, company }),
     source: initialData?.source || '',
     priority: initialData?.priority || '',
     nextFollowUpDate: initialData?.nextFollowUpDate ? new Date(initialData.nextFollowUpDate).toISOString().split('T')[0] : '',
@@ -2041,15 +2078,11 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
     .slice(0, 10);
 
   const [errors, setErrors] = useState({});
+  const formRef = useRef(null);
 
   const validate = () => {
     const newErrors = {};
-    if (!formData.company) newErrors.company = 'Required';
-    if (!formData.name) newErrors.name = 'Required';
-    if (!formData.phone) newErrors.phone = 'Required';
-    else if (formData.phone.length !== 10) newErrors.phone = 'Enter 10 digits';
-
-    if (!formData.billingAddress?.city && !formData.location) newErrors.billingCity = 'Required';
+    Object.assign(newErrors, customerErrors(formData));
     if (!formData.source) newErrors.source = 'Required';
     if (!formData.priority) newErrors.priority = 'Required';
     if (!formData.nextFollowUpDate) newErrors.nextFollowUpDate = 'Required';
@@ -2076,7 +2109,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
   };
 
   const handleFormSubmit = () => {
-    if (!validate()) return;
+    if (!validate()) { showFirstProblem(formRef); return; }
     const finalPayload = { ...formData, products };
     if (initialData?._id || initialData?.id) {
       finalPayload.id = initialData._id || initialData.id;
@@ -2091,7 +2124,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
           <X className="h-5 w-5" />
         </button>
         <h2 className="text-2xl font-bold text-center mb-6 text-slate-900">{initialData ? 'Edit Prospect' : 'Create New Prospect'}</h2>
-        <div className="overflow-y-auto flex-1 space-y-4 pr-2">
+        <div ref={formRef} className="overflow-y-auto flex-1 space-y-4 pr-2">
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Executive Name</label><input name="executiveName" value={formData.executiveName} readOnly className="h-9 w-full rounded border border-slate-300 px-3 text-sm outline-none bg-slate-50" /></div>
           <CustomerInformationForm
             data={formData}
@@ -2115,7 +2148,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Prospect Type *</label>
             <select name="priority" value={formData.priority} onChange={handleChange} className={`h-9 w-full rounded border ${errors.priority ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-[#003366]`}>
               <option value="">Select Type</option>
-              <option>Hot</option><option>Cold</option><option>Expected in next month</option>
+              <option>Hot</option><option>Warm</option><option>Cold</option><option>Expected in next month</option>
             </select>
             {errors.priority && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.priority}</p>}
           </div>
@@ -2183,6 +2216,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
           </div>
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Additional Requirement Notes</label><textarea name="notes" value={formData.notes} onChange={handleChange} className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#003366] min-h-[60px]" placeholder="Specific details..." /></div>
         </div>
+        <FormProblems errors={errors} />
         <div className="pt-6 flex justify-between shrink-0">
           <button
             onClick={() => {
@@ -2779,7 +2813,15 @@ export const UpdateStatusModal = ({ prospect, newStatus, onClose, onSubmit }) =>
     reason: prospect?.cancelReason || '',
     orderId: ''
   });
-  const handleSubmit = () => onSubmit(formData);
+  const [missing, setMissing] = useState('');
+  const handleSubmit = () => {
+    const need = formData.status === 'In-progress'
+      ? (!formData.date ? 'Choose the next contact date.' : !formData.remark.trim() ? 'Write a short note.' : '')
+      : formData.status === 'Canceled' ? (!formData.reason.trim() ? 'Write the reason.' : '')
+      : !formData.orderId.trim() ? 'Enter the order number.' : '';
+    setMissing(need);
+    if (!need) onSubmit(formData);
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6 modal-backdrop">
       <div className="w-full max-w-md rounded-xl border bg-white shadow-2xl overflow-hidden flex flex-col relative animate-in fade-in zoom-in-95 duration-200">
@@ -2801,6 +2843,7 @@ export const UpdateStatusModal = ({ prospect, newStatus, onClose, onSubmit }) =>
             )}
           </div>
         </div>
+        {missing && <p role="alert" className="px-6 pb-4 text-sm font-semibold text-red-600">{missing}</p>}
         <div className="p-4 bg-slate-50 border-t flex justify-end gap-3"><button onClick={onClose} className="h-9 px-4 rounded text-slate-600 font-semibold text-sm border bg-white hover:bg-slate-50">Cancel</button><button onClick={handleSubmit} className="h-9 px-6 rounded text-white font-semibold text-sm transition-colors hover:opacity-90 bg-blue-600">Save Update</button></div>
       </div>
     </div>
@@ -2877,7 +2920,8 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
       alert(err.message || 'Failed to generate invoice');
     }
   };
-  const canEdit = canModifyOrder(order, user);
+  const canModify = canModifyOrder(order, user);
+  const canEdit = canEditOrder(order, user);
   const canInvoice = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
   const sectionTitle = 'text-sm font-bold text-paper-900';
 
@@ -2893,9 +2937,9 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
               {order.isPO && <span className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-semibold ring-1 ring-inset ring-white/25">PO order</span>}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {canEdit && (
+              {canModify && (
                 <>
-                  <button type="button" onClick={() => setEditingOrder(order)} aria-label="Edit order" title="Edit order" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-100 hover:bg-white/10"><Edit className="h-4 w-4" /></button>
+                  {canEdit && <button type="button" onClick={() => setEditingOrder(order)} aria-label="Edit order" title="Edit order" className="flex h-9 w-9 items-center justify-center rounded-full text-ink-100 hover:bg-white/10"><Edit className="h-4 w-4" /></button>}
                   <button type="button" onClick={() => setDeletingOrder(order)} aria-label="Delete order" title="Delete order" className="flex h-9 w-9 items-center justify-center rounded-full text-stop-200 hover:bg-white/10"><Trash2 className="h-4 w-4" /></button>
                 </>
               )}

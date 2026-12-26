@@ -1,3 +1,4 @@
+const { hasAddress, addressText } = require('../../../utils/customerDetails');
 const Invoice = require('./invoice.model');
 const InvoiceSequence = require('./invoiceSequence.model');
 const { getFinancialYear } = require('../../../utils/financialYear.helper');
@@ -89,7 +90,7 @@ class InvoiceService {
     const lineItems = (order.lineItems || []).map(li => {
       const q = Number(li.quantity || 1);
       const r = Number(li.unitPrice || 0);
-      const amount = q * r;
+      const amount = Number((q * r * (1 - Number(li.discount || 0) / 100)).toFixed(2)); // after discount
       subtotal += amount;
       
       const rate = Number(li.gstRate || 0);
@@ -147,7 +148,7 @@ class InvoiceService {
         company: cSnap.company || '',
         gstin: clientGst,
         panNumber: cSnap.panNumber || '',
-        address: cSnap.address || cSnap.billingAddress?.city || '',
+        address: (hasAddress(cSnap.billingAddress) ? addressText(cSnap.billingAddress) : cSnap.address) || '',
         state: placeOfSupply,
         stateCode: clientStateCode,
         phone: cSnap.phone || '',

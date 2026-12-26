@@ -1,9 +1,17 @@
 const escapeRegex = require('../../utils/escapeRegex');
+const safeBody = require('../../utils/safeBody');
 const mongoose = require('mongoose');
 const Prospect = require('../../domains/sales/prospects/prospect.model');
 const Order = require('../../domains/orders/order.model');
 const prospectWorkflow = require('../../services/workflows/prospectWorkflow.service');
 const { getAccessibleUserIds } = require('../../utils/team.helper');
+
+// Someone's prospects: assigned to them, or created by them and never assigned to anyone.
+const ownedBy = (ids) => ({ $or: [{ assignedTo: { $in: ids } }, { assignedTo: null, createdBy: { $in: ids } }] });
+
+// Set only by the server: who created it, deletion, and the link to a confirmed order.
+const SERVER_FIELDS = ['linkedOrderId', 'convertedToOrder', 'convertedDate', 'updatedBy'];
+const prospectBody = (body) => safeBody(body, { deny: SERVER_FIELDS });
 
 const getReqContext = (req) => ({
   ipAddress: req.ip,
@@ -30,19 +38,14 @@ exports.list = async (req, res) => {
         if (allowedIds.length === 0) {
           return res.json({ success: true, data: [] }); // They requested someone they can't see
         }
-        filter.assignedTo = { $in: allowedIds };
+        filter.$and = [ownedBy(allowedIds)];
       } else {
         // By default, show all they have access to
-        filter.assignedTo = { $in: accessibleIds };
+        filter.$and = [ownedBy(accessibleIds)];
       }
     } else if (assignedTo) {
-      if (typeof assignedTo === 'string' && assignedTo.includes(',')) {
-        filter.assignedTo = { $in: assignedTo.split(',').map(id => id.trim()) };
-      } else if (Array.isArray(assignedTo)) {
-        filter.assignedTo = { $in: assignedTo };
-      } else {
-        filter.assignedTo = assignedTo;
-      }
+      const ids = Array.isArray(assignedTo) ? assignedTo : String(assignedTo).split(',').map(id => id.trim());
+      filter.$and = [ownedBy(ids)];
     }
     if (search) filter.$or = [
       { name: { $regex: escapeRegex(search), $options: 'i' } },
@@ -65,6 +68,13 @@ exports.list = async (req, res) => {
   }
 };
 
+// Anyone may check whether a number is taken, but contact and tax details stay with the owner's team.
+const PRIVATE = ['email', 'alternateMobile', 'address', 'billingAddress', 'shippingAddress', 'gstNumber', 'panNumber'];
+const canSee = async (user, owners) => {
+  const ids = await getAccessibleUserIds(user);
+  return !ids || owners.some((id) => id && ids.includes(String(id)));
+};
+
 // GET /api/prospects/search — global search by phone or company
 exports.searchByPhone = async (req, res) => {
   try {
@@ -80,6 +90,7 @@ exports.searchByPhone = async (req, res) => {
       .lean();
 
     if (prospect) {
+      if (!(await canSee(req.user, [prospect.assignedTo?._id, prospect.createdBy]))) for (const k of PRIVATE) delete prospect[k];
       return res.json({ success: true, found: true, type: 'prospect', data: prospect });
     }
 
@@ -89,10 +100,12 @@ exports.searchByPhone = async (req, res) => {
     if (company) orderConditions.push({ 'clientSnapshot.company': { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
 
     const order = await Order.findOne({ $or: orderConditions, 'softDelete.isDeleted': { $ne: true } })
+      .sort({ createdAt: -1 })
       .populate('salesExec', 'name email role')
       .lean();
 
     if (order) {
+      const snap = order.clientSnapshot || {};
       // Map order clientSnapshot + metadata into a prospect-like structure
       const mappedData = {
         _id: order._id,
@@ -101,7 +114,8 @@ exports.searchByPhone = async (req, res) => {
         phone: order.clientSnapshot?.phone || 'N/A',
         company: order.clientSnapshot?.company || 'N/A',
         email: order.clientSnapshot?.email || 'N/A',
-        location: order.deliveryAddress || 'N/A',
+        location: [snap.billingAddress?.city, snap.billingAddress?.state].filter(Boolean).join(', ') || order.deliveryAddress || 'N/A',
+        billingAddress: snap.billingAddress,
         priority: 'N/A',
         clientType: order.orderType || 'Retail',
         source: 'Order Database',
@@ -112,6 +126,7 @@ exports.searchByPhone = async (req, res) => {
           notes: `Migrated from order ${order.orderNumber || 'N/A'}`
         }
       };
+      if (!(await canSee(req.user, [order.salesExec?._id]))) for (const k of PRIVATE) delete mappedData[k];
       return res.json({ success: true, found: true, type: 'order', data: mappedData });
     }
 
@@ -124,8 +139,9 @@ exports.searchByPhone = async (req, res) => {
 // POST /api/prospects
 exports.create = async (req, res) => {
   try {
-    const data = { ...req.body };
-    if (!data.assignedTo && (req.user.role === 'SALES_EXEC' || req.user.role === 'SR_SALES_EXEC' || req.user.role === 'FIELD_EXEC')) {
+    const data = prospectBody(req.body);
+    // With no owner a manager's prospect showed in nobody's list.
+    if (!data.assignedTo) {
       data.assignedTo = req.user._id;
     }
     const prospect = await prospectWorkflow.createProspect(data, req.user._id, getReqContext(req));
@@ -155,7 +171,7 @@ exports.bulkImport = async (req, res) => {
       const batch = records.slice(i, i + BATCH_SIZE);
       await Promise.all(batch.map(async (record) => {
         try {
-          const data = { ...record };
+          const data = prospectBody(record);
           if (!data.assignedTo) {
             data.assignedTo = req.user._id;
           }
@@ -178,10 +194,10 @@ exports.bulkImport = async (req, res) => {
 // PATCH /api/prospects/:id
 exports.update = async (req, res) => {
   try {
-    const prospect = await prospectWorkflow.updateProspect(req.params.id, req.body, req.user._id, getReqContext(req));
+    const prospect = await prospectWorkflow.updateProspect(req.params.id, prospectBody(req.body), req.user._id, getReqContext(req));
     res.json({ success: true, data: prospect });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(400).json({ success: false, message: err.code === 11000 ? 'Phone number already exists in our system.' : err.message });
   }
 };
 
@@ -218,11 +234,11 @@ exports.remove = async (req, res) => {
 // GET /api/prospects/stats
 exports.stats = async (req, res) => {
   try {
-    const filter = { 'softDelete.isDeleted': { $ne: true } };
+    const filter = { isDeleted: { $ne: true } };
 
     const accessibleIds = await getAccessibleUserIds(req.user);
     if (accessibleIds) {
-      filter.assignedTo = { $in: accessibleIds };
+      filter.$and = [ownedBy(accessibleIds)];
     }
 
     const [total, inProgress, won, lost, hot, followUps, appointmentStage] = await Promise.all([
