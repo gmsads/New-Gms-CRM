@@ -19,6 +19,7 @@ const LeadCall = require('../domains/telecrm/models/leadCall.model');
 const { PERFORMANCE_MANAGER_ROLES } = require('../utils/performanceScope');
 const { getTeamPerformance, cleanScope, visibleIds } = require('./dashboardSummary.service');
 const { activityRows } = require('./salesDailyReport.service');
+const { fieldScope } = require('./fieldTracking.service');
 const { CANCELLED, DAY_MS } = require('./orderAttention');
 
 const LIVE = { isDeleted: { $ne: true } };
@@ -116,6 +117,12 @@ exports.getManagerBoard = async (user, q = {}, now = new Date()) => {
   const names = new Map(perf.people.map((p) => [p.id, p.name]));
   const people = perf.people.map((p) => ({ ...p, me: p.id === String(user._id), work: countsFor(p.id) }));
   const totals = Object.fromEntries(COUNTS.map((k) => [k, !canOrders && MONEY.includes(k) ? null : people.reduce((s, p) => s + (p.work[k] || 0), 0)]));
+
+  // Field visits follow the Field Visits page: also people who report to this manager directly.
+  if (scope === 'team') {
+    const field = await fieldScope(user);
+    totals.visits = await Visit.countDocuments({ ...(field && { assignedTo: { $in: field.map(oid) } }), ...madeBetween(start, end) });
+  }
 
   return {
     scope,

@@ -592,7 +592,7 @@ const OperationsDashboard = () => {
             className="fixed z-50 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 text-left shadow-xl [&>*]:flex [&>*]:min-h-11 [&>*]:w-full [&>*]:items-center [&>*]:gap-2.5 [&>*]:px-4 [&>*]:text-sm [&>*]:font-semibold [&>*]:text-slate-800 [&>*:hover]:bg-slate-50">
             <Link role="menuitem" to={`/visits/${menu.visit._id}`}><FileText className="h-4 w-4" /> See details</Link>
             {menu.visit.prospect
-              ? <Link role="menuitem" to={prospectPath(user, menu.visit.phone, menu.visit.assignedTo?._id)}><User className="h-4 w-4" /> Open prospect</Link>
+              ? <Link role="menuitem" to={prospectPath(user, menu.visit.prospect.phone, menu.visit.prospect.assignedTo)}><User className="h-4 w-4" /> Open prospect</Link>
               : menu.visit.made && <button type="button" role="menuitem" onClick={() => setMaking(fromRow(menu.visit))}><User className="h-4 w-4" /> Make prospect</button>}
             {!menu.visit.made && !/^cancel/i.test(menu.visit.status || '') && <Link role="menuitem" to={`/field?record=${menu.visit._id}`}><Camera className="h-4 w-4" /> Record this visit</Link>}
             {menu.visit.phone && <a role="menuitem" href={`tel:${menu.visit.phone}`}><PhoneIcon className="h-4 w-4" /> Call</a>}

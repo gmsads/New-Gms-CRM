@@ -46,6 +46,7 @@ exports.list = async (req, res) => {
       .populate('assignedTo', 'name role email phone department')
       .populate('relatedClient', 'name')
       .sort({ scheduledDate: 1 })
+      .populate('prospect', 'phone assignedTo')
       .lean();
     res.json({ success: true, data: visits.map((v) => ({ ...v, made: isMade(v) })) });
   } catch (err) {
