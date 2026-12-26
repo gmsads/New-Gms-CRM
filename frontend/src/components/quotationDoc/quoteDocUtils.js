@@ -134,9 +134,20 @@ export const brandFrom = (profile = {}, snapshot = {}) => {
   };
 };
 
+/** The prospect's details, with anything changed on this quotation in place of them. */
+const clientOf = ({ prospect, clientSnapshot }) => {
+  const typed = Object.fromEntries(Object.entries(clientSnapshot || {}).filter(([, v]) => typeof v === 'string'));
+  if (!prospect || typeof prospect !== 'object') return typed;
+  const p = { ...prospect, ...typed };
+  if ('contactPerson' in typed) p.name = typed.contactPerson;
+  if ('gstin' in typed) p.gstNumber = typed.gstin;
+  if ('address' in typed) p.billingAddress = undefined; // the typed address replaces the saved one
+  return p;
+};
+
 /** Quotation figures and client, as the document needs them. */
 export const quoteFrom = (quotation = {}, brand) => {
-  const p = quotation.prospect && typeof quotation.prospect === 'object' ? quotation.prospect : (quotation.clientSnapshot || {});
+  const p = clientOf(quotation);
   const company = clean(p.company || p.companyName || p.businessName) || '';
   const person = clean(p.contactPerson || p.contactPersonName || p.name) || '';
   const billTo = formatAddress(hasAddress(p.billingAddress) ? withStreet(p.billingAddress, p.address) : (p.address || p.location || p.requirement?.location));

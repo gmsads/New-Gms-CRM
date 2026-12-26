@@ -3,7 +3,7 @@ const ExitProcess = require('../../domains/hr/exitProcess.model');
 
 exports.getExitProcesses = async (req, res) => {
   try {
-    const exits = await ExitProcess.find().populate('employee', 'name email role department').populate('processedBy', 'name');
+    const exits = await ExitProcess.find().populate('employee', 'name email role department').sort('-createdAt');
     res.json(exits);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -16,6 +16,7 @@ exports.createExitProcess = async (req, res) => {
     await exit.save();
     res.status(201).json(exit);
   } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ message: 'An exit has already been started for this person.' });
     res.status(400).json({ message: err.message });
   }
 };

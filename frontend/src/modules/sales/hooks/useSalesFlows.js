@@ -51,7 +51,8 @@ export const useProspectFlow = (user, onSaved) => {
         clientType: formData.clientType,
         requirement: { 
           ...old, // quantity, timeline and the rest noted on the call
-          service: formData.products ? formData.products.join(', ') : '', 
+          service: (formData.products || []).join(', '),
+          services: formData.products || [],
           notes: formData.notes, 
           location,
           budget: formData.budget 

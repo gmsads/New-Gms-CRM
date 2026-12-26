@@ -4,6 +4,8 @@ const trainingSchema = new mongoose.Schema(
   {
     title: { type: String, required: true },
     description: { type: String },
+    type: { type: String },
+    capacity: { type: Number, min: 1 },
     startDate: { type: Date },
     endDate: { type: Date },
     assignedTo: [{

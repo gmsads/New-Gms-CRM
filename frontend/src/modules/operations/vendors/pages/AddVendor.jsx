@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Save, X, Building2, MapPin, Wrench, IndianRupee, Clock, Star } from 'lucide-react';
-import { toTitleCase } from '../../../../utils/stringUtils';
 import api from '../../../../services/api';
 import { useAuth } from '../../../../context/AuthContext';
 
@@ -69,10 +68,7 @@ const AddVendor = () => {
   }, [user.token]);
 
   const handleChange = (e) => {
-    let { name, value } = e.target;
-    if (['name', 'city', 'baseLocation', 'address', 'workingAreas'].includes(name)) {
-      value = toTitleCase(value);
-    }
+    const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
   };
 

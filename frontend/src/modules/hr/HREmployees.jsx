@@ -1,5 +1,5 @@
 import DateInput from '../../components/ui/DateInput';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Search, Plus, KeyRound, ShieldAlert, CheckCircle, Clock, FileText, Trash2, Settings, RefreshCw } from 'lucide-react';
 import useApi from '../../hooks/useApi';
 import Badge from '../../components/ui/Badge';
@@ -247,7 +247,7 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
 
   const set = (k, v) => {
     let val = v;
-    if (k === 'name') val = v.replace(/[^a-zA-Z\s]/g, '');
+    if (k === 'name') val = v.replace(/[^\p{L}\p{M}\s.'-]/gu, '');
     if (k === 'phone' || k === 'alternatePhone' || k === 'parentGuardianContact') val = v.replace(/\D/g, '').slice(0, 10);
     setForm(f => ({ ...f, [k]: val }));
   };
@@ -420,7 +420,7 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
     parentGuardianContact: emp.parentGuardianContact || '',
     aadhaarNumber: emp.aadhaarNumber || '',
     panNumber: emp.panNumber || '',
-    dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().split('T')[0] : '',
+    dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toLocaleDateString('en-CA') : '',
     experience: emp.experience || '',
     role: emp.role || '',
     department: emp.department || '',
@@ -430,6 +430,13 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
   const [files, setFiles] = useState([]);
   const [profilePic, setProfilePic] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [savedIds, setSavedIds] = useState({}); // only the last 4 characters are ever sent back
+  useEffect(() => {
+    let live = true;
+    request('GET', `/employees/${emp._id}`).then((r) => { if (live) setSavedIds(r?.savedIds || {}); }).catch(() => {});
+    return () => { live = false; };
+  }, [emp._id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idHint = (last4) => (last4 ? `Saved, ends in ${last4}` : 'Not added yet');
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -449,7 +456,10 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
     try {
       const formData = new FormData();
       Object.entries(form).forEach(([key, val]) => {
-        if (val && key !== 'reportingManager') formData.append(key, val);
+        // An emptied box is sent too, so clearing a detail is saved. The must-have ones are never blanked, and
+        // Aadhaar and PAN arrive hidden, so an empty box there means "not changed".
+        const needed = ['name', 'email', 'phone', 'role', 'department', 'status'].includes(key);
+        if (key !== 'reportingManager' && key !== 'profileImage' && (val || (emp[key] && !needed))) formData.append(key, val);
       });
       // Always send it, so choosing "No one" clears it.
       formData.append('reportingManager', form.reportingManager || 'none');
@@ -479,7 +489,7 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
         <div className="flex items-start gap-8 mb-8 pb-8 border-b border-slate-200">
           <div className="w-32 h-32 rounded-full shadow-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-4xl font-bold border-4 border-white shrink-0 overflow-hidden relative group">
             {form.profileImage || emp.profileImage ? (
-              <img src={`${BASE_URL}${form.profileImage || emp.profileImage}`} alt={emp.name} className="w-full h-full object-cover" onError={(e) => e.target.style.display = 'none'} />
+              <img src={form.profileImage || `${BASE_URL}${emp.profileImage}`} alt={emp.name} className="w-full h-full object-cover" onError={(e) => e.target.style.display = 'none'} />
             ) : (
               emp.name.charAt(0)
             )}
@@ -564,8 +574,8 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
                 <div className="grid grid-cols-2 gap-4">
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Guardian Name</label><input value={form.parentGuardianName} onChange={e=>set('parentGuardianName',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Guardian Phone</label><input value={form.parentGuardianContact} onChange={e=>set('parentGuardianContact',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
-                  <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Aadhar Number</label><input value={form.aadhaarNumber} onChange={e=>set('aadhaarNumber',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm uppercase focus:border-indigo-500 outline-none" /></div>
-                  <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">PAN Number</label><input value={form.panNumber} onChange={e=>set('panNumber',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm uppercase focus:border-indigo-500 outline-none" /></div>
+                  <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Aadhar Number</label><input placeholder={idHint(savedIds.aadhaar)} value={form.aadhaarNumber} onChange={e=>set('aadhaarNumber',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm uppercase focus:border-indigo-500 outline-none" /></div>
+                  <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">PAN Number</label><input placeholder={idHint(savedIds.pan)} value={form.panNumber} onChange={e=>set('panNumber',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm uppercase focus:border-indigo-500 outline-none" /></div>
                 </div>
               </div>
             </section>

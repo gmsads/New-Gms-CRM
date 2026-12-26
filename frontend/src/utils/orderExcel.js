@@ -1,3 +1,4 @@
+import { dayValue, orderDay } from './customer';
 // Who may bulk-import old orders. Imported orders arrive verified, paid and completed, so the
 // server (order.routes.js, POST /orders/bulk) allows only Admin and Accounts; buttons follow it.
 export const BULK_IMPORT_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'ACCOUNTS'];
@@ -64,7 +65,7 @@ export const exportOrdersToExcel = async (orders = [], filename = 'GMS_Orders_Ex
   orders.forEach((o, index) => {
     const serialNum = index + 1;
     const orderId = o.orderNumber || o.id || o._id || '';
-    const orderDate = o.createdAt || o.date ? new Date(o.createdAt || o.date).toLocaleDateString('en-CA') : '';
+    const orderDate = dayValue(orderDay(o));
     const empName = o.salesExec?.name || (typeof o.salesExec === 'string' ? o.salesExec : '') || o.closedBy || o['Employee Name'] || '';
     const businessName = o.clientSnapshot?.company || o.company || o['Business Name'] || o.clientSnapshot?.name || '';
     const clientName = o.clientSnapshot?.name || o.clientName || o['Client Name'] || '';

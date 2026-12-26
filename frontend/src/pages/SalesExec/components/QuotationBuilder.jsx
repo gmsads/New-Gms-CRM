@@ -1,4 +1,4 @@
-import { customerAddress } from '../../../utils/customer';
+import { customerAddress, dayValue } from '../../../utils/customer';
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, Settings, Search, Plus, Trash2, Calendar, Phone, Mail, ShoppingBag, Eye, Printer, MessageCircle } from 'lucide-react';
@@ -40,7 +40,7 @@ const QuotationBuilder = ({ prospect, onClose, onSave }) => {
   const [isCatalogueOpen, setIsCatalogueOpen] = useState(false);
 
   const [poNumber, setPoNumber] = useState('');
-  const [quoteDate, setQuoteDate] = useState(new Date().toISOString().split('T')[0]);
+  const [quoteDate, setQuoteDate] = useState(dayValue(new Date()));
 
   // -- Extended state variables for premium quotation workflow --
   const [showValidity, setShowValidity] = useState(false);
@@ -66,6 +66,8 @@ const QuotationBuilder = ({ prospect, onClose, onSave }) => {
   const [clientContactPerson, setClientContactPerson] = useState(prospect?.contactPerson || prospect?.contactPersonName || (prospect?.company ? prospect?.name : '') || '');
   const [clientAddress, setClientAddress] = useState(customerAddress(prospect));
   const [clientPhone, setClientPhone] = useState(prospect?.phone || prospect?.mobile || prospect?.mobileNumber || '');
+  // What the boxes held when the form opened.
+  const [shownClient] = useState({ company: clientCompany, contactPerson: clientContactPerson, address: clientAddress, phone: clientPhone, gstin: clientGstNumber, panNumber: clientPanNumber });
   
   const [template, setTemplate] = useState(null);
 
@@ -300,6 +302,12 @@ Sales Executive`;
     onClose();
   };
 
+  // Client details typed over on this quotation. Untouched ones keep following the prospect.
+  const changedClient = () => {
+    const typed = { company: clientCompany, contactPerson: clientContactPerson, address: clientAddress, phone: clientPhone, gstin: clientGstNumber, panNumber: clientPanNumber };
+    return Object.fromEntries(Object.entries(typed).filter(([k, v]) => v !== shownClient[k]).map(([k, v]) => [k, v.trim()]));
+  };
+
   const handleSave = async (status = 'Draft', silent = false) => {
     if (items.length === 0) {
       alert('Please add at least one item');
@@ -309,6 +317,8 @@ Sales Executive`;
     try {
       const payload = {
         prospect: prospect?._id,
+        quotationDate: quoteDate || undefined,
+        clientSnapshot: changedClient(),
         items: items.map(i => ({
           product: i.product,
           name: i.name,
@@ -391,20 +401,9 @@ Sales Executive`;
     
     const previewQuoteObj = {
       templateSnapshot: snapshotWithPayment(),
-      prospect: {
-        ...(prospect || {}),
-        company: clientCompany,
-        companyName: clientCompany,
-        contactPerson: clientContactPerson,
-        contactPersonName: clientContactPerson,
-        name: clientContactPerson || clientCompany,
-        address: clientAddress,
-        // Typed here for this paper, so it replaces the saved address on it.
-        ...(clientAddress !== customerAddress(prospect) && { billingAddress: undefined }),
-        phone: clientPhone,
-        gstin: clientGstNumber || prospect?.gstin || prospect?.gstNumber || '',
-        panNumber: clientPanNumber || prospect?.panNumber || ''
-      },
+      prospect: prospect || {},
+      clientSnapshot: changedClient(),
+      additionalCharges: showAdditional ? additionalCharges : [],
       items: items.map(it => {
         const q = Number(it.qty || it.quantity || 1);
         const rate = Number(it.rate || it.unitCost || it.unitPrice || 0);

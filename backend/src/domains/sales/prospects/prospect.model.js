@@ -42,6 +42,7 @@ const prospectSchema = new mongoose.Schema(
     // Requirements gathered during call
     requirement: {
       service: { type: String },
+      services: { type: [String], default: undefined }, // the same products one by one (a name may hold a comma)
       type: { type: String, enum: ['Boards', 'Banners', 'Digital Marketing', 'Hoarding', 'Standees', 'Brochures', 'Social Media', 'Video Ads', 'Other'], default: 'Other' },
       quantity: { type: Number },
       location: { type: String },
@@ -113,6 +114,8 @@ const prospectSchema = new mongoose.Schema(
     },
     shippingSameAsBilling: { type: Boolean, default: true },
     panNumber: { type: String, trim: true },
+    birthDate: { type: Date },
+    anniversaryDate: { type: Date },
     
     geoLocation: {
       lat: { type: Number },

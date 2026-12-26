@@ -3,7 +3,7 @@ const Training = require('../../domains/hr/training.model');
 
 exports.getTrainings = async (req, res) => {
   try {
-    const trainings = await Training.find().populate('participants', 'name email role department').populate('instructor', 'name');
+    const trainings = await Training.find().sort('-startDate').populate('assignedTo.employee', 'name email role department').populate('createdBy', 'name');
     res.json(trainings);
   } catch (err) {
     res.status(500).json({ message: err.message });

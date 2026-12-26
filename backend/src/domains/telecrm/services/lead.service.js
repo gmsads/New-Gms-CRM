@@ -83,8 +83,11 @@ class LeadService {
       throw err;
     }
 
+    const remark = String(cleanData.remark || '').trim();
     const newLead = await Lead.create({
       ...cleanData,
+      companyName: cleanData.companyName || cleanData.businessName,
+      ...(remark && { lastRemark: remark }),
       leadNumber,
       createdBy: actor._id,
       assignedEmployee: cleanData.assignedEmployee || actor._id,
@@ -96,7 +99,7 @@ class LeadService {
         description: `Created by ${actor.name}`,
         performedBy: actor._id,
         performedByName: actor.name
-      }]
+      }, ...(remark ? [{ type: 'REMARK', title: 'First remark', description: remark, performedBy: actor._id, performedByName: actor.name }] : [])]
     });
 
     await LeadActivity.create({

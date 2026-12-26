@@ -36,6 +36,20 @@ export const customerAddress = (c) => (hasAddress(c?.billingAddress) ? addressTe
 
 export const realGst = (v) => (/^unregistered$/i.test(text(v)) ? '' : text(v).toUpperCase());
 
+/** A saved date as the "2026-12-31" a date box needs, on the user's own calendar day. */
+export const dayValue = (v) => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-CA') : ''; };
+
+/** The date typed on the order, or the day it was entered when none was. */
+export const orderDay = (o) => o?.orderDate || o?.createdAt || o?.date;
+
+/** The products of a requirement, one by one. The saved list is used only while it matches the text,
+ *  because other places write the text alone. */
+export const servicesOf = (r) => {
+  const line = typeof r?.service === 'string' ? r.service : '';
+  if (Array.isArray(r?.services) && r.services.length && r.services.join(', ') === line) return [...r.services];
+  return line.split(', ').filter(Boolean);
+};
+
 // Old records: "Mysuru, Karnataka" is a place; anything longer goes in the first address line.
 const fromPlace = (value) => {
   const parts = text(value).split(',').map((s) => s.trim()).filter(Boolean);
@@ -70,6 +84,8 @@ export const customerFormValues = (c) => {
     email: text(c?.email),
     gstNumber: realGst(c?.gstNumber || c?.gstin),
     panNumber: text(c?.panNumber),
+    birthDate: dayValue(c?.birthDate),
+    anniversaryDate: dayValue(c?.anniversaryDate),
     location: text(c?.requirement?.location) || text(c?.location), // old records: a place typed as one line
     billingAddress,
     shippingSameAsBilling: same,

@@ -1,8 +1,7 @@
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { toTitleCase } from '../../../utils/stringUtils';
-import { addressText, customerAddress, customerAddresses, customerErrors, customerFormValues, isOtherState, realGst } from '../../../utils/customer';
+import { addressText, customerAddress, customerAddresses, customerErrors, customerFormValues, dayValue, isOtherState, orderDay, realGst, servicesOf } from '../../../utils/customer';
 import {
   Calendar, CheckCircle, Clock, MapPin, ShieldCheck,
   Plus, X, Upload, Printer, IndianRupee, AlertCircle, FileText, MessageCircle, Image, Link, Edit, Trash2, XCircle, AlertTriangle, Quote, User, Phone, Eye, ShoppingBag, RefreshCw, Filter, Search
@@ -862,7 +861,7 @@ export const OrderSearchModal = ({ onClose, onSearch }) => {
       return;
     }
 
-    onSearch({ phone, company: (company || '').toLowerCase().trim() });
+    onSearch({ phone, company: (company || '').trim() }); // kept as typed: it becomes the business name on the form
   };
 
   return (
@@ -974,7 +973,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   const getDefaultDeliveryDate = () => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
-    return d.toISOString().split('T')[0];
+    return dayValue(d);
   };
 
   const getInitialOrderType = (ct) => {
@@ -987,11 +986,9 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
   const [formData, setFormData] = useState({
     executiveName: existingOrder?.salesExec?.name || executiveName || '',
-    orderDate: existingOrder?.invoiceDate ? existingOrder.invoiceDate.split('T')[0] : (existingOrder?.createdAt ? existingOrder.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]),
+    orderDate: dayValue(existingOrder ? orderDay(existingOrder) : new Date()),
     orderType: existingOrder?.orderType || getInitialOrderType(client?.clientType),
     ...customerFormValues(existingOrder?.clientSnapshot || client),
-    birthDate: '',
-    anniversaryDate: '',
     designStatus: existingOrder?.lineItems?.length && !existingOrder.lineItems.some(li => li.designerWorkflow?.workflowType === 'CLIENT_UPLOADED') ? 'Need Design' : 'Design Provided',
     deliveryDate: existingOrder?.deliveryDate ? existingOrder.deliveryDate.split('T')[0] : getDefaultDeliveryDate(),
   });
@@ -1044,8 +1041,8 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     categoryId: '',
     productId: li.productId ? (typeof li.productId === 'object' ? li.productId._id : li.productId) : '',
     desc: li.description || '',
-    isCustom: !li.productId,
-    customDesc: !li.productId ? li.description || '' : '',
+    isCustom: li.isCustom ?? !li.productId,
+    customDesc: li.customization || (!li.productId ? li.description || '' : ''),
     qty: li.quantity || 1,
     cost: li.unitPrice || 0,
     baseCost: li.unitPrice || 0,
@@ -1060,7 +1057,15 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     if (existingOrder && existingOrder.lineItems && availableProducts.length > 0) {
       setItems(prevItems => prevItems.map((item, i) => {
         const originalItem = existingOrder.lineItems[i];
-        if (originalItem && !item.productId && originalItem.description) {
+        if (item.productId) {
+          const product = availableProducts.find(p => p._id === item.productId);
+          const name = product && (product.productName || product.name);
+          if (!name || !originalItem || item._id !== originalItem._id || item.desc === name) return item;
+          // Older orders kept the customization text in place of the product's name.
+          const older = originalItem.isCustom === undefined && originalItem.description !== name;
+          return { ...item, desc: name, ...(older && { isCustom: true, customDesc: originalItem.description }) };
+        }
+        if (originalItem && !originalItem.isCustom && originalItem.description) {
            const match = availableProducts.find(p => (p.productName || p.name) === originalItem.description);
            if (match) {
              return {
@@ -1174,7 +1179,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
         qty: moq,
         cost: price,
         baseCost: price,
-        deliveryDate: getDefaultDeliveryDate()
+        deliveryDate: formData.deliveryDate || getDefaultDeliveryDate()
       };
       if (items.length === 1 && !items[0].productId && !items[0].desc && items[0].cost === 0) {
         setItems([newItem]);
@@ -1192,6 +1197,8 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     items.forEach((item, idx) => {
       if (!(item.isCustom ? (item.customDesc || item.desc) : item.desc)?.trim()) newErrors[`item_${idx}`] = 'Choose a product, or tick customization and describe it';
       else if (!(Number(item.qty) > 0)) newErrors[`item_${idx}`] = 'Enter the quantity';
+      else if (item.cost === '' || !(Number(item.cost) >= 0)) newErrors[`item_${idx}`] = 'Enter the cost';
+      else if (!item.isCustom && Number(item.cost) < Number(item.baseCost || 0)) newErrors[`item_${idx}`] = `The cost cannot be less than ₹${item.baseCost}`;
     });
 
     if (isPO) {
@@ -1226,17 +1233,24 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
   const states = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Delhi", "Other"];
 
-  const addItem = () => setItems(prev => [...prev, { categoryId: '', productId: '', desc: '', isCustom: false, customDesc: '', qty: 1, cost: 0, baseCost: 0, deliveryDate: getDefaultDeliveryDate(), designFileUrl: null }]);
+  const addItem = () => setItems(prev => [...prev, { categoryId: '', productId: '', desc: '', isCustom: false, customDesc: '', qty: 1, cost: 0, baseCost: 0, deliveryDate: formData.deliveryDate || getDefaultDeliveryDate(), designFileUrl: null }]);
   const removeItem = i => setItems(prev => prev.filter((_, idx) => idx !== i));
+  // The list price for a new quantity or order type. A cost typed by hand is kept.
+  const repriced = (item, product, orderType, qty) => {
+    const cost = Number(item.cost) || 0;
+    const before = Number(getProductPriceForOrderType(product, formData.orderType, Number(item.qty) || 1));
+    const price = getProductPriceForOrderType(product, orderType, Number(qty) || 1);
+    if (cost === before) return { cost: price, baseCost: price };
+    // A saved order may already be under the list price; otherwise the new list price is the lowest allowed.
+    return { baseCost: cost < before ? Math.min(price, cost) : price };
+  };
   const updateItem = (i, k, v) => setItems(prev => prev.map((item, idx) => {
     if (idx !== i) return item;
     const updated = { ...item, [k]: v };
     if (k === 'qty' && !item.isCustom && item.productId) {
       const product = availableProducts.find(p => p._id === item.productId);
       if (product && product.pricingRules?.quantitySlabs?.length > 0) {
-        const newCost = getProductPriceForOrderType(product, formData.orderType, Number(v) || 1);
-        updated.cost = newCost;
-        updated.baseCost = newCost;
+        Object.assign(updated, repriced(item, product, formData.orderType, v));
       }
     }
     return updated;
@@ -1256,7 +1270,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
           cost: newPrice,
           baseCost: newPrice,
           qty: newQty,
-          isCustom: false
+          isCustom: item.isCustom && Boolean(item.customDesc?.trim())
         };
       }
       return item;
@@ -1284,10 +1298,6 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
     if (name === 'phone' || name === 'pincode') {
       finalValue = value.replace(/\D/g, '').slice(0, name === 'phone' ? 10 : 6);
-    } else if (name === 'name') {
-      finalValue = toTitleCase(value.replace(/[^a-zA-Z\s]/g, ''));
-    } else if (name === 'company' || name === 'location') {
-      finalValue = toTitleCase(value);
     }
 
     setFormData(prev => ({ ...prev, [name]: finalValue }));
@@ -1298,13 +1308,13 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
         if (!item.productId || item.isCustom) return item;
         const product = availableProducts.find(p => p._id === item.productId);
         if (!product) return item;
-        const newCost = getProductPriceForOrderType(product, finalValue, item.qty || 1);
-        return {
-          ...item,
-          cost: newCost,
-          baseCost: newCost
-        };
+        return { ...item, ...repriced(item, product, finalValue, item.qty) };
       }));
+    }
+    // Lines still on the old master date move with it; a line given its own date keeps it.
+    if (name === 'deliveryDate' && finalValue) {
+      const before = formData.deliveryDate;
+      setItems(prev => prev.map(item => (!item.deliveryDate || item.deliveryDate === before ? { ...item, deliveryDate: finalValue } : item)));
     }
   };
 
@@ -1414,7 +1424,9 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
     const lineItems = items.map(it => ({
       _id: it._id,
-      description: it.isCustom ? (it.customDesc || it.desc) : it.desc,
+      description: it.isCustom ? (it.customDesc?.trim() || it.desc) : it.desc,
+      isCustom: Boolean(it.isCustom),
+      customization: it.isCustom ? (it.customDesc || '').trim() : '',
       quantity: Number(it.qty),
       unitPrice: Number(it.cost),
       discount: Number(discount) || 0, // %, so the saved total is the one shown here
@@ -1432,7 +1444,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
       ...(!existingOrder && clientId && { prospect: clientId }),
       lineItems,
       deliveryDate: formData.deliveryDate,
-      invoiceDate: formData.orderDate || new Date().toISOString().split('T')[0],
+      orderDate: formData.orderDate || dayValue(new Date()),
       designFileUrl: items[0]?.designFileUrl || designFile || null,
       billingAddress,
       shippingAddress,
@@ -1449,6 +1461,8 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
         shippingAddress,
         gstin: realGst(formData.gstNumber) || 'Unregistered',
         panNumber: (formData.panNumber || '').trim(),
+        birthDate: formData.birthDate || null,
+        anniversaryDate: formData.anniversaryDate || null,
         state,
         placeOfSupply: state,
         pincode: billingAddress.pincode || ''
@@ -1617,6 +1631,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                           <select value={item.productId} onChange={e => handleProductSelect(i, e.target.value)} className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm outline-none">
                             <option value="">Select product...</option>
                             {availableProducts.map(p => <option key={p._id} value={p._id}>{p.productName || p.name}</option>)}
+                            {item.productId && !prod && <option value={item.productId}>{item.desc}</option>}
                           </select>
                         </div>
                         <div className="mt-2 flex items-center gap-2">
@@ -1651,16 +1666,12 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                             type="number"
                             value={item.cost}
                             onChange={e => {
-                              const val = +e.target.value;
-                              if (item.isCustom) {
-                                updateItem(i, 'cost', val);
-                              } else if (val >= (item.baseCost || 0)) {
-                                updateItem(i, 'cost', val);
-                              }
+                              updateItem(i, 'cost', e.target.value);
+                              if (errors[`item_${i}`]) setErrors(prev => ({ ...prev, [`item_${i}`]: null }));
                             }}
                             min={!item.isCustom ? (item.baseCost || 0) : 0}
                             className={`h-9 w-full rounded border px-3 pr-8 text-sm outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${!item.isCustom && item.cost <= (item.baseCost || 0) ? 'bg-slate-50 border-slate-200' : 'bg-white border-slate-300'}`}
-                            placeholder={item.isCustom ? "Enter cost" : "Fixed cost"}
+                            placeholder="Enter cost"
                           />
                           <button
                             type="button"
@@ -1920,7 +1931,7 @@ export const PhoneSearchModal = ({ onClose, onSearch }) => {
       return;
     }
 
-    onSearch({ phone, company: (company || '').toLowerCase().trim() });
+    onSearch({ phone, company: (company || '').trim() }); // kept as typed: it becomes the business name on the form
   };
 
   return (
@@ -2030,7 +2041,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
     ...customerFormValues(initialData || { phone, company }),
     source: initialData?.source || '',
     priority: initialData?.priority || '',
-    nextFollowUpDate: initialData?.nextFollowUpDate ? new Date(initialData.nextFollowUpDate).toISOString().split('T')[0] : '',
+    nextFollowUpDate: dayValue(initialData?.nextFollowUpDate),
     notes: initialData?.requirement?.notes || (typeof initialData?.requirement === 'string' ? initialData.requirement : ''),
     clientType: initialData?.clientType || 'Retail',
     budget: initialData?.requirement?.budget || '',
@@ -2039,7 +2050,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
   const [predefinedProducts, setPredefinedProducts] = useState([]);
   const [clientTypes, setClientTypes] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState(initialData?.requirement?.service ? initialData.requirement.service.split(', ').filter(Boolean) : []);
+  const [products, setProducts] = useState(() => servicesOf(initialData?.requirement));
   const [customProduct, setCustomProduct] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isCatalogueOpen, setIsCatalogueOpen] = useState(false);
@@ -2086,13 +2097,13 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
   const [errors, setErrors] = useState({});
   const formRef = useRef(null);
 
-  const validate = () => {
+  const validate = (list) => {
     const newErrors = {};
     Object.assign(newErrors, customerErrors(formData));
     if (!formData.source) newErrors.source = 'Required';
     if (!formData.priority) newErrors.priority = 'Required';
     if (!formData.nextFollowUpDate) newErrors.nextFollowUpDate = 'Required';
-    if (products.length === 0) newErrors.products = 'Add at least one product';
+    if (list.length === 0) newErrors.products = 'Add at least one product';
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -2104,10 +2115,6 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
 
     if (name === 'phone') {
       finalValue = value.replace(/\D/g, '').slice(0, 10);
-    } else if (name === 'name') {
-      finalValue = toTitleCase(value.replace(/[^a-zA-Z\s]/g, ''));
-    } else if (name === 'company' || name === 'location') {
-      finalValue = toTitleCase(value);
     }
 
     setFormData(prev => ({ ...prev, [name]: finalValue }));
@@ -2115,8 +2122,12 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
   };
 
   const handleFormSubmit = () => {
-    if (!validate()) { showFirstProblem(formRef); return; }
-    const finalPayload = { ...formData, products };
+    // A product typed without pressing Add counts too.
+    const typed = customProduct.trim();
+    const list = typed && !products.includes(typed) ? [...products, typed] : products;
+    if (typed) { setProducts(list); setCustomProduct(''); }
+    if (!validate(list)) { showFirstProblem(formRef); return; }
+    const finalPayload = { ...formData, products: list };
     if (initialData?._id || initialData?.id) {
       finalPayload.id = initialData._id || initialData.id;
     }
@@ -2147,7 +2158,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Lead From *</label>
             <select name="source" value={formData.source} onChange={handleChange} className={`h-9 w-full rounded border ${errors.source ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-[#003366]`}>
               <option value="">Select Lead Source</option>
-              <option>India mart</option><option>Just dial</option><option>TradeIndia</option><option>Sulekha</option><option>Google ads</option><option>Referral</option><option>Website</option><option>Meta (Facebook/Instagram)</option><option>Walk-in</option><option>Other</option>
+              <option>India mart</option><option>Just dial</option><option>TradeIndia</option><option>Sulekha</option><option>Google ads</option><option>Referral</option><option>Website</option><option>Meta (Facebook/Instagram)</option><option>Walk-in</option><option>Other</option><option>Other</option>
             </select>
             {errors.source && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.source}</p>}
           </div>
@@ -2814,7 +2825,7 @@ export const QuotationModal = ({ prospect, onClose, onSubmit }) => {
 export const UpdateStatusModal = ({ prospect, newStatus, onClose, onSubmit }) => {
   const [formData, setFormData] = useState({
     status: newStatus || prospect?.status || 'In-progress',
-    date: prospect?.nextFollowUpDate ? new Date(prospect.nextFollowUpDate).toISOString().split('T')[0] : '',
+    date: dayValue(prospect?.nextFollowUpDate),
     remark: prospect?.lastInteractionNote || '',
     reason: prospect?.cancelReason || '',
     orderId: ''
@@ -2891,7 +2902,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
   const company = order.clientSnapshot?.company;
   const contact = order.clientSnapshot?.name;
   const phone = order.clientSnapshot?.phone;
-  const createdRaw = order.createdAt || order.date;
+  const createdRaw = orderDay(order);
   const delivery = order.deliveryDate ? calculateDeliveryPriority(order.deliveryDate) : null;
   const stageTone = { done: 'bg-go-400/20 text-go-100 ring-go-300/40', warn: 'bg-gold-400/20 text-gold-100 ring-gold-300/40', work: 'bg-white/10 text-white ring-white/25' }[prog.tone];
   const itemStage = (label, raw, doneList) => {
@@ -2956,7 +2967,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
           <h2 className="mt-3 text-xl sm:text-2xl font-bold leading-tight break-words">{company || contact || 'Unknown client'}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-200">
             <span className="font-mono font-semibold text-white/90 break-all">{order.orderNumber}</span>
-            {createdRaw && <span>Created {new Date(createdRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>}
+            {createdRaw && <span>Order date {new Date(createdRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>}
             {order.orderType && <span className="capitalize">{order.orderType}</span>}
           </div>
           {(contact || phone) && (

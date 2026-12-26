@@ -24,7 +24,7 @@ const AddressFields = ({ prefix, title, address, onAddressChange, disabled, erro
           <label className="block text-xs font-semibold text-slate-600 mb-1">Pincode</label>
           <input
             value={address?.pincode || ''}
-            onChange={(e) => onAddressChange('pincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
+            onChange={(e) => onAddressChange({ pincode: e.target.value.replace(/\D/g, '').slice(0, 6), area: '', district: '' })} // the picked village belongs to the old PIN
             disabled={disabled}
             inputMode="numeric"
             placeholder="6-digit PIN code"

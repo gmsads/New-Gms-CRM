@@ -16,6 +16,18 @@ const quotationSchema = new mongoose.Schema({
   prospect: { type: mongoose.Schema.Types.ObjectId, ref: 'Prospect', required: true },
   executive: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   
+  quotationDate: { type: Date }, // the date typed on the quotation
+  // Client details changed on this quotation only. A detail not set here comes from the prospect.
+  clientSnapshot: {
+    company: { type: String, maxlength: 300 },
+    name: { type: String, maxlength: 300 },
+    contactPerson: { type: String, maxlength: 300 },
+    address: { type: String, maxlength: 1000 },
+    phone: { type: String, maxlength: 40 },
+    gstin: { type: String, maxlength: 20 },
+    panNumber: { type: String, maxlength: 20 }
+  },
+
   items: [quotationItemSchema],
   
   subtotal: { type: Number, required: true },

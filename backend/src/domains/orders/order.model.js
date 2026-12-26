@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const lineItemSchema = new mongoose.Schema({
   productId:   { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
   description: { type: String, required: true },
+  isCustom:    { type: Boolean },                                // "Customization Required" on the order form
+  customization: { type: String },
   quantity:    { type: Number, required: true, min: 1 },
   unit:        { type: String, default: 'pcs' },
   unitPrice:   { type: Number, required: true, min: 0 },
@@ -300,11 +302,14 @@ const orderSchema = new mongoose.Schema({
     },
     gstin: String,
     panNumber: String,
+    birthDate: Date,
+    anniversaryDate: Date,
     state: String,
     placeOfSupply: String,
     pincode: String
   },
 
+  orderDate: { type: Date }, // typed on the form; reports go by createdAt, the day it was entered
   orderType: { type: String }, // retail, renewal, agent, etc.
 
   // ── Purchase Order

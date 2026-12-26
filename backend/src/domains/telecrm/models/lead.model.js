@@ -4,6 +4,7 @@ const leadSchema = new mongoose.Schema(
   {
     leadNumber: { type: String, required: true, unique: true, trim: true },
     companyName: { type: String, trim: true },
+    businessName: { type: String, trim: true }, // the registered name, when it differs
     contactPerson: { type: String, required: true, trim: true },
     // Some enquiries (IndiaMART) come with only an email.
     phone: { type: String, required: function phoneNeeded() { return !this.email; }, trim: true },

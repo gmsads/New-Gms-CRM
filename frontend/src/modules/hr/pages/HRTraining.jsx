@@ -4,12 +4,13 @@ import { BookOpen, Award, BarChart2, Plus, Star, Users, Calendar, ArrowRight } f
 import useApi from '../../../hooks/useApi';
 import EmptyState from '../../../components/ui/EmptyState';
 import Modal from '../../../components/ui/Modal';
+import { dayValue } from '../../../utils/customer';
 
 const AddTrainingModal = ({ onClose, onRefresh }) => {
   const { request } = useApi();
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
-    title: '', type: 'Workshop', date: '', participants: 1
+    title: '', type: 'Workshop', startDate: '', capacity: 1
   });
 
   const handleSubmit = async (e) => {
@@ -45,11 +46,11 @@ const AddTrainingModal = ({ onClose, onRefresh }) => {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Start Date</label>
-            <DateInput required value={form.date} onChange={e => setForm({...form, date: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
+            <DateInput required value={form.startDate} onChange={e => setForm({...form, startDate: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Capacity</label>
-            <input type="number" min="1" required value={form.participants} onChange={e => setForm({...form, participants: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
+            <input type="number" min="1" required value={form.capacity} onChange={e => setForm({...form, capacity: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
           </div>
         </div>
         <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
@@ -68,10 +69,10 @@ const HRTraining = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   
   const { data: response, loading, refetch } = useApi('/hr-training');
-  const trainingData = response?.trainingData || response?.programs || [];
+  const trainingData = Array.isArray(response) ? response : [];
   const certifications = response?.certifications || [];
   
-  const stats = response?.stats || { activePrograms: 0, totalCertifications: 0, avgScore: '0/5' };
+  const stats = { activePrograms: trainingData.filter((p) => p.startDate && dayValue(p.startDate) >= dayValue(new Date())).length, totalCertifications: certifications.length, avgScore: '0/5' };
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700 p-6 md:p-8">
@@ -87,7 +88,7 @@ const HRTraining = () => {
 
       <div className="grid gap-6 md:grid-cols-3">
         {[
-          { label: 'Active Programs', value: stats.activePrograms, icon: BookOpen, color: 'blue', desc: 'Currently running' },
+          { label: 'Active Programs', value: stats.activePrograms, icon: BookOpen, color: 'blue', desc: 'Today or later' },
           { label: 'Total Certifications', value: stats.totalCertifications, icon: Award, color: 'emerald', desc: 'Company wide' },
           { label: 'Avg Skill Score', value: stats.avgScore, icon: Star, color: 'amber', desc: 'Across all departments' },
         ].map((stat, i) => (
@@ -141,8 +142,8 @@ const HRTraining = () => {
                   </div>
                   <h3 className="text-2xl font-black text-slate-900 mb-4">{program.title}</h3>
                   <div className="flex items-center gap-6 text-sm font-bold text-slate-500 bg-slate-50 p-4 rounded-2xl">
-                    <div className="flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {program.participants} Enrolled</div>
-                    <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-slate-400" /> {new Date(program.date).toLocaleDateString()}</div>
+                    <div className="flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {program.capacity ? `${program.capacity} places` : 'Places not set'}</div>
+                    <div className="flex items-center gap-2"><Calendar className="w-4 h-4 text-slate-400" /> {program.startDate ? new Date(program.startDate).toLocaleDateString('en-IN') : 'No date'}</div>
                   </div>
                 </div>
               ))}

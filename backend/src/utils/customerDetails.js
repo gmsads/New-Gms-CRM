@@ -42,6 +42,7 @@ const withStreet = (a, typed) => {
 const realGst = (v) => (/^(unregistered|n\/?a)$/i.test(text(v)) ? '' : text(v).toUpperCase());
 
 const FLAT = [['email', 'email'], ['alternateMobile', 'alternateMobile'], ['panNumber', 'panNumber'], ['company', 'company']];
+const DATES = ['birthDate', 'anniversaryDate'];
 
 /** Fills only what is empty on an order's client details from the prospect. */
 const fillSnapshotFromProspect = (snap, prospect) => {
@@ -50,6 +51,7 @@ const fillSnapshotFromProspect = (snap, prospect) => {
   if (!text(s.name)) s.name = p.name;
   if (!text(s.phone)) s.phone = p.phone;
   for (const [to, from] of FLAT) if (!text(s[to]) && text(p[from])) s[to] = p[from];
+  for (const k of DATES) if (!s[k] && p[k]) s[k] = p[k];
   if (!realGst(s.gstin) && realGst(p.gstNumber)) s.gstin = realGst(p.gstNumber);
   if (!hasAddress(s.billingAddress)) {
     if (hasAddress(p.billingAddress)) s.billingAddress = withStreet(p.billingAddress, p.address);
@@ -78,6 +80,7 @@ const missingOnProspect = (prospect, d = {}) => {
   const p = plain(prospect);
   const set = {};
   for (const [k] of FLAT) if (!text(p[k]) && text(d[k])) set[k] = text(d[k]);
+  for (const k of DATES) if (!p[k] && d[k]) set[k] = d[k];
   if (!realGst(p.gstNumber) && realGst(d.gstNumber || d.gstin)) set.gstNumber = realGst(d.gstNumber || d.gstin);
   if (!hasAddress(p.billingAddress) && hasAddress(d.billingAddress)) {
     set.billingAddress = withStreet(d.billingAddress, d.address);

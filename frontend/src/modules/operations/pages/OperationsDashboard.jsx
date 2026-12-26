@@ -7,6 +7,8 @@ import { MapPin, CheckCircle2, Clock, Plus, Truck, AlertCircle, RefreshCw, Filte
 import { useAuth } from '../../../context/AuthContext';
 import useApi from '../../../hooks/useApi';
 import { visitApi } from '../../../services/api';
+import { dayValue } from '../../../utils/customer';
+import { assetUrl } from '../../../utils/assetUrl';
 import TodayWorkWidget from '../../../components/widgets/TodayWorkWidget';
 
 const statusStyle = {
@@ -22,6 +24,19 @@ const typeColors = {
   Shoot: 'bg-pink-50 text-pink-700 border-pink-100',
   Visit: 'bg-indigo-50 text-indigo-700 border-indigo-100',
 };
+
+const blankVisit = () => ({
+  clientName: '',
+  phone: '',
+  businessName: '',
+  date: dayValue(new Date()),
+  location: '',
+  purpose: '',
+  remark: '',
+  status: 'follow-up',
+  followUpDate: '',
+  photo: null,
+});
 
 const TYPES = ['All', 'Installation', 'Survey', 'Maintenance', 'Shoot', 'Visit'];
 
@@ -111,18 +126,7 @@ const OperationsDashboard = () => {
   const [searchError, setSearchError] = useState('');
 
   // New Visit Form state
-  const [newVisitForm, setNewVisitForm] = useState({
-    clientName: '',
-    phone: '',
-    businessName: '',
-    date: new Date().toISOString().split('T')[0],
-    location: '',
-    purpose: '',
-    remark: '',
-    status: 'follow-up',
-    followUpDate: '',
-    photo: null,
-  });
+  const [newVisitForm, setNewVisitForm] = useState(blankVisit);
   const [photoPreview, setPhotoPreview] = useState(null);
 
   // Camera state
@@ -198,7 +202,7 @@ const OperationsDashboard = () => {
         context.setTransform(1, 0, 0, 1, 0, 0);
       }
       
-      const dataUrl = canvasRef.current.toDataURL('image/jpeg');
+      const dataUrl = canvasRef.current.toDataURL('image/jpeg', 0.85);
       setPhotoPreview(dataUrl);
       
       fetch(dataUrl)
@@ -263,7 +267,8 @@ const OperationsDashboard = () => {
       setFoundVisit(match);
       setDetailsModalOpen(true);
     } else {
-      setNewVisitForm(prev => ({ ...prev, phone: searchPhone, businessName: searchCompany, date: new Date().toISOString().split('T')[0] }));
+      setPhotoPreview(null);
+      setNewVisitForm({ ...blankVisit(), phone: searchPhone, businessName: searchCompany.trim() }); // nothing left over from the last visit
       setNewVisitModalOpen(true);
     }
   };
@@ -317,9 +322,6 @@ const OperationsDashboard = () => {
     }
     
     try {
-      // Because photo is a File object, we'll convert it to base64 or a URL for the backend if needed.
-      // But since useApi serializes body to JSON, we will skip the raw file for now or send as a string.
-      // Usually, images would go to an S3 bucket or multer formData, but for JSON payload, we omit raw files.
       const payload = {
         title: `Visit for ${newVisitForm.businessName}`,
         businessName: newVisitForm.businessName,
@@ -331,7 +333,7 @@ const OperationsDashboard = () => {
         status: newVisitForm.status,
         followUpDate: newVisitForm.followUpDate || undefined,
         scheduledDate: newVisitForm.date,
-        // photo processing skipped for JSON body - S3 URL logic usually goes here
+        photo: photoPreview,
         assignedTo: user?.id || user?._id // Add assigned user to show in the table
       };
       
@@ -506,6 +508,7 @@ const OperationsDashboard = () => {
                     </td>
                     <td className="py-4 px-6">
                       <p className="text-sm font-bold text-slate-800 line-clamp-2">{visit.remark || visit.notes || 'No remarks added.'}</p>
+                      {visit.mediaUploads?.[0] && <a href={assetUrl(visit.mediaUploads[0])} target="_blank" rel="noopener noreferrer" className="mt-1 mr-2 inline-block text-xs font-bold text-[#003366] underline">View photo</a>}
                       {visit.followUpDate && (
                         <div className="inline-flex items-center gap-1.5 mt-1.5 text-[#003366] bg-[#003366]/5 px-2 py-1 rounded border border-[#003366]/10 text-[10px] font-black uppercase tracking-widest">
                           <Clock className="h-3 w-3" /> Next Follow-up: {new Date(visit.followUpDate).toLocaleDateString()}
@@ -657,7 +660,7 @@ const OperationsDashboard = () => {
               </button>
             </div>
 
-            <form onSubmit={handleScheduleVisit} className="p-4 sm:p-8 flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar bg-white">
+            <form id="visit-form" onSubmit={handleScheduleVisit} className="p-4 sm:p-8 flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar bg-white">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-8 mb-6 sm:mb-8">
                 <div className="space-y-6">
                   <div>
@@ -751,7 +754,7 @@ const OperationsDashboard = () => {
                             <CheckCircle2 className="h-7 w-7" />
                           </button>
                           <p className="text-sm font-black text-slate-800 mb-1">Retake Photo</p>
-                          <button type="button" onClick={() => setPhotoPreview(null)} className="text-xs text-red-500 font-bold hover:underline mt-0.5">Remove Photo</button>
+                          <button type="button" onClick={() => { setPhotoPreview(null); setNewVisitForm(prev => ({ ...prev, photo: null })); }} className="text-xs text-red-500 font-bold hover:underline mt-0.5">Remove Photo</button>
                         </>
                       ) : (
                         <>
@@ -810,7 +813,7 @@ const OperationsDashboard = () => {
               <button type="button" onClick={() => setNewVisitModalOpen(false)} className="h-12 w-full sm:w-auto px-8 rounded-xl border-2 border-slate-200 bg-white text-slate-600 font-bold text-sm hover:bg-slate-100 transition-colors">
                 Cancel
               </button>
-              <button type="submit" onClick={handleScheduleVisit} className="h-12 w-full sm:w-auto px-10 rounded-xl text-white font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md shadow-blue-900/20 flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
+              <button type="submit" form="visit-form" className="h-12 w-full sm:w-auto px-10 rounded-xl text-white font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md shadow-blue-900/20 flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
                 <CheckCircle2 className="h-5 w-5" /> Schedule Visit
               </button>
             </div>

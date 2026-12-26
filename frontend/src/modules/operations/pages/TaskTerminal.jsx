@@ -3,21 +3,20 @@ import React, { useState } from 'react';
 import { Search, Plus, CheckSquare, MoreVertical, RefreshCw, XCircle, Clock, AlertCircle } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
 
-const PRIORITIES = ['LOW','MEDIUM','HIGH','URGENT'];
-const STATUSES   = ['TODO','IN_PROGRESS','DONE','CANCELLED'];
+const PRIORITIES = ['Low','Medium','High','Urgent']; // the same words the server saves
 
 const PRIORITY_THEME = { 
-  LOW:'bg-blue-50 text-blue-600 border-blue-100', 
-  MEDIUM:'bg-amber-50 text-amber-600 border-amber-100', 
-  HIGH:'bg-orange-50 text-orange-600 border-orange-100', 
-  URGENT:'bg-rose-50 text-rose-600 border-rose-100' 
+  Low:'bg-blue-50 text-blue-600 border-blue-100', 
+  Medium:'bg-amber-50 text-amber-600 border-amber-100', 
+  High:'bg-orange-50 text-orange-600 border-orange-100', 
+  Urgent:'bg-rose-50 text-rose-600 border-rose-100' 
 };
 
 const TaskTerminal = () => {
   const { data, loading, error, refetch, request } = useApi('/tasks');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ title:'', description:'', priority:'MEDIUM', status:'TODO', dueDate:'' });
+  const [form, setForm] = useState({ title:'', description:'', priority:'Medium', status:'To Do', dueDate:'' });
 
   const tasks = data?.tasks || data || [];
   const filtered = tasks.filter(t => (t.title||'').toLowerCase().includes(search.toLowerCase()));
@@ -27,14 +26,14 @@ const TaskTerminal = () => {
     try {
       await request('POST', '/tasks', form);
       setShowAdd(false);
-      setForm({ title:'', description:'', priority:'MEDIUM', status:'TODO', dueDate:'' });
+      setForm({ title:'', description:'', priority:'Medium', status:'To Do', dueDate:'' });
       refetch();
-    } catch(err) { console.error(err); }
+    } catch(err) { alert(err.message); }
   };
 
   const markDone = async (id) => {
-    try { await request('PATCH', `/tasks/${id}`, { status: 'DONE' }); refetch(); }
-    catch(e) { console.error(e); }
+    try { await request('PUT', `/tasks/${id}`, { status: 'Done' }); refetch(); }
+    catch(e) { alert(e.message); }
   };
 
   return (
@@ -65,12 +64,12 @@ const TaskTerminal = () => {
         <div className="divide-y divide-slate-50">
           {filtered.map(t => (
             <div key={t._id} className="flex items-center gap-6 px-8 py-6 hover:bg-slate-50/50 transition-colors group">
-              <button onClick={() => t.status !== 'DONE' && markDone(t._id)}
-                className={`h-6 w-6 shrink-0 rounded-lg border-2 flex items-center justify-center transition-all ${t.status === 'DONE' ? 'bg-emerald-500 border-emerald-500' : 'border-slate-200 hover:border-blue-500 hover:shadow-lg hover:shadow-blue-50'}`}>
-                {t.status === 'DONE' && <CheckSquare className="h-4 w-4 text-white" />}
+              <button onClick={() => t.status !== 'Done' && markDone(t._id)}
+                className={`h-6 w-6 shrink-0 rounded-lg border-2 flex items-center justify-center transition-all ${t.status === 'Done' ? 'bg-emerald-500 border-emerald-500' : 'border-slate-200 hover:border-blue-500 hover:shadow-lg hover:shadow-blue-50'}`}>
+                {t.status === 'Done' && <CheckSquare className="h-4 w-4 text-white" />}
               </button>
               <div className="flex-1 min-w-0">
-                <p className={`text-base font-black tracking-tight transition-all ${t.status === 'DONE' ? 'line-through text-slate-300' : 'text-slate-900 group-hover:text-blue-600'}`}>{t.title}</p>
+                <p className={`text-base font-black tracking-tight transition-all ${t.status === 'Done' ? 'line-through text-slate-300' : 'text-slate-900 group-hover:text-blue-600'}`}>{t.title}</p>
                 {t.description && <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter mt-1 truncate">{t.description}</p>}
               </div>
               <div className="flex items-center gap-3 shrink-0">

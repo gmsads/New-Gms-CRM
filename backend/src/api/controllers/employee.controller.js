@@ -101,7 +101,11 @@ exports.getEmployee = async (req, res) => {
       .populate('lastModifiedBy', 'name role')
       .populate('reportingManager', 'name role');
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
-    res.json(employee);
+    // Aadhaar and PAN stay hidden; the edit screen only needs to know they are saved.
+    const ids = await User.findById(req.params.id).select('+aadhaarNumber +panNumber').lean();
+    const { aadhaarNumber, panNumber, ...rest } = employee.toObject();
+    const last4 = (v) => (v ? String(v).slice(-4) : '');
+    res.json({ ...rest, savedIds: { aadhaar: last4(ids?.aadhaarNumber), pan: last4(ids?.panNumber) } });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -4,21 +4,21 @@ import { Search, Plus, Megaphone, MoreVertical, RefreshCw, XCircle, Calendar, Ta
 import useApi from '../../../hooks/useApi';
 
 const TYPES = ['SOCIAL_MEDIA','GOOGLE_ADS','EMAIL','OUTDOOR','INFLUENCER','OTHER'];
-const STATUSES = ['DRAFT','ACTIVE','PAUSED','COMPLETED','CANCELLED'];
+const STATUSES = ['Draft','Active','Paused','Completed','Cancelled'];
 
 const statusStyle = {
-  ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-  DRAFT: 'bg-slate-50 text-slate-700 border-slate-100',
-  PAUSED: 'bg-amber-50 text-amber-700 border-amber-100',
-  COMPLETED: 'bg-blue-50 text-blue-700 border-blue-100',
-  CANCELLED: 'bg-rose-50 text-rose-700 border-rose-100',
+  Active: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  Draft: 'bg-slate-50 text-slate-700 border-slate-100',
+  Paused: 'bg-amber-50 text-amber-700 border-amber-100',
+  Completed: 'bg-blue-50 text-blue-700 border-blue-100',
+  Cancelled: 'bg-rose-50 text-rose-700 border-rose-100',
 };
 
 const CampaignManager = () => {
   const { data, loading, error, refetch, request } = useApi('/campaigns');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ name:'', type:'', budget:'', startDate:'', endDate:'', status:'ACTIVE', description:'' });
+  const [form, setForm] = useState({ name:'', type:'', budget:'', startDate:'', endDate:'', status:'Active', description:'' });
 
   const campaigns = data?.campaigns || data || [];
   const filtered = campaigns.filter(c => (c.name||'').toLowerCase().includes(search.toLowerCase()));
@@ -28,9 +28,9 @@ const CampaignManager = () => {
     try {
       await request('POST', '/campaigns', { ...form, budget: Number(form.budget) || 0 });
       setShowAdd(false);
-      setForm({ name:'', type:'', budget:'', startDate:'', endDate:'', status:'ACTIVE', description:'' });
+      setForm({ name:'', type:'', budget:'', startDate:'', endDate:'', status:'Active', description:'' });
       refetch();
-    } catch(err) { console.error(err); }
+    } catch(err) { alert(err.message); }
   };
 
   return (

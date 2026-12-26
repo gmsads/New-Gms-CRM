@@ -1,6 +1,8 @@
 const Visit = require('../../domains/field/visits/visit.model');
 const LocationPing = require('../../domains/field/visits/locationPing.model');
 const User = require('../../domains/users/user.model');
+const crypto = require('crypto');
+const fileStore = require('../../utils/objectStorage');
 const safeBody = require('../../utils/safeBody');
 const { getManagedUserIds } = require('../../utils/team.helper');
 
@@ -38,7 +40,15 @@ exports.list = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const visit = new Visit({ ...safeBody(req.body), createdBy: req.user._id }); // createdBy is server-set
+    const { photo, ...body } = safeBody(req.body);
+    if (photo) {
+      const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(photo));
+      const buffer = match && Buffer.from(match[1], 'base64');
+      if (!buffer?.length) return res.status(400).json({ success: false, message: 'The visit photo could not be read. Take it again.' });
+      if (buffer.length > 5 * 1024 * 1024) return res.status(413).json({ success: false, message: 'The visit photo is larger than 5 MB.' });
+      body.mediaUploads = [await fileStore.saveBuffer(`visits/visit-${Date.now()}-${crypto.randomBytes(12).toString('hex')}.jpg`, buffer)];
+    }
+    const visit = new Visit({ ...body, createdBy: req.user._id }); // createdBy is server-set
     await visit.save();
     res.status(201).json({ success: true, data: visit });
   } catch (err) {

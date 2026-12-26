@@ -2,6 +2,7 @@ import { Calendar, Check, Edit, FileText, IndianRupee, ShieldCheck, Trash2, Aler
 import ClientNameLink from '../../../components/common/ClientNameLink';
 import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
+import { orderDay } from '../../../utils/customer';
 
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 
@@ -24,7 +25,7 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
   // Closed at a field executive's meeting: the sales credit is shared with them.
   const fieldName = order.fieldExec?.name || '';
   const fieldPct = Math.round((order.fieldShare || 0) * 100);
-  const createdRaw = order.createdAt || order.date;
+  const createdRaw = orderDay(order);
   const created = createdRaw ? new Date(createdRaw) : null;
 
   return (

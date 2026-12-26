@@ -4,7 +4,9 @@ import { UserMinus, CheckCircle, Clock, FileText, ChevronRight, AlertCircle, Inb
 import useApi from '../../../hooks/useApi';
 import EmptyState from '../../../components/ui/EmptyState';
 import Modal from '../../../components/ui/Modal';
+import { dayValue } from '../../../utils/customer';
 
+const STAGE = { SUBMITTED: 20, MANAGER_REVIEWED: 40, HR_APPROVED: 60, EXIT_INTERVIEW_COMPLETED: 80, SETTLED: 100 };
 const workflowSteps = ['Submitted', 'Manager', 'HR', 'Interview', 'Settlement'];
 
 const ProgressBar = ({ progress }) => (
@@ -20,8 +22,10 @@ const InitiateExitModal = ({ onClose, onRefresh }) => {
   const { request } = useApi();
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
-    employee: '', department: '', lastDay: '', reason: ''
+    employee: '', resignationDate: dayValue(new Date()), proposedLastDay: '', reason: ''
   });
+  const { data: people } = useApi('/employees?limit=1000');
+  const employees = Array.isArray(people) ? people : people?.employees || people?.data || [];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,16 +52,19 @@ const InitiateExitModal = ({ onClose, onRefresh }) => {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Employee Name</label>
-            <input required value={form.employee} onChange={e => setForm({...form, employee: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
+            <select required value={form.employee} onChange={e => setForm({...form, employee: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none bg-white">
+              <option value="">Choose an employee</option>
+              {employees.map((p) => <option key={p._id} value={p._id}>{p.name}{p.department ? ` (${p.department})` : ''}</option>)}
+            </select>
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Department</label>
-            <input required value={form.department} onChange={e => setForm({...form, department: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
+            <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Resignation Date</label>
+            <DateInput required value={form.resignationDate} onChange={e => setForm({...form, resignationDate: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
           </div>
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Last Working Day</label>
-          <DateInput required value={form.lastDay} onChange={e => setForm({...form, lastDay: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
+          <DateInput required value={form.proposedLastDay} onChange={e => setForm({...form, proposedLastDay: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-rose-500 outline-none" />
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Reason for Exit</label>
@@ -78,8 +85,12 @@ const HRExitManagement = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { data: response, loading, refetch } = useApi('/hr-exit');
   
-  const exitRecords = response?.exitRecords || response || [];
-  const stats = response?.stats || { pendingResignations: 0, exitInterviews: 0, pendingSettlements: 0, completedMTD: 0 };
+  const exitRecords = (Array.isArray(response) ? response : []).map((r) => ({ ...r, employee: r.employee?.name || 'Removed employee', department: r.employee?.department || '', progress: STAGE[r.status] || 0 }));
+  const count = (...s) => exitRecords.filter((r) => s.includes(r.status)).length;
+  const stats = {
+    pendingResignations: count('SUBMITTED', 'MANAGER_REVIEWED'), exitInterviews: count('HR_APPROVED'), pendingSettlements: count('EXIT_INTERVIEW_COMPLETED'),
+    completedMTD: exitRecords.filter((r) => r.status === 'SETTLED' && dayValue(r.updatedAt).slice(0, 7) === dayValue(new Date()).slice(0, 7)).length,
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in duration-700 p-6 md:p-8">
@@ -131,13 +142,13 @@ const HRExitManagement = () => {
                       <h3 className="text-2xl font-black text-slate-900 tracking-tight">{record.employee}</h3>
                       <p className="text-sm font-bold text-slate-500 mt-1 flex items-center gap-2">
                         <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-600">{record.department}</span> 
-                        Last Day: {new Date(record.lastDay).toLocaleDateString()}
+                        Last Day: {record.proposedLastDay ? new Date(record.proposedLastDay).toLocaleDateString('en-IN') : 'not set'}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-4">
                     <span className={`px-4 py-2 rounded-xl text-[10px] uppercase tracking-widest font-black border shadow-sm ${record.progress === 100 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}>
-                      {record.status}
+                      {record.status.replace(/_/g, ' ')}
                     </span>
                     <button className="px-6 py-2.5 bg-slate-900 text-white rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors shadow-lg shadow-slate-200">
                       Review

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { yearOptions } from '../../../utils/years';
+import { servicesOf } from '../../../utils/customer';
 import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -300,7 +301,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                   <td className="px-4 py-3 whitespace-nowrap max-w-[220px]">
                     {p.requirement?.service ? (
                       <div className="flex flex-wrap gap-1">
-                        {p.requirement.service.split(', ').map((prod, i) => (
+                        {servicesOf(p.requirement).map((prod, i) => (
                           <span key={i} title={prod} className="inline-block max-w-full truncate px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[10px] font-semibold">{prod}</span>
                         ))}
                       </div>
@@ -470,7 +471,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                       <div className="col-span-2">
                         <p className="text-slate-400 mb-0.5 text-[10px] uppercase tracking-wider font-semibold">Requirement</p>
                         <p className="font-medium text-slate-700 line-clamp-2" title={p.requirement?.notes || (typeof p.requirement === 'string' ? p.requirement : '')}>
-                          {p.requirement?.service ? p.requirement.service.split(', ').join(', ') : (p.requirement?.notes || (typeof p.requirement === 'string' ? p.requirement : '-'))}
+                          {p.requirement?.service ? p.requirement.service : (p.requirement?.notes || (typeof p.requirement === 'string' ? p.requirement : '-'))}
                         </p>
                       </div>
                       <div className={canFilterPeople ? '' : 'hidden'}>
