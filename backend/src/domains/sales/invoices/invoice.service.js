@@ -1,4 +1,4 @@
-const { hasAddress, addressText } = require('../../../utils/customerDetails');
+const { hasAddress, addressText, withStreet } = require('../../../utils/customerDetails');
 const Invoice = require('./invoice.model');
 const InvoiceSequence = require('./invoiceSequence.model');
 const { getFinancialYear } = require('../../../utils/financialYear.helper');
@@ -148,7 +148,7 @@ class InvoiceService {
         company: cSnap.company || '',
         gstin: clientGst,
         panNumber: cSnap.panNumber || '',
-        address: (hasAddress(cSnap.billingAddress) ? addressText(cSnap.billingAddress) : cSnap.address) || '',
+        address: (hasAddress(cSnap.billingAddress) ? addressText(withStreet(cSnap.billingAddress, cSnap.address)) : cSnap.address) || '',
         state: placeOfSupply,
         stateCode: clientStateCode,
         phone: cSnap.phone || '',

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, CheckCircle2, XCircle, Clock, Eye, ShoppingCart, Calendar, User, RefreshCw, IndianRupee, Package } from 'lucide-react';
 import { approvalApi, leaveApi, orderApi, paymentApi } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
-import { OrderDetailsModal } from '../components/Panels';
+import { OrderDetailsModal, PaymentUploadModal } from '../components/Panels';
+import { useOrderFlow } from '../hooks/useSalesFlows';
 
 // ─── Tab definitions ──────────────────────────────────────────────────────────
 const TABS = [
@@ -122,6 +123,7 @@ const ApprovalsTerminal = () => {
   };
 
   useEffect(() => { fetchData(); }, [statusFilter]);
+  const pay = useOrderFlow(user, fetchData);
 
   // ── Loading state (unchanged from original)
   if (loading && !approvals.length && !leaves.length && !payments.length) {
@@ -532,7 +534,9 @@ const ApprovalsTerminal = () => {
         </div>
       )}
 
-      {openOrderId && <OrderDetailsModal orderId={openOrderId} hideVerification onClose={() => { setOpenOrderId(null); fetchData(); }} />}
+      {openOrderId && <OrderDetailsModal orderId={openOrderId} hideVerification onPaymentUpload={(o) => { setOpenOrderId(null); pay.setPaymentOrder(o); }} onClose={() => { setOpenOrderId(null); fetchData(); }} />}
+      {pay.paymentOrder && <PaymentUploadModal order={pay.paymentOrder} onClose={() => pay.setPaymentOrder(null)} onSubmit={pay.handlePaymentSubmit} />}
+      {pay.toastMsg && <p role="status" className="fixed bottom-6 left-1/2 z-[110] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-xl">{pay.toastMsg}</p>}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import { hasAddress } from '../../utils/customer';
+import { hasAddress, withStreet } from '../../utils/customer';
 // Turns a saved quotation + company branding into one clean model that the
 // quotation document renders. No invented values: if admin hasn't saved a
 // GSTIN or bank account, the document simply leaves that line out.
@@ -139,7 +139,7 @@ export const quoteFrom = (quotation = {}, brand) => {
   const p = quotation.prospect && typeof quotation.prospect === 'object' ? quotation.prospect : (quotation.clientSnapshot || {});
   const company = clean(p.company || p.companyName || p.businessName) || '';
   const person = clean(p.contactPerson || p.contactPersonName || p.name) || '';
-  const billTo = formatAddress(hasAddress(p.billingAddress) ? p.billingAddress : (p.address || p.location || p.requirement?.location));
+  const billTo = formatAddress(hasAddress(p.billingAddress) ? withStreet(p.billingAddress, p.address) : (p.address || p.location || p.requirement?.location));
   const shipRaw = hasAddress(p.shippingAddress) ? formatAddress(p.shippingAddress) : '';
   const gstin = clean(p.gstin || p.gstNumber || '').toUpperCase();
 

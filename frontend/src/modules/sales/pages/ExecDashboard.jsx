@@ -46,6 +46,7 @@ import {
 } from '../components/Panels';
 import QuotationBuilder from '../../../pages/SalesExec/components/QuotationBuilder';
 import { useProspectFlow, useOrderFlow } from '../hooks/useSalesFlows';
+import { canCreateOrder } from '../../../utils/customer';
 
 // ── Motivational Quote Component ───────────────────────────────────────────
 const MotivationalQuote = () => {
@@ -476,12 +477,12 @@ const ExecDashboard = () => {
                 >
                   <Plus className="h-5 w-5 shrink-0" /> New Prospect
                 </button>
-                <button 
+                {canCreateOrder(user) && <button 
                   onClick={() => orderFlow.setShowOrderSearch(true)} 
                   className="btn-icon-sm w-full sm:flex-1 bg-white/10 px-5 sm:px-8 py-3.5 sm:py-4 rounded-2xl font-black flex items-center justify-center gap-2 backdrop-blur-md hover:bg-white/20 transition-all shadow-xl text-sm sm:text-base"
                 >
                   <Plus className="h-5 w-5 shrink-0" /> New Order
-                </button>
+                </button>}
               </div>
             )}
           </div>
@@ -802,7 +803,7 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
         onEdit={pFlow.setShowCreateProspect} 
         onQuotation={pFlow.setShowQuotation} 
         onAppointment={pFlow.setShowScheduleAppointment} 
-        onCreateOrder={oFlow.setShowCreateOrder}
+        onCreateOrder={canCreateOrder(user) ? oFlow.setShowCreateOrder : undefined}
         onUpdateStage={pFlow.handleUpdateStage}
         onDelete={pFlow.handleDeleteProspect}
       />
@@ -909,7 +910,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
               <FileSpreadsheet className="h-5 w-5" /> Import from Excel
             </button>
           )}
-          {(!isTeamMode || ['ADMIN', 'MD_CEO'].includes(user?.role)) && (
+          {canCreateOrder(user) && (!isTeamMode || ['ADMIN', 'MD_CEO'].includes(user?.role)) && (
             <button onClick={() => oFlow.setShowOrderSearch(true)} className="btn-icon-sm w-full sm:w-auto bg-emerald-600 text-white px-6 py-3 sm:py-2.5 rounded-xl font-bold flex justify-center items-center gap-2 hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-100">
               <Plus className="h-5 w-5" /> New Order
             </button>
@@ -1118,7 +1119,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
           onEdit={pFlow.setShowCreateProspect} 
           onQuotation={pFlow.setShowQuotation} 
           onAppointment={pFlow.setShowScheduleAppointment}
-          onCreateOrder={oFlow.setShowCreateOrder}
+          onCreateOrder={canCreateOrder(user) ? oFlow.setShowCreateOrder : undefined}
           onUpdateStage={pFlow.handleUpdateStage}
           onDelete={pFlow.handleDeleteProspect}
         />

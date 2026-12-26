@@ -370,13 +370,13 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                         {p.stage === 'Appointment' || p.interactions?.some(i => i.type === 'Meeting') ? <CheckCircle className="h-3.5 w-3.5" /> : <Calendar className="h-3.5 w-3.5" />}
                         Appt
                       </button>
-                      <button 
-                        onClick={() => onCreateOrder && onCreateOrder(p)} 
+                      {onCreateOrder && <button 
+                        onClick={() => onCreateOrder(p)} 
                         className={`btn-icon-sm h-7 px-2 rounded border flex items-center gap-1 text-[10px] font-bold ml-1 transition-all ${p.status === 'Sale Confirmed' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}
                       >
                         {p.status === 'Sale Confirmed' ? <CheckCircle className="h-3.5 w-3.5 text-white" /> : <Plus className="h-3.5 w-3.5" />}
                         Order
-                      </button>
+                      </button>}
                       <button onClick={() => onEdit && onEdit(p)} className="h-7 w-7 rounded hover:bg-slate-100 flex items-center justify-center transition-colors ml-2"><Edit className="h-3.5 w-3.5 text-slate-500" /></button>
                       <button onClick={() => onDelete && onDelete(p._id || p.id)} className="h-7 w-7 rounded hover:bg-red-50 flex items-center justify-center transition-colors"><Trash2 className="h-3.5 w-3.5 text-red-500" /></button>
                     </div>
@@ -496,10 +496,10 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                       { label: 'Brochure', icon: p.whatsappActions?.some(a => a.action === 'Brochure') ? CheckCircle : FileText, tone: p.whatsappActions?.some(a => a.action === 'Brochure') ? 'bg-go-50 text-go-700' : 'bg-paper-50 text-ink-900', onClick: () => navigate(`/brochures?phone=${p.phone}&name=${encodeURIComponent(p.name)}&prospectId=${p._id || p.id}`) },
                       { label: 'Quote', icon: IndianRupee, tone: 'bg-paper-50 text-ink-900', onClick: () => onQuotation && onQuotation(p) },
                       { label: 'Meeting', icon: Calendar, tone: 'bg-paper-50 text-ink-900', onClick: () => onAppointment && onAppointment(p) },
-                      { label: 'Order', icon: Plus, tone: 'bg-go-50 text-go-700', onClick: () => onCreateOrder && onCreateOrder(p) },
+                      onCreateOrder && { label: 'Order', icon: Plus, tone: 'bg-go-50 text-go-700', onClick: () => onCreateOrder(p) },
                       { label: 'Edit', icon: Edit, tone: 'bg-paper-50 text-ink-900', onClick: () => onEdit && onEdit(p) },
                       { label: 'Delete', icon: Trash2, tone: 'bg-stop-50 text-stop-700', onClick: () => onDelete && onDelete(p._id || p.id) },
-                    ].map(({ label, icon: Icon, tone, onClick }) => (
+                    ].filter(Boolean).map(({ label, icon: Icon, tone, onClick }) => (
                       <button key={label} type="button" onClick={onClick} className={`h-14 rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] font-semibold active:scale-95 transition ${tone}`}>
                         <Icon className="h-4 w-4" />{label}
                       </button>

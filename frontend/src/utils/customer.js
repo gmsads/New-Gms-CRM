@@ -21,8 +21,18 @@ export const addressText = (a) => {
   return [text(a.line1), text(a.line2), text(a.landmark), [place, text(a.pincode)].filter(Boolean).join(' - ')].filter(Boolean).join(', ');
 };
 
+/** Old records: the street typed as one line, with perhaps only the city in the boxes. Keep that street,
+ *  unless the line only repeats what the boxes already say. */
+export const withStreet = (a, typed) => {
+  const line = typeof typed === 'string' ? text(typed) : '';
+  if (text(a?.line1) || !line) return a;
+  const known = addressText(a).toLowerCase();
+  const isNew = line.toLowerCase().split(/[,\n]| - /).map((x) => x.trim()).some((x) => x && !known.includes(x));
+  return isNew ? { ...a, line1: line } : a;
+};
+
 /** The best address a record has, as one line. */
-export const customerAddress = (c) => (hasAddress(c?.billingAddress) ? addressText(c.billingAddress) : text(typeof c?.address === 'string' ? c.address : '') || text(c?.location) || text(c?.requirement?.location));
+export const customerAddress = (c) => (hasAddress(c?.billingAddress) ? addressText(withStreet(c.billingAddress, c.address)) : text(typeof c?.address === 'string' ? c.address : '') || text(c?.location) || text(c?.requirement?.location));
 
 export const realGst = (v) => (/^unregistered$/i.test(text(v)) ? '' : text(v).toUpperCase());
 
@@ -37,7 +47,7 @@ const fromPlace = (value) => {
 };
 
 const billingOf = (c) => {
-  if (hasAddress(c?.billingAddress)) return clean(c.billingAddress);
+  if (hasAddress(c?.billingAddress)) return clean(withStreet(c.billingAddress, c.address));
   const line = text(typeof c?.address === 'string' ? c.address : '');
   const place = text(c?.requirement?.location) || text(c?.location);
   const out = { ...fromPlace(place || line) };
@@ -85,6 +95,9 @@ export const isOtherState = (form, home = { code: '36', name: 'telangana' }) => 
   const state = text(form.billingAddress?.state).toLowerCase();
   return Boolean(state) && !state.includes(home.name);
 };
+
+// Who may create an order: the same list the server checks.
+export const canCreateOrder = (user) => ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'FIELD_EXEC', 'ADMIN', 'MD_CEO'].includes(user?.role);
 
 const GST = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
 /** Checks shared by the prospect and order forms. Only what was typed is checked. */

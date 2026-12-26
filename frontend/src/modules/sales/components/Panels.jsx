@@ -115,8 +115,9 @@ const FormProblems = ({ errors }) => {
 };
 const showFirstProblem = (ref) => setTimeout(() => ref.current?.querySelector('.border-red-500, .text-red-500, .text-red-600')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
 
-// The server accepts edits only until the order is confirmed, so the button is shown only then.
-export const canEditOrder = (order, user) => canModifyOrder(order, user) && ['Draft', 'Pending_Approval'].includes(order.status);
+// The server accepts edits only until the order is confirmed, and only from these roles.
+const ORDER_EDITORS = ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'HR', 'DESIGNER', 'OPERATION_EXEC', 'OPERATION_MANAGER', 'ADMIN', 'MD_CEO'];
+export const canEditOrder = (order, user) => canModifyOrder(order, user) && ORDER_EDITORS.includes(user.role) && ['Draft', 'Pending_Approval'].includes(order.status);
 
 export const OrderList = ({
   orders = [],

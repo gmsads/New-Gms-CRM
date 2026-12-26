@@ -1,4 +1,4 @@
-import { hasAddress } from '../../utils/customer';
+import { hasAddress, withStreet } from '../../utils/customer';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, FileText, AlertCircle, MessageCircle, Send } from 'lucide-react';
@@ -460,7 +460,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
               {(() => {
                 const companyName = clientSnapshot.company || clientSnapshot.companyName || (clientSnapshot.name && !clientSnapshot.contactPerson ? clientSnapshot.name : '');
                 const contactPerson = clientSnapshot.contactPerson || clientSnapshot.contactPersonName || (clientSnapshot.company && clientSnapshot.name ? clientSnapshot.name : '');
-                const rawBillAddr = (hasAddress(clientSnapshot.billingAddress) && clientSnapshot.billingAddress) || clientSnapshot.address || clientSnapshot.location || order.location || order.address || '';
+                const rawBillAddr = (hasAddress(clientSnapshot.billingAddress) && withStreet(clientSnapshot.billingAddress, clientSnapshot.address)) || clientSnapshot.address || clientSnapshot.location || order.location || order.address || '';
                 const rawShipAddr = (hasAddress(clientSnapshot.shippingAddress) && clientSnapshot.shippingAddress) || order.shippingAddress || rawBillAddr;
                 const billAddr = formatAddress(rawBillAddr);
                 const shipAddr = formatAddress(rawShipAddr);

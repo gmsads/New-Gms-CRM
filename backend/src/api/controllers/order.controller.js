@@ -250,18 +250,16 @@ exports.searchClient = async (req, res) => {
     const pFilter = { $and: [{ $or: who }] };
     if (accessibleIds) pFilter.$and.push({ $or: [{ assignedTo: { $in: accessibleIds } }, { createdBy: { $in: accessibleIds } }] });
 
-    const [order, prospect] = await Promise.all([
-      Order.findOne(filter).sort({ createdAt: -1 }).lean(),
-      Prospect.findOne(pFilter).sort({ updatedAt: -1 }).lean(),
-    ]);
+    // The phone decides; a business name (two clients can share one) is used only when the phone finds nobody.
+    const both = (f, p) => Promise.all([Order.findOne(f).sort({ createdAt: -1 }).lean(), Prospect.findOne(p).sort({ updatedAt: -1 }).lean()]);
+    let order = null; let prospect = null;
+    if (phone) [order, prospect] = await both({ ...filter, $or: [conditions[0]] }, { $and: [{ phone }, ...pFilter.$and.slice(1)] });
+    if (!order && !prospect && company) [order, prospect] = await both(filter, pFilter);
     if (!order && !prospect) return res.json({ success: true, found: false });
 
     const snap = order?.clientSnapshot || {};
-    const samePerson = !order || !prospect || snap.phone === prospect.phone;
-    if (!prospect || !samePerson) {
-      const data = order ? { ...snap, clientType: order.orderType } : null;
-      return res.json({ success: true, found: true, data });
-    }
+    if (!prospect) return res.json({ success: true, found: true, data: { ...snap, clientType: order.orderType } });
+    const samePerson = snap.phone === prospect.phone;
     const data = {
       prospectId: prospect._id,
       name: prospect.name, phone: prospect.phone, clientType: prospect.clientType,
@@ -269,9 +267,9 @@ exports.searchClient = async (req, res) => {
       address: prospect.address,
       ...missingOnProspect({}, prospect),
       shippingSameAsBilling: prospect.shippingSameAsBilling,
-      ...missingOnProspect(prospect, snap),
+      ...(samePerson && missingOnProspect(prospect, snap)),
     };
-    if (!hasAddress(data.billingAddress) && !data.address && snap.address) data.address = snap.address;
+    if (samePerson && !hasAddress(data.billingAddress) && !data.address && snap.address) data.address = snap.address;
     res.json({ success: true, found: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

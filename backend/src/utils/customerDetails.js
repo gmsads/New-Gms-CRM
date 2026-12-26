@@ -28,6 +28,17 @@ const addressText = (a) => {
   return [text(o.line1), text(o.line2), text(o.landmark), last].filter(Boolean).join(', ');
 };
 
+// Old records: the street typed as one line, with perhaps only the city in the address boxes.
+// Keep that street, unless the line only repeats what the boxes already say.
+const withStreet = (a, typed) => {
+  const o = cleanAddress(a);
+  const line = typeof typed === 'string' ? typed.trim() : '';
+  if (o.line1 || !line) return o;
+  const known = addressText(o).toLowerCase();
+  const isNew = line.toLowerCase().split(/[,\n]| - /).map((x) => x.trim()).some((x) => x && !/^n\/?a$/.test(x) && !known.includes(x));
+  return isNew ? { line1: line, ...o } : o;
+};
+
 const realGst = (v) => (/^(unregistered|n\/?a)$/i.test(text(v)) ? '' : text(v).toUpperCase());
 
 const FLAT = [['email', 'email'], ['alternateMobile', 'alternateMobile'], ['panNumber', 'panNumber'], ['company', 'company']];
@@ -41,7 +52,7 @@ const fillSnapshotFromProspect = (snap, prospect) => {
   for (const [to, from] of FLAT) if (!text(s[to]) && text(p[from])) s[to] = p[from];
   if (!realGst(s.gstin) && realGst(p.gstNumber)) s.gstin = realGst(p.gstNumber);
   if (!hasAddress(s.billingAddress)) {
-    if (hasAddress(p.billingAddress)) s.billingAddress = cleanAddress(p.billingAddress);
+    if (hasAddress(p.billingAddress)) s.billingAddress = withStreet(p.billingAddress, p.address);
     else if (text(p.address)) s.billingAddress = { line1: text(p.address), country: 'India' };
   }
   if (!hasAddress(s.shippingAddress)) {
@@ -54,6 +65,7 @@ const fillSnapshotFromProspect = (snap, prospect) => {
 /** Address line, state and place of supply always follow the billing address. */
 const finishSnapshot = (s) => {
   if (hasAddress(s.billingAddress)) {
+    s.billingAddress = withStreet(s.billingAddress, s.address);
     s.address = addressText(s.billingAddress);
     if (text(s.billingAddress.state)) { s.state = text(s.billingAddress.state); s.placeOfSupply = s.state; }
     if (text(s.billingAddress.pincode)) s.pincode = text(s.billingAddress.pincode);
@@ -68,7 +80,7 @@ const missingOnProspect = (prospect, d = {}) => {
   for (const [k] of FLAT) if (!text(p[k]) && text(d[k])) set[k] = text(d[k]);
   if (!realGst(p.gstNumber) && realGst(d.gstNumber || d.gstin)) set.gstNumber = realGst(d.gstNumber || d.gstin);
   if (!hasAddress(p.billingAddress) && hasAddress(d.billingAddress)) {
-    set.billingAddress = cleanAddress(d.billingAddress);
+    set.billingAddress = withStreet(d.billingAddress, d.address);
     const ship = hasAddress(d.shippingAddress) ? cleanAddress(d.shippingAddress) : set.billingAddress;
     set.shippingAddress = ship;
     set.shippingSameAsBilling = addressText(ship) === addressText(set.billingAddress);
@@ -76,4 +88,4 @@ const missingOnProspect = (prospect, d = {}) => {
   return set;
 };
 
-module.exports = { hasAddress, cleanAddress, addressText, realGst, fillSnapshotFromProspect, finishSnapshot, missingOnProspect };
+module.exports = { withStreet, hasAddress, cleanAddress, addressText, realGst, fillSnapshotFromProspect, finishSnapshot, missingOnProspect };
