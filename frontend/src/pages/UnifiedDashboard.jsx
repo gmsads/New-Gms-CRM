@@ -102,11 +102,9 @@ const UnifiedDashboard = () => {
   const [pickedScope, setScope] = useDashScope(user?._id);
   const scope = switches ? pickedScope : null;
   // What came back, and for which view: figures for one view never show under the other.
-  const [result, setResult] = useState({ scope: undefined, summary: EMPTY_SUMMARY, board: null, error: '' });
+  const [result, setResult] = useState({ key: undefined, summary: EMPTY_SUMMARY, board: null, error: '' });
   const [attempt, setAttempt] = useState(0);
-  const loaded = result.scope === scope;
   const summary = result.summary;
-  const board = loaded ? result.board : null;
   const [userTarget, setUserTarget] = useState(null);
 
   const now = new Date();
@@ -178,6 +176,11 @@ const UnifiedDashboard = () => {
 
   // Responses from an older period are dropped, so fast filter changes can't overwrite newer numbers.
   const summaryReq = useRef(0);
+  // For managers, figures only show under the exact view and period they were asked for.
+  const resultKey = switches ? [scope, period.from.getTime(), period.to.getTime(), attempt].join() : 'all';
+  const loaded = result.key === resultKey;
+  const board = loaded ? result.board : null;
+
   useEffect(() => {
     if (roleHome || !user?.token) return;
     const id = ++summaryReq.current;
@@ -194,11 +197,11 @@ const UnifiedDashboard = () => {
       if (id !== summaryReq.current) return;
       if (!s?.data) throw new Error(s?.message || 'Please try again.');
       if (scope && (s.data.scope !== scope || b?.data?.scope !== scope)) throw new Error(OLD_SERVER);
-      setResult({ scope, summary: { ...EMPTY_SUMMARY, ...s.data }, board: b?.data || null, error: '' });
+      setResult({ key: resultKey, summary: { ...EMPTY_SUMMARY, ...s.data }, board: b?.data || null, error: '' });
     }).catch((e) => {
-      if (id === summaryReq.current) setResult({ scope, summary: EMPTY_SUMMARY, board: null, error: scope && e?.status === 404 ? OLD_SERVER : e?.message || 'Please try again.' });
+      if (id === summaryReq.current) setResult({ key: resultKey, summary: EMPTY_SUMMARY, board: null, error: scope && e?.status === 404 ? OLD_SERVER : e?.message || 'Please try again.' });
     });
-  }, [period, lastMonth, compare, roleHome, user?.token, scope, attempt]);
+  }, [period, lastMonth, compare, roleHome, user?.token, scope, attempt, resultKey]);
 
   // Counts for "Pending work", for the roles the sidebar already asks them for.
   const [waiting, setWaiting] = useState({ approvals: null, payments: null });
