@@ -23,6 +23,7 @@ import CustomerInformationForm from '../../../components/common/CustomerInformat
 import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { inDateRange } from '../../../components/ui/dateRange';
 import OrderCard from './OrderCard';
+import { roleName } from '../../support/supportRoles';
 import ClientLinkCard from '../../client-updates/ClientLinkCard';
 import PaymentLinkCard from './PaymentLinkCard';
 
@@ -2970,6 +2971,11 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
             {createdRaw && <span>Order date {new Date(createdRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>}
             {order.orderType && <span className="capitalize">{order.orderType}</span>}
           </div>
+          <p className="mt-2 text-sm text-ink-200 break-words">
+            Closed by <span className="font-semibold text-white">{order.salesExec?.name || 'not recorded'}</span>
+            {order.salesExec?.role && <span className="text-xs"> ({roleName(order.salesExec.role)})</span>}
+            {order.fieldExec?.name && <>, with <span className="font-semibold text-white">{order.fieldExec.name}</span><span className="text-xs"> (Field Exec)</span></>}
+          </p>
           {(contact || phone) && (
             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-inset ring-white/15">
               <div className="min-w-0">
