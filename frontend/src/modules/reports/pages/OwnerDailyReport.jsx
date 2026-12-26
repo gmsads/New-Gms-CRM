@@ -239,7 +239,7 @@ export default function OwnerDailyReport() {
 
           {/* Every department, person by person (Sales keeps the month pace) */}
           {data.departments?.length ? (
-            <DepartmentBoard departments={data.departments} owed={data.money.owed} inr={inr} AttChip={AttChip} isToday={data.isToday}
+            <DepartmentBoard date={data.date} departments={data.departments} owed={data.money.owed} inr={inr} AttChip={AttChip} isToday={data.isToday}
               renderPace={(p) => <PaceBar achieved={p.achieved} target={p.target} expected={p.expected} />} />
           ) : null}
 

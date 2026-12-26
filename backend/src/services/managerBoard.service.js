@@ -11,6 +11,8 @@ const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
 const Prospect = require('../domains/sales/prospects/prospect.model');
 const Appointment = require('../domains/sales/appointments/appointment.model');
+const Visit = require('../domains/field/visits/visit.model');
+const { madeBetween, visitDay } = require('../domains/field/visits/visitRules');
 const Quotation = require('../domains/sales/quotations/quotation.model');
 const Followup = require('../domains/sales/followups/followup.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
@@ -23,7 +25,7 @@ const LIVE = { isDeleted: { $ne: true } };
 const LATEST = 6;
 const NEXT = 5;
 const APPT_CLOSED = ['SALE_CONFIRMED', 'LOST', 'CANCELLED', 'CLIENT_NOT_AVAILABLE', 'COMPLETED', 'Completed'];
-const COUNTS = ['calls', 'connected', 'meetings', 'met', 'followupsDone', 'followupsMissed', 'prospects', 'quotations', 'quoteValue', 'orders', 'orderValue', 'cash', 'payments'];
+const COUNTS = ['calls', 'connected', 'meetings', 'met', 'visits', 'followupsDone', 'followupsMissed', 'prospects', 'quotations', 'quoteValue', 'orders', 'orderValue', 'cash', 'payments'];
 const MONEY = ['quoteValue', 'orderValue', 'cash', 'orders', 'payments'];
 
 const oid = (x) => new mongoose.Types.ObjectId(String(x));
@@ -38,7 +40,7 @@ async function latestWork(ids, start, until, now, canOrders) {
   const end = until < now ? until : now; // a meeting can be closed ahead of its date; it is not past work yet
   const win = { $gte: start, $lt: end };
   const who = { $in: ids };
-  const [calls, followups, quotes, orders, pays, prospects, met] = await Promise.all([
+  const [calls, followups, quotes, orders, pays, prospects, met, visits] = await Promise.all([
     LeadCall.find({ ...LIVE, callerId: who, startTime: win }).select('startTime durationSeconds callerId leadId').sort({ startTime: -1 }).limit(LATEST).populate('leadId', 'contactPerson companyName').lean(),
     Followup.find({ ...LIVE, status: 'Completed', completedAt: win, performedBy: who }).select('completedAt type outcome performedBy prospect').sort({ completedAt: -1 }).limit(LATEST).populate('prospect', 'name company').lean(),
     Quotation.find({ ...LIVE, executive: who, createdAt: win }).select('quotationId totalAmount createdAt executive prospect').sort({ createdAt: -1 }).limit(LATEST).populate('prospect', 'name company').lean(),
@@ -54,6 +56,7 @@ async function latestWork(ids, start, until, now, canOrders) {
     Prospect.find({ ...LIVE, createdAt: win, $or: [{ createdBy: who }, { createdBy: null, assignedTo: who }] }).select('name company priority createdAt createdBy assignedTo').sort({ createdAt: -1 }).limit(LATEST).lean(),
     Appointment.find({ ...LIVE, date: win, status: { $in: ['SALE_CONFIRMED', 'LOST', 'FOLLOWUP_REQUIRED'] }, $or: [{ assignedTo: who }, { assignedTo: null, createdBy: who }] })
       .select('businessName contactPerson date status assignedTo createdBy').sort({ date: -1 }).limit(LATEST).lean(),
+    Visit.find({ assignedTo: who, ...madeBetween(start, end) }).select('businessName clientName location status checkIn checkOut scheduledDate assignedTo').sort({ scheduledDate: -1 }).limit(LATEST).lean(),
   ]);
   return [
     ...calls.map((c) => ({ at: c.startTime, kind: 'call', by: c.callerId, title: `Called ${c.leadId?.companyName || c.leadId?.contactPerson || 'a lead'}`, detail: c.durationSeconds ? `${Math.max(1, Math.round(c.durationSeconds / 60))} min` : 'Not connected' })),
@@ -62,6 +65,7 @@ async function latestWork(ids, start, until, now, canOrders) {
     ...orders.map((o) => ({ at: o.createdAt, kind: 'order', by: o.salesExec, title: `Order from ${clientOf(o)}`, detail: o.orderNumber || '', amount: o.grandTotal || 0 })),
     ...pays.map((p) => ({ at: p.paymentRecords.receivedAt, kind: 'payment', by: p.paymentRecords.receivedBy, title: `Collected from ${clientOf(p)}`, detail: p.orderNumber || '', amount: p.paymentRecords.amount || 0 })),
     ...prospects.map((p) => ({ at: p.createdAt, kind: 'prospect', by: p.createdBy || p.assignedTo, title: `Added ${prospectOf(p)}`, detail: p.priority || '' })),
+    ...visits.map((v) => ({ at: visitDay(v), kind: 'visit', by: v.assignedTo, title: `Visited ${v.businessName || v.clientName || 'a client'}`, detail: v.location || '' })),
     ...met.map((a) => ({ at: a.date, kind: 'meeting', by: a.assignedTo || a.createdBy, title: `Met ${a.businessName || a.contactPerson || 'a client'}`, detail: a.status === 'SALE_CONFIRMED' ? 'Sale confirmed' : a.status === 'LOST' ? 'Not interested' : 'Needs a follow-up' })),
   ].filter((e) => e.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, LATEST);
 }

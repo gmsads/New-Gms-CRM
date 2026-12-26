@@ -9,6 +9,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { visitApi } from '../services/api';
+import { Link } from 'react-router-dom';
+import VisitPhoto from '../modules/field/VisitPhoto';
+import { outcomeOf } from '../modules/field/visitFormat';
+import { todayKey } from '../modules/attendance/attendanceFormat';
 import EmptyState from '../components/ui/EmptyState';
 import { yearOptions } from '../utils/years';
 
@@ -33,7 +37,7 @@ const DailyReports = () => {
   const [selectedYear, setSelectedYear] = useState('All Years');
   const [selectedMonth, setSelectedMonth] = useState('All Months');
   const [selectedExecutive, setSelectedExecutive] = useState('All Executives');
-  const [specificDate, setSpecificDate] = useState(new Date().toISOString().split('T')[0]);
+  const [specificDate, setSpecificDate] = useState(todayKey);
   const [searchQuery, setSearchQuery] = useState('');
   // Custom dates (From – To). Used instead of Year / Month / Specific date while set.
   const [dateRange, setDateRange] = useState({ from: '', to: '' });
@@ -456,9 +460,9 @@ const DailyReports = () => {
                           <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pb-4 border-b border-slate-100">
                             <div>
                               <div className="flex items-center gap-2.5 flex-wrap">
-                                <span className="font-extrabold text-lg text-slate-900">{visit.businessName || visit.clientName || 'Business Location'}</span>
+                                <Link to={`/visits/${visit._id}`} className="font-extrabold text-lg text-slate-900 underline underline-offset-2">{visit.businessName || visit.clientName || 'Visit'}</Link>
                                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusBadgeColors[visit.status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                                  {visit.status}
+                                  {outcomeOf(visit.status, visit.made).label}
                                 </span>
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
                                   {visit.purpose || visit.visitType || 'Site Visit'}
@@ -473,11 +477,11 @@ const DailyReports = () => {
                             <div className="flex flex-col sm:items-end gap-1 text-xs font-medium text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100 shrink-0">
                               <span className="flex items-center gap-1.5">
                                 <Clock className="h-3.5 w-3.5 text-blue-600" />
-                                Check-in: {visit.checkIn?.time ? new Date(visit.checkIn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending'}
+                                Check-in: {visit.checkIn?.time ? new Date(visit.checkIn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : visit.made ? 'Time not recorded' : 'Not yet'}
                               </span>
                               <span className="flex items-center gap-1.5">
                                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                                Check-out: {visit.checkOut?.time ? new Date(visit.checkOut.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'In Progress'}
+                                Check-out: {visit.checkOut?.time ? new Date(visit.checkOut.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Not recorded'}
                               </span>
                             </div>
                           </div>
@@ -489,7 +493,7 @@ const DailyReports = () => {
                                 <FileText className="h-3.5 w-3.5 text-slate-400" /> Purpose / Task Description
                               </p>
                               <p className="text-sm font-medium text-slate-800 leading-relaxed">
-                                {visit.notes || visit.remark || 'Standard field consultation and verification at client location.'}
+                                {visit.notes || visit.purpose || 'No purpose added.'}
                               </p>
                             </div>
 
@@ -498,7 +502,7 @@ const DailyReports = () => {
                                 <Award className="h-3.5 w-3.5 text-emerald-600" /> Work Done & Completion Notes
                               </p>
                               <p className="text-sm font-medium text-slate-800 leading-relaxed">
-                                {visit.completionNotes || (visit.status === 'Completed' ? 'Successfully met client stakeholders, verified business requirements, and completed all on-ground action items.' : 'Visit is ongoing or pending completion remarks.')}
+                                {visit.completionNotes || visit.remark || 'No notes added.'}
                               </p>
                             </div>
                           </div>
@@ -510,19 +514,13 @@ const DailyReports = () => {
                                 <ImageIcon className="h-3.5 w-3.5 text-blue-500" /> On-site Verification Photos:
                               </span>
                               {visit.checkIn?.photo && (
-                                <a href={visit.checkIn.photo} target="_blank" rel="noreferrer" className="shrink-0 block rounded-lg overflow-hidden border border-slate-200 hover:opacity-80 transition-opacity">
-                                  <img src={visit.checkIn.photo} alt="Check In" className="h-16 w-16 object-cover" />
-                                </a>
+                                <span className="shrink-0"><VisitPhoto src={visit.checkIn.photo} alt="Check-in" className="h-16 w-16 rounded-lg" /></span>
                               )}
                               {visit.checkOut?.photo && (
-                                <a href={visit.checkOut.photo} target="_blank" rel="noreferrer" className="shrink-0 block rounded-lg overflow-hidden border border-slate-200 hover:opacity-80 transition-opacity">
-                                  <img src={visit.checkOut.photo} alt="Check Out" className="h-16 w-16 object-cover" />
-                                </a>
+                                <span className="shrink-0"><VisitPhoto src={visit.checkOut.photo} alt="Check-out" className="h-16 w-16 rounded-lg" /></span>
                               )}
                               {visit.mediaUploads?.map((url, uIdx) => (
-                                <a key={uIdx} href={url} target="_blank" rel="noreferrer" className="shrink-0 block rounded-lg overflow-hidden border border-slate-200 hover:opacity-80 transition-opacity">
-                                  <img src={url} alt="Media" className="h-16 w-16 object-cover" />
-                                </a>
+                                <span key={uIdx} className="shrink-0"><VisitPhoto src={url} alt="Visit" className="h-16 w-16 rounded-lg" /></span>
                               ))}
                             </div>
                           )}

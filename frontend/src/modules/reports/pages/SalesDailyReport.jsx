@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
+import { MapPin,
   RefreshCw, ClipboardList, Phone, CalendarCheck, Repeat, FileText, ShoppingCart, Wallet, UserPlus,
   LogIn, LogOut, AlertCircle, ChevronRight,
 } from 'lucide-react';
@@ -32,6 +32,7 @@ const KIND = {
   checkout: { icon: LogOut, color: '#858CA3' },
   calls: { icon: Phone, color: '#1479C2' },
   meeting: { icon: CalendarCheck, color: '#393185' },
+  visit: { icon: MapPin, color: '#1A9E8F' },
   followup: { icon: Repeat, color: '#1A9E8F' },
   missed: { icon: AlertCircle, color: '#C2544A' },
   prospect: { icon: UserPlus, color: '#7A6FD0' },
@@ -152,10 +153,11 @@ export default function SalesDailyReport() {
       {data && data.people.length > 0 && (
         <>
           {!solo && (
-            <section className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5" aria-label="Team totals">
+            <section className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5" aria-label="Team totals">
               <Stat icon={LogIn} label="In today" value={`${t.present}/${t.people}`} sub={`${t.active} did sales work`} />
               <Stat icon={Phone} label="Calls" value={num(t.calls)} sub={`${num(t.connected)} connected, ${num(t.talkMinutes)} min`} />
               <Stat icon={CalendarCheck} label="Meetings" value={num(t.meetings)} sub={`${num(t.met)} met, ${num(t.won)} won`} />
+              <Stat icon={MapPin} label="Field visits" value={num(t.visits)} sub="to clients" />
               <Stat icon={Repeat} label="Follow-ups" value={num(t.followupsDone)} sub={t.followupsMissed ? `${num(t.followupsMissed)} missed` : 'None missed'} />
               <Stat icon={FileText} label="Quotations" value={num(t.quotations)} sub={money(t.quoteValue)} />
               <Stat icon={ShoppingCart} label="Orders" value={num(t.orders)} sub={money(t.orderValue)} />
@@ -182,9 +184,10 @@ export default function SalesDailyReport() {
                   </div>
                   {p.flags.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{p.flags.map((f) => <span key={f.text} className={`rounded-lg px-2 py-1 text-xs font-medium ${FLAG[f.tone]}`}>{f.text}</span>)}</div>}
 
-                  <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     <Stat icon={Phone} label="Calls" value={num(p.calls)} sub={`${num(p.connected)} connected, ${num(p.talkMinutes)} min`} />
                     <Stat icon={CalendarCheck} label="Meetings" value={`${num(p.met)}/${num(p.meetings)}`} sub={`${num(p.won)} won${p.cancelled ? `, ${p.cancelled} cancelled` : ''}`} />
+                    <Stat icon={MapPin} label="Field visits" value={num(p.visits)} sub="to clients" />
                     <Stat icon={Repeat} label="Follow-ups done" value={num(p.followupsDone)} sub={p.followupsMissed ? `${p.followupsMissed} missed` : 'None missed'} />
                     <Stat icon={UserPlus} label="New prospects" value={num(p.prospects)} sub={`${num(p.hot)} hot`} />
                     <Stat icon={FileText} label="Quotations" value={num(p.quotations)} sub={money(p.quoteValue)} />

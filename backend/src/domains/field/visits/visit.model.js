@@ -47,6 +47,11 @@ const visitSchema = new mongoose.Schema(
     completionNotes: { type: String },
     mediaUploads: [{ type: String }], // Array of URLs
 
+    // The prospect this visit became (set by the server when it is converted)
+    prospect: { type: mongoose.Schema.Types.ObjectId, ref: 'Prospect' },
+    prospectAt: { type: Date },
+    prospectBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
     // Created by manager/admin
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
@@ -54,5 +59,6 @@ const visitSchema = new mongoose.Schema(
 );
 
 visitSchema.index({ assignedTo: 1, scheduledDate: 1 });
+visitSchema.index({ phone: 1 });
 
 module.exports = mongoose.model('Visit', visitSchema);

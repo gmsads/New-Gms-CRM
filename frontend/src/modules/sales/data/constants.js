@@ -5,7 +5,7 @@ export const requirementTypes = [
 ];
 
 export const leadSources = [
-  'India mart', 'Just dial', 'TradeIndia', 'Sulekha', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Other'
+  'India mart', 'Just dial', 'TradeIndia', 'Sulekha', 'Google ads', 'Referral', 'Website', 'Meta (Facebook/Instagram)', 'Walk-in', 'Field visit', 'Other'
 ];
 
 export const whatsappTemplates = [

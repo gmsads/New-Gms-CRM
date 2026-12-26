@@ -4,6 +4,7 @@ const Target = require('../../domains/targets/target.model');
 const User = require('../../domains/users/user.model');
 const Order = require('../../domains/orders/order.model');
 const Visit = require('../../domains/field/visits/visit.model');
+const { madeBetween } = require('../../domains/field/visits/visitRules');
 const { creditedSales } = require('../../services/fieldCredit.service');
 const Appointment = require('../../domains/sales/appointments/appointment.model');
 const { getManagedUserIds } = require('../../utils/team.helper');
@@ -154,7 +155,7 @@ async function withLiveProgress(target) {
     // Orders closed with a field executive are shared (see fieldCredit.service).
     actual = await creditedSales(emp, target.startDate, target.endDate);
   } else if (target.targetType === 'Client Visits Target') {
-    actual = await Visit.countDocuments({ assignedTo: emp, status: 'Completed', $or: [{ 'checkOut.time': range }, { 'checkOut.time': null, scheduledDate: range }] });
+    actual = await Visit.countDocuments({ assignedTo: emp, ...madeBetween(target.startDate, new Date(new Date(target.endDate).getTime() + 1)) });
   } else if (target.targetType === 'Appointments Target') {
     actual = await Appointment.countDocuments({ assignedTo: emp, status: { $in: APPT_DONE }, updatedAt: range });
   }

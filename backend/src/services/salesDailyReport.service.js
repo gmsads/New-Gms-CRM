@@ -16,6 +16,8 @@ const Appointment = require('../domains/sales/appointments/appointment.model');
 const Quotation = require('../domains/sales/quotations/quotation.model');
 const Followup = require('../domains/sales/followups/followup.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
+const Visit = require('../domains/field/visits/visit.model');
+const { madeBetween } = require('../domains/field/visits/visitRules');
 const Attendance = require('../domains/hr/attendance.model');
 const self = require('./selfAttendance.service');
 const { performanceUserIds } = require('../utils/performanceScope');
@@ -63,7 +65,7 @@ async function visibleSalesPeople(viewer) {
  */
 async function activityRows(ids, start, end, now = new Date()) {
   const win = { $gte: start, $lt: end };
-  const [calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed] = await Promise.all([
+  const [calls, meetings, quotes, orders, cash, prospects, visits, fuDone, fuMissed] = await Promise.all([
     LeadCall.aggregate([
       { $match: { ...LIVE, callerId: { $in: ids }, startTime: win } },
       {
@@ -109,6 +111,10 @@ async function activityRows(ids, start, end, now = new Date()) {
       { $match: { _owner: { $in: ids } } },
       { $group: { _id: '$_owner', prospects: { $sum: 1 }, hot: { $sum: { $cond: [{ $eq: ['$priority', 'Hot'] }, 1, 0] } } } },
     ]),
+    Visit.aggregate([
+      { $match: { assignedTo: { $in: ids }, ...madeBetween(start, end) } },
+      { $group: { _id: '$assignedTo', visits: { $sum: 1 } } },
+    ]),
     Followup.aggregate([
       { $match: { ...LIVE, status: 'Completed', completedAt: win } },
       { $lookup: { from: 'prospects', localField: 'prospect', foreignField: '_id', as: 'p', pipeline: [{ $project: { assignedTo: 1 } }] } },
@@ -125,7 +131,7 @@ async function activityRows(ids, start, end, now = new Date()) {
       { $group: { _id: '$_owner', followupsMissed: { $sum: 1 } } },
     ]),
   ]);
-  return { calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed };
+  return { calls, meetings, quotes, orders, cash, prospects, visits, fuDone, fuMissed };
 }
 
 /**
@@ -146,7 +152,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
   const empty = { date: key, isToday, people: [], totals: null, person: null };
   if (!ids.length) return empty;
 
-  const [att, { calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed }] = await Promise.all([
+  const [att, { calls, meetings, quotes, orders, cash, prospects, visits, fuDone, fuMissed }] = await Promise.all([
     // Any time inside the IST day: self check-in stores 00:00 UTC, HR marking and the login flow other times.
     Attendance.find({ employee: { $in: ids }, date: win }).select('employee date status mode checkIn checkOut lateMinutes onTime loginTime logoutTime').sort({ date: 1 }).lean(),
     activityRows(ids, start, end, now),
@@ -154,7 +160,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
 
   const A = new Map(att.map((r) => [String(r.employee), r]));
   const C = by(calls); const M = by(meetings); const Q = by(quotes); const O = by(orders); const P = by(cash);
-  const N = by(prospects); const FD = by(fuDone); const FM = by(fuMissed);
+  const N = by(prospects); const V = by(visits); const FD = by(fuDone); const FM = by(fuMissed);
 
   const rows = people.map((p) => {
     const k = String(p._id);
@@ -173,6 +179,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
       calls: c.calls || 0, connected: c.connected || 0, talkMinutes: Math.round((c.talk || 0) / 60), interested: c.interested || 0,
       firstCall: c.first || null, lastCall: c.last || null,
       meetings: m.meetings || 0, met: m.met || 0, won: m.won || 0, cancelled: m.cancelled || 0,
+      visits: V.get(k)?.visits || 0,
       followupsDone: FD.get(k)?.followupsDone || 0, followupsMissed: FM.get(k)?.followupsMissed || 0,
       prospects: n.prospects || 0, hot: n.hot || 0,
       quotations: q.quotations || 0, quoteValue: q.quoteValue || 0,
@@ -181,7 +188,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
     };
     // Flags a manager should see without reading every number.
     const flags = [];
-    const worked = row.calls + row.meetings + row.followupsDone + row.quotations + row.orders + row.prospects + row.payments;
+    const worked = row.calls + row.visits + row.meetings + row.followupsDone + row.quotations + row.orders + row.prospects + row.payments;
     if (['PRESENT', 'LATE'].includes(attendance) && worked === 0) flags.push({ tone: 'bad', text: 'Checked in, no work logged' });
     if (attendance === 'LATE' && row.lateMinutes) flags.push({ tone: 'warn', text: `${row.lateMinutes} min late` });
     if (row.followupsMissed) flags.push({ tone: 'bad', text: `${row.followupsMissed} follow-up${row.followupsMissed === 1 ? '' : 's'} missed` });
@@ -200,6 +207,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
     active: rows.filter((r) => r.worked > 0).length,
     calls: sum('calls'), connected: sum('connected'), talkMinutes: sum('talkMinutes'),
     meetings: sum('meetings'), met: sum('met'), won: sum('won'),
+    visits: sum('visits'),
     followupsDone: sum('followupsDone'), followupsMissed: sum('followupsMissed'),
     prospects: sum('prospects'), quotations: sum('quotations'), quoteValue: sum('quoteValue'),
     orders: sum('orders'), orderValue: sum('orderValue'), cash: sum('cash'),
@@ -214,7 +222,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
 };
 
 async function timelineFor(uid, win, start, end, dueBefore, att) {
-  const [calls, meetings, fuDone, fuMissed, quotes, orders, pays, prospects] = await Promise.all([
+  const [calls, meetings, fuDone, fuMissed, quotes, orders, pays, prospects, visits] = await Promise.all([
     LeadCall.find({ ...LIVE, callerId: uid, startTime: win }).select('startTime callStatus durationSeconds interested needMeeting leadId').sort({ startTime: 1 }).limit(300)
       .populate('leadId', 'contactPerson companyName').lean(),
     Appointment.find({ ...LIVE, date: win, $or: [{ assignedTo: uid }, { assignedTo: null, createdBy: uid }, { assignedTo: { $exists: false }, createdBy: uid }] })
@@ -231,6 +239,7 @@ async function timelineFor(uid, win, start, end, dueBefore, att) {
       { $project: { at: '$paymentRecords.receivedAt', amount: '$paymentRecords.amount', method: '$paymentRecords.method', status: '$paymentRecords.status', orderNumber: 1, client: { $ifNull: ['$clientSnapshot.company', '$clientSnapshot.name'] } } },
     ]),
     Prospect.find({ ...LIVE, createdAt: win, $or: [{ createdBy: uid }, { createdBy: null, assignedTo: uid }] }).select('name company priority createdAt service').lean(),
+    Visit.find({ assignedTo: uid, ...madeBetween(start, end) }).select('businessName clientName location purpose remark status checkIn checkOut scheduledDate createdAt').lean(),
   ]);
 
   const ev = [];
@@ -257,6 +266,11 @@ async function timelineFor(uid, win, start, end, dueBefore, att) {
     at: apptTime(m), kind: 'meeting', title: `Meeting: ${m.businessName || m.contactPerson || 'Client'}`,
     detail: [m.meetingType, m.venue, m.closingRemark || m.assigneeRemark || m.remark].filter(Boolean).join('. '),
     status: m.status, tone: m.status === 'SALE_CONFIRMED' ? 'good' : APPT_CANCELLED.includes(m.status) || m.status === 'LOST' ? 'bad' : null,
+  }));
+  visits.forEach((v) => ev.push({
+    at: v.checkIn?.time || v.checkOut?.time || v.createdAt, kind: 'visit', title: `Visit: ${v.businessName || v.clientName || 'Client'}`,
+    detail: [v.location, v.purpose, v.remark].filter(Boolean).join('. '),
+    tone: v.status === 'order confirmed' ? 'good' : v.status === 'not-interested' ? 'bad' : null,
   }));
   fuDone.forEach((f) => ev.push({ at: f.completedAt, kind: 'followup', title: `${f.type || 'Follow-up'} with ${f.prospect?.company || f.prospect?.name || 'a prospect'}`, detail: [f.outcome, f.notes].filter(Boolean).join('. '), tone: ['Order Placed', 'Quotation Requested', 'Meeting Scheduled', 'Interested'].includes(f.outcome) ? 'good' : null }));
   fuMissed

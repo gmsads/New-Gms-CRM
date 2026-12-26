@@ -477,6 +477,10 @@ export const visitApi = {
   checkIn:       (id, data, token) => api.patch(`/visits/${id}/check-in`, data, token),
   checkOut:      (id, data, token) => api.patch(`/visits/${id}/check-out`, data, token),
   update:        (id, data, token) => api.patch(`/visits/${id}`, data, token),
+  made:          (params, token) => api.get(`/visits/made?${new URLSearchParams(params || {})}`, token),
+  detail:        (id, token)     => api.get(`/visits/${id}`, token),
+  record:        (id, data, token) => api.post(`/visits/${id}/record`, data, token),
+  makeProspect:  (id, data, token) => api.post(`/visits/${id}/prospect`, data, token),
 };
 
 export const dailyWorkApi = {

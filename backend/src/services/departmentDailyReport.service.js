@@ -8,6 +8,7 @@
 const Order = require('../domains/orders/order.model');
 const Prospect = require('../domains/sales/prospects/prospect.model');
 const Visit = require('../domains/field/visits/visit.model');
+const { madeBetween } = require('../domains/field/visits/visitRules');
 const VendorPayment = require('../domains/vendors/vendorPayment.model');
 const Task = require('../domains/sales/task.model');
 const cashBook = require('./cashBook.service');
@@ -105,7 +106,7 @@ exports.getDepartments = async ({ start, end, people, stateOf, team }) => {
       { $group: { _id: '$_owner', n: { $sum: 1 } } },
     ]),
     Visit.aggregate([
-      { $match: { ...LIVE, assignedTo: { $in: ids }, 'checkIn.time': win(start, end) } },
+      { $match: { assignedTo: { $in: ids }, ...madeBetween(start, end) } },
       { $group: { _id: '$assignedTo', n: { $sum: 1 } } },
     ]),
     // Every live order line with design, production or service work, for the per-person job counts.

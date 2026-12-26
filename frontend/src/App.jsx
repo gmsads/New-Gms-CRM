@@ -60,6 +60,8 @@ const WorkforceTimelineDashboard = React.lazy(() => import('./modules/admin/page
 const EnterpriseDailyWork = React.lazy(() => import('./modules/admin/pages/EnterpriseDailyWork'));
 const OwnerDailyReport = React.lazy(() => import('./modules/reports/pages/OwnerDailyReport'));
 const SalesDailyReport = React.lazy(() => import('./modules/reports/pages/SalesDailyReport'));
+const FieldVisits = React.lazy(() => import('./modules/field/FieldVisits'));
+const VisitDetails = React.lazy(() => import('./modules/field/VisitDetails'));
 const FieldTracking = React.lazy(() => import('./modules/reports/pages/FieldTracking'));
 const ConversionAnalytics = React.lazy(() => import('./modules/reports/pages/ConversionAnalytics'));
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -208,6 +210,7 @@ const AppRoutes = () => {
 
           <Route path="hr/*"        element={<HR />} />
           <Route path="field"       element={<Field />} />
+          <Route path="visits/:id" element={<ErrorBoundary><VisitDetails /></ErrorBoundary>} />
           <Route path="daily-reports" element={<DailyReports />} />
           <Route path="workforce-timeline" element={guard(<ErrorBoundary><WorkforceTimelineDashboard /></ErrorBoundary>, ['COO','BRANCH_HEAD','BRANCH_MANAGER','OPERATION_MANAGER','HR'])} />
           <Route path="design/*"    element={<DesignRoutes />} />
@@ -290,6 +293,7 @@ const AppRoutes = () => {
           <Route path="reports/sales-daily" element={<ErrorBoundary><SalesDailyReport /></ErrorBoundary>} />
 
           {/* Field tracking from phone locations: the API decides who sees whom */}
+          <Route path="reports/field-visits" element={<ErrorBoundary><FieldVisits /></ErrorBoundary>} />
           <Route path="reports/field-tracking" element={<ErrorBoundary><FieldTracking /></ErrorBoundary>} />
 
           {/* Admin Placeholder Routes */}

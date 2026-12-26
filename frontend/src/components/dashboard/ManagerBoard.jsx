@@ -74,6 +74,7 @@ export const NoTeamNote = ({ text }) => (
 
 /* ── Work done: counts, and the newest things behind them ───────────────── */
 const KINDS = {
+  visit: [MapPin, C.cyan],
   call: [PhoneCall, C.cyan], followup: [ClipboardCheck, C.violet], meeting: [Handshake, C.orange], prospect: [UserPlus, C.pink], quotation: [FileText, C.violet], order: [ShoppingBag, C.pink], payment: [Wallet, C.green],
   given: [ArrowLeftRight, C.violet], passed: [ShieldCheck, C.green], redo: [RotateCcw, C.pink], handed: [Send, C.cyan], photos: [Camera, C.violet], delays: [AlertTriangle, C.orange], started: [Play, C.cyan], sent: [Send, C.violet],
   booked: [CalendarClock, C.cyan], moved: [CalendarClock, C.orange], closed: [PackageCheck, C.green], signoff: [ClipboardCheck, C.violet],

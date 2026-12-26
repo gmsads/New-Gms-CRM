@@ -9,13 +9,10 @@ import useApi from '../../../hooks/useApi';
 import { visitApi } from '../../../services/api';
 import { dayValue } from '../../../utils/customer';
 import { assetUrl } from '../../../utils/assetUrl';
+import { Link, useSearchParams } from 'react-router-dom';
+import MakeProspectDialog from '../../field/MakeProspectDialog';
+import { fromRow, outcomeOf, prospectPath, visitDate, waLink } from '../../field/visitFormat';
 import TodayWorkWidget from '../../../components/widgets/TodayWorkWidget';
-
-const statusStyle = {
-  Completed: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-  'In Progress': 'bg-blue-50 text-blue-700 border-blue-100',
-  Pending: 'bg-amber-50 text-amber-700 border-amber-100',
-};
 
 const typeColors = {
   Installation: 'bg-purple-50 text-purple-700 border-purple-100',
@@ -31,6 +28,7 @@ const blankVisit = () => ({
   businessName: '',
   date: dayValue(new Date()),
   location: '',
+  gps: null,
   purpose: '',
   remark: '',
   status: 'follow-up',
@@ -44,6 +42,11 @@ const OperationsDashboard = () => {
   const { user } = useAuth();
   const { data, loading, error, refetch, request } = useApi('/visits');
   const [filter, setFilter] = useState('All');
+  const [params, setParams] = useSearchParams();
+  const [menu, setMenu] = useState(null); // the open Actions menu: { visit, top, right }
+  const [making, setMaking] = useState(null); // the visit being made a prospect
+  const [recording, setRecording] = useState(null); // a planned visit being recorded
+  const [saving, setSaving] = useState(false);
 
   // Location Access Check & Live Tracking for Admin Monitoring
   const [locationStatus, setLocationStatus] = useState('checking'); // 'checking', 'granted', 'denied', 'error'
@@ -216,6 +219,30 @@ const OperationsDashboard = () => {
     }
   };
 
+  // /field?record=<visit> opens the form for a planned visit.
+  const recordId = params.get('record');
+  useEffect(() => {
+    if (!recordId || !user?.token) return;
+    visitApi.detail(recordId, user.token).then(({ data: v }) => {
+      if (!v.canRecord) { alert('This visit is already recorded.'); return; }
+      setPhotoPreview(null);
+      setRecording(v.id);
+      setNewVisitForm({ ...blankVisit(), clientName: v.contact, phone: v.phone, businessName: v.business, purpose: v.purpose, remark: v.remark });
+      setNewVisitModalOpen(true);
+    }).catch((e) => alert(e.message)).finally(() => setParams({}, { replace: true }));
+  }, [recordId, user?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openMenu = (e, visit) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu({ visit, top: Math.min(r.bottom + 4, window.innerHeight - 270), right: Math.max(8, window.innerWidth - r.right) });
+  };
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = (e) => { if (e.type !== 'keydown' || e.key === 'Escape') setMenu(null); };
+    window.addEventListener('scroll', close, true); window.addEventListener('resize', close); window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', close); };
+  }, [menu]);
+
   const currentDate = new Date();
   const [yearFilter, setYearFilter] = useState(currentDate.getFullYear().toString());
   const [monthFilter, setMonthFilter] = useState((currentDate.getMonth() + 1).toString().padStart(2, '0'));
@@ -267,20 +294,19 @@ const OperationsDashboard = () => {
       setFoundVisit(match);
       setDetailsModalOpen(true);
     } else {
-      setPhotoPreview(null);
-      setNewVisitForm({ ...blankVisit(), phone: searchPhone, businessName: searchCompany.trim() }); // nothing left over from the last visit
-      setNewVisitModalOpen(true);
+      startVisit({ phone: searchPhone, businessName: searchCompany.trim() }); // nothing left over from the last visit
     }
   };
 
   const handleGetLocation = () => {
     if (navigator.geolocation) {
       // Show loading state immediately
-      setNewVisitForm(prev => ({ ...prev, location: 'Fetching address...' }));
+      setNewVisitForm(prev => ({ ...prev, location: 'Fetching address...', gps: null }));
       
       navigator.geolocation.getCurrentPosition(async (position) => {
         const lat = position.coords.latitude;
         const lon = position.coords.longitude;
+        const gps = { gpsLat: lat, gpsLng: lon }; // the exact point goes with the visit, not only the place name
         
         try {
           // Using BigDataCloud's free client-side reverse geocoding API
@@ -292,17 +318,19 @@ const OperationsDashboard = () => {
           
           setNewVisitForm(prev => ({
             ...prev,
-            location: locationName
+            location: locationName,
+            gps
           }));
         } catch (error) {
           console.error("Reverse geocoding failed:", error);
           setNewVisitForm(prev => ({
             ...prev,
-            location: `${lat.toFixed(4)}, ${lon.toFixed(4)}`
+            location: `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+            gps
           }));
         }
       }, () => {
-        setNewVisitForm(prev => ({ ...prev, location: '' }));
+        setNewVisitForm(prev => ({ ...prev, location: '', gps: null }));
         alert("Unable to retrieve your location. Please allow location access in your browser.");
       });
     } else {
@@ -310,40 +338,55 @@ const OperationsDashboard = () => {
     }
   };
 
+  // A visit for a later day is only planned: photo and outcome come when it is made.
+  const planning = !recording && newVisitForm.date > dayValue(new Date());
+  const startVisit = (v = {}) => {
+    setPhotoPreview(null);
+    setRecording(null);
+    setNewVisitForm({ ...blankVisit(), ...v });
+    setNewVisitModalOpen(true);
+  };
+
   const handleScheduleVisit = async (e) => {
     e.preventDefault();
-    if (!newVisitForm.location) {
+    if (saving) return;
+    if (!planning && (!newVisitForm.location || newVisitForm.location === 'Fetching address...')) {
       alert("Location is required. Please click 'Get Location'.");
       return;
     }
-    if (!newVisitForm.photo) {
+    if (!planning && !photoPreview) {
       alert("Visit Photo is required. Please capture a photo.");
       return;
     }
     
+    setSaving(true);
     try {
       const payload = {
         title: `Visit for ${newVisitForm.businessName}`,
         businessName: newVisitForm.businessName,
         clientName: newVisitForm.clientName,
         phone: newVisitForm.phone,
-        location: newVisitForm.location,
+        location: newVisitForm.location === 'Fetching address...' ? '' : newVisitForm.location,
+        ...newVisitForm.gps,
         purpose: newVisitForm.purpose,
         remark: newVisitForm.remark,
-        status: newVisitForm.status,
-        followUpDate: newVisitForm.followUpDate || undefined,
+        status: planning ? 'Scheduled' : newVisitForm.status,
+        followUpDate: (!planning && newVisitForm.status === 'follow-up' && newVisitForm.followUpDate) || undefined,
         scheduledDate: newVisitForm.date,
-        photo: photoPreview,
+        photo: planning ? undefined : photoPreview,
         assignedTo: user?.id || user?._id // Add assigned user to show in the table
       };
       
-      await request('POST', '/visits', payload);
-      alert("Visit Scheduled successfully!");
+      await request('POST', recording ? `/visits/${recording}/record` : '/visits', payload);
+      alert(planning ? 'Visit planned.' : 'Visit saved.');
+      setRecording(null);
       setNewVisitModalOpen(false);
       setPhotoPreview(null);
       refetch(); // Reload the table data
     } catch (err) {
-      alert("Failed to schedule visit: " + err.message);
+      alert('The visit was not saved: ' + err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -483,7 +526,7 @@ const OperationsDashboard = () => {
                 {filtered.length > 0 ? filtered.map(visit => (
                   <tr key={visit._id || Math.random()} className="hover:bg-slate-50/50 transition-colors group">
                     <td className="py-4 px-6">
-                      <p className="text-sm font-black text-slate-900 group-hover:text-[#003366] transition-colors">{visit.businessName || visit.company || 'Unknown'}</p>
+                      <Link to={`/visits/${visit._id}`} className="inline-flex min-h-8 items-center text-sm font-black text-slate-900 underline decoration-slate-300 underline-offset-4 hover:text-[#003366] hover:decoration-[#003366]">{visit.businessName || visit.company || visit.clientName || 'Visit'}</Link>
                       <div className="flex items-center gap-3 mt-0.5">
                         <p className="text-xs font-bold text-slate-500">{visit.phone || visit.clientPhone || 'No Phone'}</p>
                         {(visit.phone || visit.clientPhone) && (
@@ -491,7 +534,7 @@ const OperationsDashboard = () => {
                             <a href={`tel:${visit.phone || visit.clientPhone}`} className="h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 hover:bg-blue-100 hover:text-blue-700 transition-colors shadow-sm" title="Call">
                               <PhoneIcon className="h-3 w-3" />
                             </a>
-                            <a href={`https://wa.me/${(visit.phone || visit.clientPhone).replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="h-6 w-6 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition-colors shadow-sm" title="WhatsApp">
+                            <a href={waLink(visit.phone || visit.clientPhone)} target="_blank" rel="noopener noreferrer" className="h-6 w-6 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition-colors shadow-sm" title="WhatsApp">
                               <MessageCircle className="h-3 w-3" />
                             </a>
                           </div>
@@ -503,7 +546,7 @@ const OperationsDashboard = () => {
                       </div>
                     </td>
                     <td className="py-4 px-6">
-                      <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><CalendarIcon className="h-3.5 w-3.5 text-slate-400"/> {visit.scheduledDate ? new Date(visit.scheduledDate).toLocaleDateString() : 'N/A'}</p>
+                      <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><CalendarIcon className="h-3.5 w-3.5 text-slate-400"/> {visit.scheduledDate ? visitDate(visit.scheduledDate) : 'N/A'}</p>
                       <p className="text-xs font-bold text-slate-500 mt-1">{visit.purpose || visit.visitType || 'Visit'}</p>
                     </td>
                     <td className="py-4 px-6">
@@ -511,17 +554,16 @@ const OperationsDashboard = () => {
                       {visit.mediaUploads?.[0] && <a href={assetUrl(visit.mediaUploads[0])} target="_blank" rel="noopener noreferrer" className="mt-1 mr-2 inline-block text-xs font-bold text-[#003366] underline">View photo</a>}
                       {visit.followUpDate && (
                         <div className="inline-flex items-center gap-1.5 mt-1.5 text-[#003366] bg-[#003366]/5 px-2 py-1 rounded border border-[#003366]/10 text-[10px] font-black uppercase tracking-widest">
-                          <Clock className="h-3 w-3" /> Next Follow-up: {new Date(visit.followUpDate).toLocaleDateString()}
+                          <Clock className="h-3 w-3" /> Next Follow-up: {visitDate(visit.followUpDate)}
                         </div>
                       )}
                     </td>
                     <td className="py-4 px-6 text-center">
-                      <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border ${statusStyle[visit.status] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                        {visit.status || 'Pending'}
-                      </span>
+                      <span className={`inline-flex items-center justify-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${outcomeOf(visit.status, visit.made).chip}`}>{outcomeOf(visit.status, visit.made).label}</span>
+                      {visit.prospect && <span className="mt-1 block text-xs font-semibold text-emerald-700">Now a prospect</span>}
                     </td>
                     <td className="py-4 px-6 text-right">
-                      <button className="h-8 w-8 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-[#003366] hover:bg-slate-100 transition-colors">
+                      <button type="button" onClick={(e) => openMenu(e, visit)} aria-haspopup="menu" aria-expanded={menu?.visit._id === visit._id} aria-label={`Actions for ${visit.businessName || 'this visit'}`} className="h-11 w-11 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-[#003366] hover:bg-slate-100 transition-colors">
                         <MoreVertical className="h-4 w-4" />
                       </button>
                     </td>
@@ -542,6 +584,23 @@ const OperationsDashboard = () => {
           </div>
         </div>
       )}
+
+      {menu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} aria-hidden="true" />
+          <div role="menu" aria-label="Visit actions" onClick={() => setMenu(null)} style={{ top: menu.top, right: menu.right }}
+            className="fixed z-50 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 text-left shadow-xl [&>*]:flex [&>*]:min-h-11 [&>*]:w-full [&>*]:items-center [&>*]:gap-2.5 [&>*]:px-4 [&>*]:text-sm [&>*]:font-semibold [&>*]:text-slate-800 [&>*:hover]:bg-slate-50">
+            <Link role="menuitem" to={`/visits/${menu.visit._id}`}><FileText className="h-4 w-4" /> See details</Link>
+            {menu.visit.prospect
+              ? <Link role="menuitem" to={prospectPath(user, menu.visit.phone, menu.visit.assignedTo?._id)}><User className="h-4 w-4" /> Open prospect</Link>
+              : menu.visit.made && <button type="button" role="menuitem" onClick={() => setMaking(fromRow(menu.visit))}><User className="h-4 w-4" /> Make prospect</button>}
+            {!menu.visit.made && !/^cancel/i.test(menu.visit.status || '') && <Link role="menuitem" to={`/field?record=${menu.visit._id}`}><Camera className="h-4 w-4" /> Record this visit</Link>}
+            {menu.visit.phone && <a role="menuitem" href={`tel:${menu.visit.phone}`}><PhoneIcon className="h-4 w-4" /> Call</a>}
+            {menu.visit.phone && <a role="menuitem" href={waLink(menu.visit.phone)} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
+          </div>
+        </>
+      )}
+      {making && <MakeProspectDialog visit={making} onClose={() => setMaking(null)} onDone={(r) => { setMaking(null); alert(r.joined || r.already ? 'This visit is now part of the prospect.' : 'Prospect made from this visit.'); refetch(); }} />}
 
       {/* --- Search Visit Modal --- */}
       {searchModalOpen && (
@@ -622,7 +681,7 @@ const OperationsDashboard = () => {
                 </div>
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Date Scheduled</p>
-                  <p className="text-sm font-black text-slate-900">{foundVisit.scheduledDate ? new Date(foundVisit.scheduledDate).toLocaleDateString() : 'N/A'}</p>
+                  <p className="text-sm font-black text-slate-900">{foundVisit.scheduledDate ? visitDate(foundVisit.scheduledDate) : 'N/A'}</p>
                 </div>
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Purpose</p>
@@ -633,6 +692,10 @@ const OperationsDashboard = () => {
                   <p className="text-sm font-black text-slate-900 flex items-center gap-2"><MapPin className="h-4 w-4 text-[#003366]/60"/> {foundVisit.locationName || foundVisit.location || 'N/A'}</p>
                 </div>
               </div>
+            </div>
+            <div className="mb-2 grid gap-2 sm:grid-cols-2">
+              <Link to={`/visits/${foundVisit._id}`} className="flex h-12 items-center justify-center rounded-2xl border border-slate-200 text-sm font-bold text-[#003366] hover:bg-slate-50">See this visit</Link>
+              <button type="button" onClick={() => { setDetailsModalOpen(false); startVisit({ clientName: foundVisit.clientName || '', phone: foundVisit.phone || searchPhone, businessName: foundVisit.businessName || searchCompany.trim() }); }} className="h-12 rounded-2xl bg-[#003366] text-sm font-bold text-white hover:opacity-90">Add another visit</button>
             </div>
             <button onClick={() => setDetailsModalOpen(false)} className="w-full h-12 rounded-2xl border border-slate-200 bg-white text-slate-700 font-bold text-sm hover:bg-slate-50 transition-colors shadow-sm">
               Cancel
@@ -651,9 +714,9 @@ const OperationsDashboard = () => {
                   <div className="h-10 w-10 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
                     <Plus className="h-5 w-5" />
                   </div>
-                  Schedule New Visit
+                  {recording ? 'Record Visit' : planning ? 'Plan a Visit' : 'Add Visit'}
                 </h2>
-                <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1 pl-0 sm:pl-[52px]">Enter the details to schedule a new field visit.</p>
+                <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1 pl-0 sm:pl-[52px]">{planning ? 'Record the photo and outcome when you make the visit.' : 'Take a photo at the client and say how it went.'}</p>
               </div>
               <button onClick={() => setNewVisitModalOpen(false)} className="text-slate-400 hover:text-slate-800 transition-colors bg-white hover:bg-slate-100 rounded-full p-2.5 shadow-sm border border-slate-200">
                 <X className="h-5 w-5" />
@@ -694,7 +757,7 @@ const OperationsDashboard = () => {
                     </label>
                     <div className="relative group">
                       <CalendarIcon className="absolute left-4 top-3.5 h-4 w-4 text-slate-400 group-focus-within:text-[#003366] transition-colors" />
-                      <DateInput required value={newVisitForm.date} onChange={e => setNewVisitForm({...newVisitForm, date: e.target.value})} className="h-12 w-full rounded-xl border-2 border-slate-100 bg-white pl-11 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#003366] transition-all hover:border-slate-200" />
+                      <DateInput required disabled={!!recording} value={newVisitForm.date} onChange={e => setNewVisitForm({...newVisitForm, date: e.target.value})} className="h-12 w-full rounded-xl border-2 border-slate-100 bg-white pl-11 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#003366] transition-all hover:border-slate-200" />
                     </div>
                   </div>
                   <div>
@@ -721,7 +784,7 @@ const OperationsDashboard = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-slate-100 pt-8">
+              <div className={`grid grid-cols-1 md:grid-cols-2 gap-8 border-t border-slate-100 pt-8 ${planning ? 'hidden' : ''}`}>
                 <div>
                   <label className="text-xs font-black text-slate-700 uppercase tracking-widest mb-2 block">Visit Photo</label>
                   <div className="border-2 border-dashed border-slate-200 rounded-[1.5rem] p-4 text-center hover:bg-slate-50 hover:border-[#003366]/40 transition-all group bg-slate-50/50 relative overflow-hidden flex flex-col items-center justify-center min-h-[160px]">
@@ -788,7 +851,7 @@ const OperationsDashboard = () => {
                       </select>
                     </div>
 
-                    {newVisitForm.status === 'follow-up' && (
+                    {!planning && newVisitForm.status === 'follow-up' && (
                       <div className="animate-in fade-in slide-in-from-top-2 duration-300">
                         <label className="text-xs font-black text-slate-700 uppercase tracking-widest mb-2 flex items-center gap-2">
                           Next Follow-up Date *
@@ -813,8 +876,8 @@ const OperationsDashboard = () => {
               <button type="button" onClick={() => setNewVisitModalOpen(false)} className="h-12 w-full sm:w-auto px-8 rounded-xl border-2 border-slate-200 bg-white text-slate-600 font-bold text-sm hover:bg-slate-100 transition-colors">
                 Cancel
               </button>
-              <button type="submit" form="visit-form" className="h-12 w-full sm:w-auto px-10 rounded-xl text-white font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md shadow-blue-900/20 flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
-                <CheckCircle2 className="h-5 w-5" /> Schedule Visit
+              <button type="submit" form="visit-form" disabled={saving} className="h-12 w-full sm:w-auto px-10 rounded-xl text-white font-bold text-sm hover:opacity-90 active:scale-[0.98] transition-all shadow-md shadow-blue-900/20 flex justify-center items-center gap-2" style={{ background: "linear-gradient(135deg, #393185 0%, #2559A7 55%, #1479C2 100%)" }}>
+                <CheckCircle2 className="h-5 w-5" /> {saving ? 'Saving' : planning ? 'Plan Visit' : 'Save Visit'}
               </button>
             </div>
           </div>

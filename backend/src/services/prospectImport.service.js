@@ -56,7 +56,7 @@ function readPhone(v) {
 const SOURCES = [
   [/india ?mart/i, 'India mart'], [/just ?dial/i, 'Just dial'], [/trade ?india/i, 'TradeIndia'], [/sulekha/i, 'Sulekha'],
   [/google ?ad/i, 'Google ads'], [/refer/i, 'Referral'], [/website/i, 'Website'],
-  [/\bmeta\b|facebook|\binsta/i, 'Meta (Facebook/Instagram)'], [/walk ?-?in/i, 'Walk-in'],
+  [/\bmeta\b|facebook|\binsta/i, 'Meta (Facebook/Instagram)'], [/walk ?-?in/i, 'Walk-in'], [/field ?visit/i, 'Field visit'],
 ];
 const readSource = (v) => (SOURCES.find(([re]) => re.test(v || '')) || [])[1] || 'Other';
 

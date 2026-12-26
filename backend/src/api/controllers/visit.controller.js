@@ -1,16 +1,31 @@
 const Visit = require('../../domains/field/visits/visit.model');
 const LocationPing = require('../../domains/field/visits/locationPing.model');
 const User = require('../../domains/users/user.model');
-const crypto = require('crypto');
-const fileStore = require('../../utils/objectStorage');
 const safeBody = require('../../utils/safeBody');
 const { getManagedUserIds } = require('../../utils/team.helper');
+const fieldVisits = require('../../services/fieldVisits.service');
+const { fieldScope } = require('../../services/fieldTracking.service');
+const { madeBetween, isMade, istKey, istStart } = require('../../domains/field/visits/visitRules');
 
+// Set only by the server: the time, place and photos of a visit, and the prospect it became.
+const SERVER_FIELDS = ['checkIn', 'checkOut', 'mediaUploads', 'prospect', 'prospectAt', 'prospectBy'];
+const reply = (fn, code = 200) => async (req, res) => {
+  try {
+    res.status(code).json({ success: true, data: await fn(req) });
+  } catch (err) {
+    if (!err.status && err.name !== 'ValidationError' && err.name !== 'CastError') console.error('Visit error:', err);
+    res.status(err.status || (['ValidationError', 'CastError'].includes(err.name) ? 400 : 500)).json({ success: false, message: err.message });
+  }
+};
+const ctxOf = (req) => ({ ipAddress: req.ip, userAgent: req.headers['user-agent'], device: req.headers['user-agent'] });
+
+// Accounts, IT and other office roles have no field team, so they get only their own.
+const visitScope = async (user) => (await getManagedUserIds(user)) || fieldScope(user);
 const inScope = (scope, id) => !scope || (id && scope.includes(String(id)));
 // Only the person on the visit, whoever booked it, or their manager may move it along.
 async function canWorkVisit(user, visit) {
   if ([visit.assignedTo, visit.createdBy].some((id) => id && String(id) === String(user._id))) return true;
-  return inScope(await getManagedUserIds(user), visit.assignedTo);
+  return inScope(await visitScope(user), visit.assignedTo);
 }
 
 exports.list = async (req, res) => {
@@ -18,7 +33,7 @@ exports.list = async (req, res) => {
     const { assignedTo, status, date } = req.query;
     const filter = {};
     // Visits are private to the person and the people who manage them.
-    const scope = await getManagedUserIds(req.user);
+    const scope = await visitScope(req.user);
     if (assignedTo && !inScope(scope, assignedTo)) return res.json({ success: true, data: [] });
     if (assignedTo) filter.assignedTo = assignedTo;
     else if (scope) filter.$or = [{ assignedTo: { $in: scope } }, { createdBy: req.user._id }];
@@ -32,29 +47,17 @@ exports.list = async (req, res) => {
       .populate('relatedClient', 'name')
       .sort({ scheduledDate: 1 })
       .lean();
-    res.json({ success: true, data: visits });
+    res.json({ success: true, data: visits.map((v) => ({ ...v, made: isMade(v) })) });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 };
 
-exports.create = async (req, res) => {
-  try {
-    const { photo, ...body } = safeBody(req.body);
-    if (photo) {
-      const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(photo));
-      const buffer = match && Buffer.from(match[1], 'base64');
-      if (!buffer?.length) return res.status(400).json({ success: false, message: 'The visit photo could not be read. Take it again.' });
-      if (buffer.length > 5 * 1024 * 1024) return res.status(413).json({ success: false, message: 'The visit photo is larger than 5 MB.' });
-      body.mediaUploads = [await fileStore.saveBuffer(`visits/visit-${Date.now()}-${crypto.randomBytes(12).toString('hex')}.jpg`, buffer)];
-    }
-    const visit = new Visit({ ...body, createdBy: req.user._id }); // createdBy is server-set
-    await visit.save();
-    res.status(201).json({ success: true, data: visit });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
-};
+exports.create = reply((req) => fieldVisits.create(req.user, safeBody(req.body, { deny: [...SERVER_FIELDS, 'photo'] }), req.body), 201);
+exports.record = reply((req) => fieldVisits.record(req.user, req.params.id, req.body || {}));
+exports.made = reply((req) => fieldVisits.list(req.user, req.query));
+exports.detail = reply((req) => fieldVisits.detail(req.user, req.params.id));
+exports.convert = reply((req) => fieldVisits.convert(req.user, req.params.id, req.body || {}, ctxOf(req)));
 
 exports.checkIn = async (req, res) => {
   try {
@@ -142,12 +145,12 @@ exports.update = async (req, res) => {
 
     // Only the assignee, the creator, or a manager may edit a visit (any user could before).
     const uid = String(req.user._id);
-    const isManager = VISIT_MANAGER_ROLES.includes(req.user.role);
+    const isManager = VISIT_MANAGER_ROLES.includes(req.user.role) && inScope(await fieldScope(req.user), existing.assignedTo); // of this person
     if (!isManager && String(existing.assignedTo) !== uid && String(existing.createdBy) !== uid) {
       return res.status(403).json({ success: false, message: 'You can only update your own visits.' });
     }
 
-    const changes = safeBody(req.body, { deny: isManager ? [] : ['assignedTo'] }); // execs cannot reassign visits
+    const changes = safeBody(req.body, { deny: isManager ? SERVER_FIELDS : [...SERVER_FIELDS, 'assignedTo'] }); // execs cannot reassign visits
 
     const visit = await Visit.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
     if (!visit) return res.status(404).json({ success: false, message: 'Not found' });
@@ -161,10 +164,10 @@ exports.update = async (req, res) => {
 
 exports.recordLocationPing = async (req, res) => {
   try {
-    const { userId, latitude, longitude, accuracy, status, locationName, visitId, batteryLevel } = req.body;
-    const finalUserId = userId || (req.user ? req.user._id : null);
-    if (!finalUserId || !latitude || !longitude) {
-      return res.status(400).json({ success: false, message: 'userId, latitude, and longitude are required' });
+    const { latitude, longitude, accuracy, status, locationName, visitId, batteryLevel } = req.body;
+    const finalUserId = req.user._id; // always the person whose phone it is
+    if (!latitude || !longitude) {
+      return res.status(400).json({ success: false, message: 'latitude and longitude are required' });
     }
 
     const ping = await LocationPing.create({
@@ -189,7 +192,10 @@ exports.getLocationPings = async (req, res) => {
   try {
     const { userId, date, dateFrom, dateTo } = req.query;
     const filter = {};
+    const scope = await fieldScope(req.user);
+    if (userId && !inScope(scope, userId)) return res.status(403).json({ success: false, message: 'You can only see location for yourself or your team.' });
     if (userId) filter.userId = userId;
+    else if (scope) filter.userId = { $in: scope };
 
     if (dateFrom && dateTo) {
       filter.timestamp = { $gte: new Date(dateFrom), $lte: new Date(dateTo) };
@@ -234,25 +240,24 @@ exports.getDailyReports = async (req, res) => {
         const parts = specificDate.split('-');
         if (parts[0].length === 4) {
           // yyyy-mm-dd
-          d = new Date(parts[0], parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+          d = istStart(`${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].slice(0, 2).padStart(2, '0')}`);
         } else {
           // dd-mm-yyyy
-          d = new Date(parts[2], parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+          d = istStart(`${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`);
         }
       } else {
         d = new Date(specificDate);
       }
       if (!isNaN(d.getTime())) {
-        startDate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-        endDate = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+        startDate = istStart(istKey(d));
+        endDate = new Date(startDate.getTime() + 864e5 - 1);
       }
     }
 
     if (!startDate && (!year || year === 'All Years') && (!month || month === 'All Months')) {
-      // Default to today if no date specified
-      const now = new Date();
-      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      // Default to today (India) if no date specified
+      startDate = istStart(istKey(new Date()));
+      endDate = new Date(startDate.getTime() + 864e5 - 1);
     } else if (!startDate) {
       // Handle Month/Year filters when specificDate is not set
       const currentYear = (year && year !== 'All Years') ? parseInt(year, 10) : new Date().getFullYear();
@@ -268,16 +273,16 @@ exports.getDailyReports = async (req, res) => {
       }
 
       if (monthIndex >= 0) {
-        startDate = new Date(currentYear, monthIndex, 1, 0, 0, 0, 0);
-        endDate = new Date(currentYear, monthIndex + 1, 0, 23, 59, 59, 999);
+        const first = (y, m) => istStart(`${y}-${String(m + 1).padStart(2, '0')}-01`);
+        startDate = first(currentYear, monthIndex);
+        endDate = new Date((monthIndex === 11 ? first(currentYear + 1, 0) : first(currentYear, monthIndex + 1)).getTime() - 1);
       } else if (year && year !== 'All Years') {
-        startDate = new Date(currentYear, 0, 1, 0, 0, 0, 0);
-        endDate = new Date(currentYear, 11, 31, 23, 59, 59, 999);
+        startDate = istStart(`${currentYear}-01-01`);
+        endDate = new Date(istStart(`${currentYear + 1}-01-01`).getTime() - 1);
       } else {
         // Fallback today
-        const now = new Date();
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-        endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        startDate = istStart(istKey(new Date()));
+        endDate = new Date(startDate.getTime() + 864e5 - 1);
       }
     }
 
@@ -294,6 +299,11 @@ exports.getDailyReports = async (req, res) => {
       };
     }
 
+    // Sales managers see their own team; places and photos are not for everyone.
+    const scope = await fieldScope(req.user);
+    if (scope && userQuery._id && !scope.includes(String(userQuery._id))) return res.status(403).json({ success: false, message: 'You can only see visits of your own team.' });
+    if (scope && !userQuery._id) userQuery._id = { $in: scope };
+
     // Hierarchical scoping: If requesting user is Branch Head / Manager, filter users by branch
     if (req.user && ['BRANCH_HEAD', 'BRANCH_MANAGER'].includes(req.user.role) && req.user.branch) {
       userQuery.branch = req.user.branch;
@@ -304,9 +314,8 @@ exports.getDailyReports = async (req, res) => {
       .lean();
 
     // 3. Fetch Visits & Pings for each user inside date range
-    const visitFilter = {
-      scheduledDate: { $gte: startDate, $lte: endDate }
-    };
+    const inRange = { $gte: startDate, $lte: endDate };
+    const visitFilter = { $or: [{ scheduledDate: inRange }, { 'checkIn.time': inRange }] };
     if (executive && executive !== 'All Executives' && executive !== 'all') {
       visitFilter.assignedTo = executive;
     }
@@ -333,9 +342,9 @@ exports.getDailyReports = async (req, res) => {
       const userPings = allPings.filter(p => p.userId && p.userId.toString() === uIdStr);
 
       const totalVisitsAssigned = userVisits.length;
-      const completedCount = userVisits.filter(v => v.status === 'Completed').length;
+      const completedCount = userVisits.filter(isMade).length;
       const inProgressCount = userVisits.filter(v => v.status === 'In Progress').length;
-      const pendingCount = userVisits.filter(v => ['Pending', 'Scheduled'].includes(v.status)).length;
+      const pendingCount = userVisits.filter(v => !isMade(v) && !['In Progress', 'Cancelled', 'Canceled'].includes(v.status)).length;
 
       // Calculate time spent at client sites vs elsewhere
       let clientSiteSpentMinutes = 0;
@@ -447,7 +456,7 @@ exports.getDailyReports = async (req, res) => {
           travelOrOtherMinutes,
           totalShiftMinutes
         },
-        visits: userVisits,
+        visits: userVisits.map((v) => ({ ...v, made: isMade(v) })),
         liveRouteTimeline
       };
     });
@@ -503,7 +512,7 @@ exports.fieldSummary = async (req, res) => {
     const Order = require('../../domains/orders/order.model');
     const { withLiveProgress } = require('./target.controller');
     const emp = req.query.employee || String(req.user._id);
-    if (!mongoose.isValidObjectId(emp) || !inScope(await getManagedUserIds(req.user), emp)) {
+    if (!mongoose.isValidObjectId(emp) || !inScope(await visitScope(req.user), emp)) {
       return res.status(403).json({ success: false, message: 'You can only see your own team.' });
     }
     const empId = new mongoose.Types.ObjectId(emp);
@@ -521,17 +530,17 @@ exports.fieldSummary = async (req, res) => {
     const notCancelled = { $nin: ['Cancelled', 'Canceled'] };
 
     const [todayVisits, monthDone, targets, apptsUpcoming, apptsToday, visitsDone, visitsPlanned, apptStatus, closedByMe, sharedOrders] = await Promise.all([
-      Visit.find({ assignedTo: emp, scheduledDate: { $gte: dayStart, $lt: dayEnd } })
-        .select('title clientName businessName location status scheduledDate scheduledTimeSlot purpose').sort({ scheduledDate: 1 }).lean(),
-      Visit.countDocuments({ assignedTo: emp, status: 'Completed', $or: [{ 'checkOut.time': { $gte: monthStart, $lt: monthEnd } }, { 'checkOut.time': null, scheduledDate: { $gte: monthStart, $lt: monthEnd } }] }),
+      Visit.find({ assignedTo: emp, status: notCancelled, $or: [{ scheduledDate: { $gte: dayStart, $lt: dayEnd } }, { 'checkIn.time': { $gte: dayStart, $lt: dayEnd } }] })
+        .select('title clientName businessName location status scheduledDate scheduledTimeSlot purpose createdAt checkIn.time checkOut.time mediaUploads prospect').sort({ scheduledDate: 1 }).lean(),
+      Visit.countDocuments({ assignedTo: emp, ...madeBetween(monthStart, monthEnd) }),
       Target.find({ employee: emp, status: { $nin: ['Expired', 'Missed'] }, endDate: { $gte: dayStart } })
         .populate('assignedBy', 'name role').sort({ endDate: 1 }).limit(10).lean(),
       Appointment.countDocuments({ assignedTo: emp, date: { $gte: dayStart }, status: { $in: ['PENDING', 'SCHEDULED', 'RESCHEDULED', 'IN_PROGRESS'] } }),
       Appointment.find({ assignedTo: emp, date: { $gte: dayStart, $lt: dayEnd } })
         .select('businessName contactPerson phone date time venue status meetingType createdBy')
         .populate('createdBy', 'name').sort({ date: 1, time: 1 }).limit(20).lean(),
-      Visit.countDocuments({ assignedTo: emp, status: 'Completed', $or: [{ 'checkOut.time': inPeriod }, { 'checkOut.time': null, scheduledDate: inPeriod }] }),
-      Visit.countDocuments({ assignedTo: emp, scheduledDate: inPeriod }),
+      Visit.countDocuments({ assignedTo: emp, ...madeBetween(from, to) }),
+      Visit.countDocuments({ assignedTo: emp, scheduledDate: inPeriod, status: notCancelled }),
       Appointment.aggregate([{ $match: { assignedTo: empId, date: inPeriod } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
       Appointment.countDocuments({ assignedTo: emp, status: 'SALE_CONFIRMED', date: inPeriod, $or: [{ closedBy: emp }, { fieldCredited: true }] }),
       Order.find({ fieldExec: emp, createdAt: inPeriod, status: notCancelled })
@@ -553,10 +562,10 @@ exports.fieldSummary = async (req, res) => {
       data: {
         today: {
           total: todayVisits.length,
-          completed: count(['Completed']),
+          completed: todayVisits.filter(isMade).length,
           inProgress: count(['In Progress']),
-          remaining: todayVisits.length - count(['Completed', 'Cancelled']),
-          visits: todayVisits,
+          remaining: todayVisits.filter((v) => !isMade(v)).length,
+          visits: todayVisits.map((v) => ({ ...v, made: isMade(v) })),
           appointments: apptsToday,
         },
         month: { completed: monthDone, daysLeft: Math.max(1, Math.ceil((monthEnd - Date.now()) / 86400000)) },

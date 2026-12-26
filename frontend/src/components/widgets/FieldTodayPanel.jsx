@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   MapPin, CheckCircle2, Clock, Calendar, Target as TargetIcon, ChevronRight, RefreshCw,
   Handshake, Footprints, Users, IndianRupee, Percent,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { visitApi } from '../../services/api';
+import { outcomeOf } from '../../modules/field/visitFormat';
 import { formatINRConcise } from '../../utils/numberFormatters';
 
 const DAY = 86400000;
@@ -19,12 +20,6 @@ const KIND = {
 };
 const kindOf = (t) => KIND[t.targetType] || { name: t.title || t.targetType, unit: '', money: false };
 const show = (k, v) => (k.money ? formatINRConcise(v || 0) : `${Math.round(v || 0)}${k.unit ? ` ${k.unit}` : ''}`);
-
-const VISIT_TONE = {
-  Completed: 'bg-go-50 text-go-800',
-  'In Progress': 'bg-ink-50 text-ink-800',
-  Cancelled: 'bg-paper-100 text-paper-600',
-};
 
 // Meeting statuses in plain words, with a tone for the chip.
 const MEETING = {
@@ -89,7 +84,7 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
 
   const { today, month, period, targets = [], appointmentsUpcoming = 0 } = state.data;
   const pctToday = today.total ? Math.round((today.completed / today.total) * 100) : 0;
-  const next = today.visits.find((v) => !['Completed', 'Cancelled'].includes(v.status));
+  const next = today.visits.find((v) => !v.made);
   const m = period.meetings;
   const closeRate = m.attended ? Math.round((m.closedByMe / m.attended) * 100) : 0;
   const outcomeTotal = OUTCOMES.reduce((a, o) => a + (m[o.key] || 0), 0);
@@ -114,12 +109,12 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
             <div className="h-full rounded-full bg-go-400" style={{ width: `${pctToday}%` }} />
           </div>
           <p className="mt-1.5 text-xs text-ink-200">
-            {today.total === 0 ? 'No visits planned for today yet.' : `${today.completed} of ${today.total} planned visits done`}
+            {today.total === 0 ? 'No visits today yet.' : `${today.completed} of ${today.total} visits done`}
           </p>
 
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => navigate('/field')} className="min-h-12 rounded-xl bg-white text-ink-900 font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-ink-50">
-              <MapPin className="h-4 w-4" /> {next ? 'Start next visit' : 'Plan a visit'}
+            <button type="button" onClick={() => navigate(next ? `/visits/${next._id}` : '/field')} className="min-h-12 rounded-xl bg-white text-ink-900 font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-ink-50">
+              <MapPin className="h-4 w-4" /> {next ? 'Start next visit' : 'Add a visit'}
             </button>
             <button type="button" onClick={() => navigate('/assigned-appointments')} className="min-h-12 rounded-xl bg-white/10 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-white/15">
               <Calendar className="h-4 w-4" /> Meetings{appointmentsUpcoming ? ` (${appointmentsUpcoming})` : ''}
@@ -154,15 +149,17 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
 
           {today.visits.length > 0 && (
             <>
-              <h3 className="mt-5 text-xs font-semibold text-ink-200">Visits planned for today</h3>
+              <h3 className="mt-5 text-xs font-semibold text-ink-200">Today's visits</h3>
               <ul className="mt-2 divide-y divide-white/10 border-y border-white/10">
-                {today.visits.slice(0, 5).map((v) => (
-                  <li key={v._id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
+                {today.visits.map((v) => (
+                  <li key={v._id}>
+                    <Link to={`/visits/${v._id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-lg py-2.5 text-sm hover:bg-white/5">
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">{v.businessName || v.clientName || v.title || 'Visit'}</span>
+                      <span className="block truncate font-medium underline decoration-white/40 underline-offset-2">{v.businessName || v.clientName || v.title || 'Visit'}</span>
                       <span className="block truncate text-xs text-ink-200">{[v.scheduledTimeSlot, v.location].filter(Boolean).join(', ') || v.purpose || ''}</span>
                     </span>
-                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${VISIT_TONE[v.status] || 'bg-gold-50 text-gold-800'}`}>{v.status || 'Planned'}</span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${outcomeOf(v.status, v.made).chip}`}>{outcomeOf(v.status, v.made).label}</span>
+                  </Link>
                   </li>
                 ))}
               </ul>

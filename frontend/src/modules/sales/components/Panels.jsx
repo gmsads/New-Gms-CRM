@@ -2159,7 +2159,7 @@ export const CreateProspectModal = ({ phone, company, executiveName, onBack, onS
           <div><label className="text-xs font-bold text-slate-800 mb-1 block">Lead From *</label>
             <select name="source" value={formData.source} onChange={handleChange} className={`h-9 w-full rounded border ${errors.source ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-[#003366]`}>
               <option value="">Select Lead Source</option>
-              <option>India mart</option><option>Just dial</option><option>TradeIndia</option><option>Sulekha</option><option>Google ads</option><option>Referral</option><option>Website</option><option>Meta (Facebook/Instagram)</option><option>Walk-in</option><option>Other</option><option>Other</option>
+              <option>India mart</option><option>Just dial</option><option>TradeIndia</option><option>Sulekha</option><option>Google ads</option><option>Referral</option><option>Website</option><option>Meta (Facebook/Instagram)</option><option>Walk-in</option><option>Field visit</option><option>Other</option>
             </select>
             {errors.source && <p className="text-[10px] text-red-500 mt-0.5 font-bold">{errors.source}</p>}
           </div>

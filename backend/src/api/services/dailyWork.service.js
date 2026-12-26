@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const LeadCall = require('../../domains/telecrm/models/leadCall.model');
 const Visit = require('../../domains/field/visits/visit.model');
+const { madeBetween, NOT_MADE } = require('../../domains/field/visits/visitRules');
 const Payment = require('../../domains/payments/payment.model');
 const User = require('../../domains/users/user.model');
 
@@ -65,15 +66,15 @@ exports.getEnterpriseDailyWork = async (dateStr, departmentFilter = null, user =
       { 
         $match: { 
           $or: [
-            { 'checkIn.time': { $gte: start, $lte: end } },
-            { 'checkOut.time': { $gte: start, $lte: end } }
+            madeBetween(start, new Date(end.getTime() + 1)),
+            { 'checkIn.time': { $gte: start, $lte: end } }
           ]
         } 
       },
       { 
         $group: {
           _id: '$assignedTo',
-          visitsCompleted: { $sum: { $cond: [{ $eq: ['$status', 'Completed'] }, 1, 0] } },
+          visitsCompleted: { $sum: { $cond: [{ $in: [{ $ifNull: ['$status', ''] }, NOT_MADE] }, 0, 1] } },
           visitsInProgress: { $sum: { $cond: [{ $in: ['$status', ['In Progress', 'Started', 'Check-In']] }, 1, 0] } },
           totalVisits: { $sum: 1 }
         } 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Info } from 'lucide-react';
+import { dayVisitsPath } from '../../field/visitFormat';
 import { ROLE_LABEL } from '../../performance/pages/perfFormat';
 
 // Every department, one tab each: a table per group of people (Sales executives, Field
@@ -8,6 +9,13 @@ import { ROLE_LABEL } from '../../performance/pages/perfFormat';
 // Columns marked `live` are open-now counts, not counts for the chosen day.
 
 const cell = (c, v, inr) => (c.money ? (v ? inr(v) : '–') : (v || 0).toLocaleString('en-IN'));
+
+// A count of field visits opens those visits, with photos and places.
+function Cell({ c, v, inr, date, person }) {
+  const text = cell(c, v, inr);
+  if (c.key !== 'visits' || !v) return text;
+  return <Link to={dayVisitsPath({ from: date, person })} className="inline-flex min-h-8 items-center font-semibold text-ink-700 underline underline-offset-2" aria-label={`${text} visits, see them`}>{text}</Link>;
+}
 
 function MoneyLine({ label, value, sub, tone = 'text-ink-950' }) {
   return (
@@ -19,7 +27,7 @@ function MoneyLine({ label, value, sub, tone = 'text-ink-950' }) {
   );
 }
 
-function GroupTable({ g, inr, AttChip, renderPace, showPace }) {
+function GroupTable({ g, date, inr, AttChip, renderPace, showPace }) {
   const cols = g.columns;
   const active = g.rows.filter((r) => r.active).length;
   if (!g.rows.length) return null;
@@ -54,7 +62,7 @@ function GroupTable({ g, inr, AttChip, renderPace, showPace }) {
                 <td className="px-3 py-3"><AttChip s={r.attendance} /></td>
                 {cols.map((c) => (
                   <td key={c.key} className={`px-3 py-3 text-right tabular-nums ${c.money && r[c.key] ? 'font-semibold text-ink-950' : ''}`}>
-                    {cell(c, r[c.key], inr)}
+                    <Cell c={c} v={r[c.key]} inr={inr} date={date} person={r.id} />
                     {c.key === 'calls' && r.calls ? <span className="text-xs text-paper-400"> /{r.connected || 0}</span> : null}
                   </td>
                 ))}
@@ -64,7 +72,7 @@ function GroupTable({ g, inr, AttChip, renderPace, showPace }) {
             {g.rows.length > 1 && (
               <tr className="bg-paper-50 font-semibold text-ink-950">
                 <td className="px-5 py-2.5" colSpan={2}>Total</td>
-                {cols.map((c) => <td key={c.key} className="px-3 py-2.5 text-right tabular-nums">{cell(c, g.totals[c.key], inr)}</td>)}
+                {cols.map((c) => <td key={c.key} className="px-3 py-2.5 text-right tabular-nums"><Cell c={c} v={g.totals[c.key]} inr={inr} date={date} /></td>)}
                 {showPace && <td />}
               </tr>
             )}
@@ -85,7 +93,7 @@ function GroupTable({ g, inr, AttChip, renderPace, showPace }) {
             <div className="grid grid-cols-3 gap-2 text-center text-[11px] leading-tight text-paper-500">
               {cols.map((c) => (
                 <div key={c.key} className="rounded-xl bg-paper-50 px-1 py-1.5">
-                  <div className="font-semibold text-sm text-ink-900 tabular-nums">{cell(c, r[c.key], inr)}</div>
+                  <div className="font-semibold text-sm text-ink-900 tabular-nums"><Cell c={c} v={r[c.key]} inr={inr} date={date} person={r.id} /></div>
                   {c.label}{c.live ? ' (now)' : ''}
                 </div>
               ))}
@@ -98,7 +106,7 @@ function GroupTable({ g, inr, AttChip, renderPace, showPace }) {
   );
 }
 
-export default function DepartmentBoard({ departments = [], owed, inr, AttChip, renderPace, isToday }) {
+export default function DepartmentBoard({ date, departments = [], owed, inr, AttChip, renderPace, isToday }) {
   const [tab, setTab] = useState(departments[0]?.key);
   const d = departments.find((x) => x.key === tab) || departments[0];
   if (!d) return null;
@@ -184,7 +192,7 @@ export default function DepartmentBoard({ departments = [], owed, inr, AttChip, 
             {['it', 'digital'].includes(d.key) ? '. Their daily work shows from the tasks assigned to them.' : '.'}
           </p>
         ) : d.groups.map((g) => (
-          <GroupTable key={g.key} g={g} inr={inr} AttChip={AttChip} renderPace={renderPace} showPace={d.key === 'sales'} />
+          <GroupTable key={g.key} g={g} date={date} inr={inr} AttChip={AttChip} renderPace={renderPace} showPace={d.key === 'sales'} />
         ))}
       </div>
     </section>

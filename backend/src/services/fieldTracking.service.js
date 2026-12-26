@@ -46,17 +46,22 @@ function metres(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** People this viewer may track: yourself, your managed team, or everyone for workforce roles. */
-async function trackablePeople(viewer) {
-  const filter = { status: { $nin: INACTIVE }, role: { $in: TRACKED_ROLES } };
+/** Whose location, visits and visit photos this viewer may see: null = everyone, else a list of ids. */
+async function fieldScope(viewer) {
   // Location is personal: only workforce roles see everyone, sales managers their own team,
   // and everyone else (accounts, design, executives...) only themselves. A role with wide data
   // access elsewhere (getManagedUserIds returns null) does not get everyone's location.
-  if (!ALL_ACCESS.includes(viewer.role)) {
-    const managed = TEAM_LEADS.includes(viewer.role) ? await getManagedUserIds(viewer) : null;
-    const ids = Array.isArray(managed) ? [...managed, String(viewer._id)] : [String(viewer._id)];
-    filter._id = { $in: [...new Set(ids)].map((x) => new mongoose.Types.ObjectId(x)) };
-  }
+  if (ALL_ACCESS.includes(viewer.role)) return null;
+  const managed = TEAM_LEADS.includes(viewer.role) ? await getManagedUserIds(viewer) : null;
+  return [...new Set([...(managed || []), String(viewer._id)])];
+}
+exports.fieldScope = fieldScope;
+
+/** People this viewer may track. */
+async function trackablePeople(viewer) {
+  const filter = { status: { $nin: INACTIVE }, role: { $in: TRACKED_ROLES } };
+  const ids = await fieldScope(viewer);
+  if (ids) filter._id = { $in: ids.map((x) => new mongoose.Types.ObjectId(x)) };
   return User.find(filter).select('name role profileImage phone').sort({ name: 1 }).limit(300).lean();
 }
 

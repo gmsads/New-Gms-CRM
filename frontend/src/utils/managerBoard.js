@@ -15,11 +15,12 @@ export const greeting = (name, now = new Date()) => {
   return `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${first ? `, ${first}` : ''}`;
 };
 
-/** The seven sales counts. Money counts are null for roles that never see order money. */
+/** The sales counts. Money counts are null for roles that never see order money. */
 export const salesWork = (t) => [
   { kind: 'call', label: 'Calls made', value: t.calls, note: `${num(t.connected)} connected` },
   { kind: 'followup', label: 'Follow-ups done', value: t.followupsDone, note: t.followupsMissed ? `${num(t.followupsMissed)} missed` : 'None missed' },
   { kind: 'meeting', label: 'Meetings held', value: t.met, note: `of ${num(t.meetings)} booked` },
+  { kind: 'visit', label: 'Field visits', value: t.visits },
   { kind: 'prospect', label: 'Prospects added', value: t.prospects },
   t.quotations != null && { kind: 'quotation', label: 'Quotations made', value: t.quotations, note: t.quoteValue != null ? inr(t.quoteValue) : null },
   t.orders != null && { kind: 'order', label: 'Orders booked', value: t.orders, note: inr(t.orderValue) },

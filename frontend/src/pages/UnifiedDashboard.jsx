@@ -12,6 +12,7 @@ import {
   KpiStrip, AttentionCard, RevenueOrdersCard, PaymentCard, JobsCard, GrowthCard, TopProductsCard,
   ClientMixCard, AppointmentsCard, TopPeopleCard, ProspectsCard,
 } from '../modules/admin/components/AdminCharts';
+import FieldVisitsCard from '../modules/field/FieldVisitsCard';
 import FieldTodayPanel from '../components/widgets/FieldTodayPanel';
 import { Board, BoardHeader, BoardError, NoTeamNote, WorkCard, TeamCard, TargetsCard, NextCard } from '../components/dashboard/ManagerBoard';
 import useDashScope from '../hooks/useDashScope';
@@ -411,6 +412,8 @@ const UnifiedDashboard = () => {
       )}
 
       {user?.role === 'FIELD_EXEC' && <FieldTodayPanel from={period.from.toISOString()} to={period.to.toISOString()} label={periodText} />}
+
+      {(switches || ['ADMIN', 'MD_CEO', 'CEO', 'COO'].includes(role)) && <FieldVisitsCard person={own ? user?._id : undefined} />}
 
       {!loaded ? (
         <div className="space-y-5" role="status" aria-label="Loading figures"><SkeletonLoader variant="generic" className="h-32 rounded-2xl" /><SkeletonLoader variant="chart" /></div>

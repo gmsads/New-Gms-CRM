@@ -17,6 +17,10 @@ router.get('/location-pings', protect, authorize('ADMIN', 'MD_CEO', 'COO', 'BRAN
 router.use(protect);
 router.get('/', ctrl.list);
 router.get('/field-summary', ctrl.fieldSummary);
+router.get('/made', ctrl.made);          // visits of a day or period, with counts per person
+router.get('/:id', ctrl.detail);
+router.post('/:id/record', ctrl.record);   // a planned visit has been made
+router.post('/:id/prospect', ctrl.convert);
 router.post('/', ctrl.create);
 router.patch('/:id', ctrl.update);
 router.patch('/:id/check-in', ctrl.checkIn);
