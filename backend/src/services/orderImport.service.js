@@ -267,4 +267,4 @@ function employeeFinder(users) {
 
 const readOrders = (rawRows, importerId) => groupRows(rawRows).map((rows) => buildOrder(rows, importerId));
 
-module.exports = { readOrders, employeeFinder };
+module.exports = { readOrders, employeeFinder, readDate };

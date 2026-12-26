@@ -26,6 +26,26 @@ class ProspectWorkflowService {
     return prospect;
   }
 
+  /** A prospect from an Excel sheet. It keeps the sheet's date; a deleted one with the same number is brought back. */
+  async importProspect(data, deletedId, actorId, reqContext = {}) {
+    let prospect;
+    if (deletedId) {
+      prospect = await Prospect.findOneAndUpdate(
+        { _id: deletedId, isDeleted: true },
+        { $set: { ...data, updatedBy: actorId, isDeleted: false, deletedAt: null, deletedBy: null, restoredAt: new Date(), restoredBy: actorId } },
+        { returnDocument: 'after', runValidators: true, overwriteImmutable: true, includeDeleted: true }
+      );
+      if (!prospect) throw new Error('This prospect was changed by someone else. Import the sheet again.');
+    } else {
+      prospect = await new Prospect({ ...data, updatedBy: actorId }).save();
+    }
+    await auditWorkflow.log({
+      action: 'PROSPECT_CREATED', performedBy: actorId, targetModel: 'Prospect', targetId: prospect._id, newValue: prospect,
+      ipAddress: reqContext.ipAddress, userAgent: reqContext.userAgent, device: reqContext.device
+    });
+    return prospect;
+  }
+
   async updateProspect(id, data, actorId, reqContext = {}) {
     const oldProspect = await Prospect.findById(id).lean();
     if (!oldProspect || oldProspect.softDelete?.isDeleted) throw new Error('Prospect not found');

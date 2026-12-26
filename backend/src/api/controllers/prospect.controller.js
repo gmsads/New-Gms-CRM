@@ -5,6 +5,9 @@ const Prospect = require('../../domains/sales/prospects/prospect.model');
 const Order = require('../../domains/orders/order.model');
 const prospectWorkflow = require('../../services/workflows/prospectWorkflow.service');
 const { getAccessibleUserIds } = require('../../utils/team.helper');
+const { readProspects, IMPORT_TAG } = require('../../services/prospectImport.service');
+const { employeeFinder } = require('../../services/orderImport.service');
+const User = require('../../domains/users/user.model');
 
 // Someone's prospects: assigned to them, or created by them and never assigned to anyone.
 const ownedBy = (ids) => ({ $or: [{ assignedTo: { $in: ids } }, { assignedTo: null, createdBy: { $in: ids } }] });
@@ -155,41 +158,65 @@ exports.create = async (req, res) => {
 };
 
 // POST /api/prospects/bulk
+// Prospects from Excel. Reading the sheet lives in services/prospectImport.service.js.
 exports.bulkImport = async (req, res) => {
   try {
-    const records = req.body; // Expecting an array
-    if (!Array.isArray(records)) {
+    if (!Array.isArray(req.body)) {
       return res.status(400).json({ success: false, message: 'Expected an array of prospects' });
     }
+    const { hasPhoneColumn, prospects, merged, errors } = readProspects(req.body);
+    if (!hasPhoneColumn) return res.status(400).json({ success: false, message: 'No phone number column was found. The first row must have headings such as Business Name, Contact Person and Phone Number.' });
+    if (!prospects.length && !errors.length) return res.status(400).json({ success: false, message: 'No prospects were found in this sheet.' });
 
-    let successCount = 0;
-    let failedCount = 0;
-    const errors = [];
+    const me = String(req.user._id);
+    const accessibleIds = await getAccessibleUserIds(req.user);
+    const mine = (id) => !!id && (!accessibleIds || accessibleIds.includes(String(id)));
+    const findEmployee = employeeFinder(await User.find({}).select('_id name email phone').lean());
 
-    const BATCH_SIZE = 25;
-    for (let i = 0; i < records.length; i += BATCH_SIZE) {
-      const batch = records.slice(i, i + BATCH_SIZE);
-      await Promise.all(batch.map(async (record) => {
-        try {
-          const data = prospectBody(record);
-          if (!data.assignedTo) {
-            data.assignedTo = req.user._id;
-          }
-          await prospectWorkflow.createProspect(data, req.user._id, getReqContext(req));
-          successCount++;
-        } catch (err) {
-          failedCount++;
-          errors.push({ name: record.name, phone: record.phone, error: err.message });
+    // Numbers already in the CRM, however they were typed; deleted ones too, as their number is still taken.
+    const numbers = prospects.flatMap(({ data: { phone } }) => [phone, `91${phone}`, `+91${phone}`, `0${phone}`]);
+    const found = await Prospect.find({ phone: { $in: numbers }, isDeleted: { $in: [true, false, null] } }).setOptions({ includeDeleted: true }).select('phone assignedTo createdBy isDeleted tags').lean();
+    found.sort((a, b) => Number(b.isDeleted === true) - Number(a.isDeleted === true)); // a live one wins over a deleted one
+    const existing = new Map(found.map((p) => [p.phone.slice(-10), p]));
+
+    let successCount = 0; let alreadyThere = 0; let reassigned = 0;
+    const unknownExecutives = new Set();
+    const ctx = getReqContext(req);
+
+    const save = async ({ row, executive, data }) => {
+      const fail = (error) => errors.push({ row, name: data.company, phone: data.phone, error });
+      try {
+        const employee = findEmployee(executive);
+        if (executive && !employee) unknownExecutives.add(executive);
+        if (employee && !mine(employee)) return fail(`belongs to ${executive}, who is not in your team`);
+        const owner = employee || req.user._id;
+
+        const old = existing.get(data.phone);
+        if (old && !old.isDeleted) {
+          // Same sheet again after adding a missing employee: only the owner is put right.
+          if (employee && String(employee) !== me && String(old.assignedTo) === me && old.tags?.includes(IMPORT_TAG)) {
+            await prospectWorkflow.updateProspect(old._id, { assignedTo: employee, createdBy: employee }, req.user._id, ctx);
+            reassigned++;
+          } else alreadyThere++;
+          return undefined;
         }
-      }));
-    }
+        if (old && !mine(old.assignedTo || old.createdBy)) return fail('this number belongs to a deleted prospect of another team');
+        await prospectWorkflow.importProspect({ ...data, assignedTo: owner, createdBy: owner }, old?._id, req.user._id, ctx);
+        successCount++;
+      } catch (err) {
+        fail(err.code === 11000 ? 'this phone number is already in the CRM' : err.message);
+      }
+      return undefined;
+    };
+    const BATCH_SIZE = 25;
+    for (let i = 0; i < prospects.length; i += BATCH_SIZE) await Promise.all(prospects.slice(i, i + BATCH_SIZE).map(save));
 
-    res.status(201).json({ success: true, successCount, failedCount, errors });
+    errors.sort((a, b) => a.row - b.row);
+    res.status(201).json({ success: true, successCount, failedCount: errors.length, errors, merged, alreadyThere, reassigned, unknownExecutives: [...unknownExecutives] });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 };
-
 
 // PATCH /api/prospects/:id
 exports.update = async (req, res) => {

@@ -10,6 +10,12 @@ import { useAuth } from '../../../context/AuthContext';
 import { prospectApi } from '../../../services/api';
 import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { inDateRange } from '../../../components/ui/dateRange';
+import { readProspectSheet } from '../../../utils/prospectExcel';
+import { ProspectImportResult } from './ProspectImportResult';
+
+const PER_PAGE = 25;
+// Day first, so the file reads the same way when it is imported again
+const sheetDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '');
 
 const STAGE_COLORS = {
   Lead: 'bg-gray-100 text-gray-700',
@@ -41,7 +47,11 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
   const pickMonth = (v) => { setMonthFilter(v); setDateRange({ from: '', to: '' }); };
   const [showFilters, setShowFilters] = useState(false);
   const [openStatusMenu, setOpenStatusMenu] = useState(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const [page, setPage] = useState(1);
   const fileInputRef = React.useRef(null);
+  const listRef = React.useRef(null);
   const { user } = useAuth();
 
   const handleExportToExcel = async () => {
@@ -51,12 +61,12 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
         'Client Name': p.name || '',
         'Company': p.company || '',
         'Phone': p.phone || '',
-        'Created Date': p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '',
+        'Created Date': sheetDate(p.createdAt),
         'Requirement': p.requirement?.service || p.requirement?.notes || (typeof p.requirement === 'string' ? p.requirement : ''),
         'Source': p.source || '',
         'Budget': p.requirement?.budget || p.budget || '',
         'Last Contact': p.lastInteractionNote || '',
-        'Next Follow-up': p.nextFollowUpDate ? new Date(p.nextFollowUpDate).toLocaleDateString() : '',
+        'Next Follow-up': sheetDate(p.nextFollowUpDate),
         'Status': p.status || 'In-progress',
         'Employee': (typeof p.assignedTo === 'object' ? p.assignedTo?.name : p.assignedTo) || p.executiveName || 'Not Assigned',
         'Cancel Reason': p.cancelReason || ''
@@ -77,27 +87,24 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
   const handleImportExcel = async (e) => {
     const file = e.target.files[0];
+    e.target.value = null; // so the same file can be picked again
     if (!file) return;
+    setImporting(true);
     try {
-      const XLSX = await import('xlsx');
-      const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data, { type: 'array' });
-      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-      const json = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-      
-      const res = await prospectApi.bulkImport(json, user.token);
-      if (res.success) {
-        alert('Prospects imported successfully!');
-        if (onBulkImport) onBulkImport(); // Using this as a generic refresh callback if provided
-        else window.location.reload();
-      } else {
-        alert('Import failed: ' + (res.message || 'Unknown error'));
-      }
+      const rows = await readProspectSheet(file);
+      const res = await prospectApi.bulkImport(rows, user.token);
+      if (!res.success) throw new Error(res.message || 'The sheet was not imported.');
+      setImportResult({ ...res, rows: rows.length });
     } catch (err) {
-      console.error('Import error', err);
-      alert('Error parsing or importing file: ' + err.message);
+      setImportResult({ error: err.message });
+    } finally {
+      setImporting(false);
     }
-    e.target.value = null; // reset input
+  };
+  const closeImport = () => {
+    const saved = importResult.successCount || importResult.reassigned;
+    setImportResult(null);
+    if (saved) { if (onBulkImport) onBulkImport(); else window.location.reload(); }
   };
 
   // Execs only ever see their own prospects, so a person filter would be noise for them.
@@ -149,8 +156,14 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
       }
     });
 
+  const pages = Math.max(1, Math.ceil(filteredAndSorted.length / PER_PAGE));
+  const at = Math.min(page, pages); // a filter can leave fewer pages than the one we were on
+  const shown = filteredAndSorted.slice((at - 1) * PER_PAGE, at * PER_PAGE);
+  const goTo = (n) => { setPage(n); setOpenStatusMenu(null); listRef.current?.scrollIntoView({ block: 'start' }); };
+
   return (
     <div className="space-y-4">
+      {importResult && <ProspectImportResult result={importResult} onClose={closeImport} />}
       {/* Filters and Controls: on phone, a search box and a Filters button; the rest opens on demand */}
       <div className="rounded-2xl border bg-white shadow-sm p-3 sm:p-4 print:hidden">
         <div className="flex items-center gap-2 sm:hidden">
@@ -214,15 +227,15 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
             <FileText className="h-4 w-4" /> <span>Export<span className="hidden sm:inline"> to Excel</span></span>
           </button>
           <input type="file" ref={fileInputRef} onChange={handleImportExcel} accept=".xlsx, .xls, .csv" className="hidden" />
-          <button type="button" onClick={() => fileInputRef.current?.click()} className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 h-14 sm:h-10 px-2 sm:px-5 rounded-lg text-white font-semibold text-xs sm:text-sm hover:opacity-90" style={{ background: '#2559A7' }}>
-            <FileText className="h-4 w-4" /> <span>Import<span className="hidden sm:inline"> from Excel</span></span>
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={importing} className="disabled:opacity-60 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 h-14 sm:h-10 px-2 sm:px-5 rounded-lg text-white font-semibold text-xs sm:text-sm hover:opacity-90" style={{ background: '#2559A7' }}>
+            <FileText className="h-4 w-4" /> <span>{importing ? 'Importing...' : <>Import<span className="hidden sm:inline"> from Excel</span></>}</span>
           </button>
           <button type="button" onClick={handlePrint} className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 h-14 sm:h-10 px-2 sm:px-5 rounded-lg text-white font-semibold text-xs sm:text-sm hover:opacity-90" style={{ background: '#4B5168' }}>
             <Printer className="h-4 w-4" /> <span>Print</span>
           </button>
         </div>
       </div>
-      <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
+      <div ref={listRef} className="scroll-mt-20 rounded-xl border bg-white shadow-sm overflow-hidden">
         {/* Desktop Table View */}
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-sm">
@@ -252,7 +265,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
               <tr><td colSpan={10} className="px-4 py-10 text-center text-muted-foreground text-sm">
                 No prospects match your filters.
               </td></tr>
-            ) : filteredAndSorted.map((p, idx) => {
+            ) : shown.map((p, idx) => {
               let rowColor = "bg-white hover:bg-slate-50"; 
               if (p.nextFollowUpDate) {
                 const fDate = new Date(p.nextFollowUpDate).setHours(0,0,0,0);
@@ -288,7 +301,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                     {p.requirement?.service ? (
                       <div className="flex flex-wrap gap-1">
                         {p.requirement.service.split(', ').map((prod, i) => (
-                          <span key={i} className="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[10px] font-semibold">{prod}</span>
+                          <span key={i} title={prod} className="inline-block max-w-full truncate px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded text-[10px] font-semibold">{prod}</span>
                         ))}
                       </div>
                     ) : <span className="text-xs text-muted-foreground">-</span>}
@@ -395,7 +408,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
               <div className="col-span-full py-10 text-center text-muted-foreground text-sm">
                 No prospects match your filters.
               </div>
-            ) : filteredAndSorted.map((p, idx) => {
+            ) : shown.map((p, idx) => {
               const dotColor = p.status === 'Canceled' ? 'bg-red-500' : p.status === 'Sale Confirmed' ? 'bg-emerald-500' : 'bg-blue-500';
               
               return (
@@ -512,8 +525,14 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t bg-slate-50 text-xs text-muted-foreground">
-          <span>Showing {filteredAndSorted.length} of {prospects.length} prospects</span>
-          <div className="flex gap-1"><button className="h-7 px-2 rounded border text-xs bg-white shadow-sm">← Prev</button><button className="h-7 px-2 rounded bg-blue-600 text-white text-xs shadow-sm">1</button><button className="h-7 px-2 rounded border text-xs bg-white shadow-sm">Next →</button></div>
+          <span>{filteredAndSorted.length ? `Showing ${(at - 1) * PER_PAGE + 1} to ${Math.min(at * PER_PAGE, filteredAndSorted.length)} of ${filteredAndSorted.length} prospects` : 'No prospects'}</span>
+          {pages > 1 && (
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => goTo(at - 1)} disabled={at === 1} className="h-10 rounded-lg border bg-white px-4 text-sm font-semibold text-ink-700 shadow-sm disabled:opacity-40">Previous</button>
+              <span className="text-sm font-semibold text-paper-700">Page {at} of {pages}</span>
+              <button type="button" onClick={() => goTo(at + 1)} disabled={at === pages} className="h-10 rounded-lg border bg-white px-4 text-sm font-semibold text-ink-700 shadow-sm disabled:opacity-40">Next</button>
+            </div>
+          )}
         </div>
       </div>
     </div>

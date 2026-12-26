@@ -114,13 +114,13 @@ const chunkOrderRecords = (records, targetChunkSize = 100) => {
   return chunks;
 };
 
-const runChunkedImport = async (endpoint, data, token, isOrder = false) => {
-  if (!Array.isArray(data) || data.length <= 100) {
+const runChunkedImport = async (endpoint, data, token, isOrder = false, size = 100) => {
+  if (!Array.isArray(data) || data.length <= size) {
     return api.post(endpoint, data, token);
   }
   const chunks = isOrder ? chunkOrderRecords(data, 100) : (() => {
     const res = [];
-    for (let i = 0; i < data.length; i += 100) res.push(data.slice(i, i + 100));
+    for (let i = 0; i < data.length; i += size) res.push(data.slice(i, i + size));
     return res;
   })();
 
@@ -128,12 +128,14 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false) => {
   let totalFailed = 0;
   const allErrors = [];
   const unknownExecutives = new Set();
+  const extra = { merged: 0, alreadyThere: 0, reassigned: 0 };
 
   for (const chunk of chunks) {
     const res = await api.post(endpoint, chunk, token);
     if (res && res.success) {
       totalSuccess += res.successCount || 0;
       totalFailed += res.failedCount || 0;
+      for (const k of Object.keys(extra)) extra[k] += res[k] || 0;
       if (Array.isArray(res.errors)) allErrors.push(...res.errors);
       (res.unknownExecutives || []).forEach((n) => unknownExecutives.add(n));
     } else {
@@ -146,6 +148,7 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false) => {
     successCount: totalSuccess,
     failedCount: totalFailed,
     errors: allErrors,
+    ...extra,
     unknownExecutives: [...unknownExecutives]
   };
 };
@@ -160,7 +163,7 @@ export const prospectApi = {
   },
   searchPhone: (params, token)   => api.get(`/prospects/search?${new URLSearchParams(params)}`, token),
   create:      (data, token)     => api.post('/prospects', data, token),
-  bulkImport:  (data, token)     => runChunkedImport('/prospects/bulk', data, token),
+  bulkImport:  (data, token)     => runChunkedImport('/prospects/bulk', data, token, false, 1000),
   update:      (id, data, token) => api.patch(`/prospects/${id}`, data, token),
   moveStage:   (id, data, token) => api.patch(`/prospects/${id}/stage`, data, token),
   addInteraction: (id, data, token) => api.post(`/prospects/${id}/interactions`, data, token),
