@@ -58,26 +58,12 @@ async function visibleSalesPeople(viewer) {
 }
 
 /**
- * @param {object} viewer   req.user
- * @param {string} dateKey  'YYYY-MM-DD' IST; defaults to today
- * @param {string} [employee] one person's id for the timeline
+ * What each person did between two moments, grouped per person (record owners as listed above).
+ * Shared by the day report and the managers' Own / Team dashboard, so both count work the same way.
  */
-exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()) => {
-  const todayKey = self.dayKey(now);
-  const key = /^\d{4}-\d{2}-\d{2}$/.test(dateKey || '') && dateKey <= todayKey ? dateKey : todayKey;
-  const isToday = key === todayKey;
-  const start = istStart(key);
-  const end = istStart(nextKey(key));
+async function activityRows(ids, start, end, now = new Date()) {
   const win = { $gte: start, $lt: end };
-
-  const people = await visibleSalesPeople(viewer);
-  const ids = people.map((p) => p._id);
-  const empty = { date: key, isToday, people: [], totals: null, person: null };
-  if (!ids.length) return empty;
-
-  const [att, calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed] = await Promise.all([
-    // Any time inside the IST day: self check-in stores 00:00 UTC, HR marking and the login flow other times.
-    Attendance.find({ employee: { $in: ids }, date: win }).select('employee date status mode checkIn checkOut lateMinutes onTime loginTime logoutTime').sort({ date: 1 }).lean(),
+  const [calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed] = await Promise.all([
     LeadCall.aggregate([
       { $match: { ...LIVE, callerId: { $in: ids }, startTime: win } },
       {
@@ -132,12 +118,38 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
     ]),
     // Due that day and not done: marked Missed, or still Scheduled once the day is over.
     Followup.aggregate([
-      { $match: { ...LIVE, scheduledAt: { $gte: start, $lt: isToday ? now : end }, status: { $in: ['Missed', 'Scheduled'] } } },
+      { $match: { ...LIVE, scheduledAt: { $gte: start, $lt: end < now ? end : now }, status: { $in: ['Missed', 'Scheduled'] } } },
       { $lookup: { from: 'prospects', localField: 'prospect', foreignField: '_id', as: 'p', pipeline: [{ $project: { assignedTo: 1 } }] } },
       { $addFields: { _owner: { $ifNull: ['$performedBy', { $first: '$p.assignedTo' }] } } },
       { $match: { _owner: { $in: ids } } },
       { $group: { _id: '$_owner', followupsMissed: { $sum: 1 } } },
     ]),
+  ]);
+  return { calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed };
+}
+
+/**
+ * @param {object} viewer   req.user
+ * @param {string} dateKey  'YYYY-MM-DD' IST; defaults to today
+ * @param {string} [employee] one person's id for the timeline
+ */
+exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()) => {
+  const todayKey = self.dayKey(now);
+  const key = /^\d{4}-\d{2}-\d{2}$/.test(dateKey || '') && dateKey <= todayKey ? dateKey : todayKey;
+  const isToday = key === todayKey;
+  const start = istStart(key);
+  const end = istStart(nextKey(key));
+  const win = { $gte: start, $lt: end };
+
+  const people = await visibleSalesPeople(viewer);
+  const ids = people.map((p) => p._id);
+  const empty = { date: key, isToday, people: [], totals: null, person: null };
+  if (!ids.length) return empty;
+
+  const [att, { calls, meetings, quotes, orders, cash, prospects, fuDone, fuMissed }] = await Promise.all([
+    // Any time inside the IST day: self check-in stores 00:00 UTC, HR marking and the login flow other times.
+    Attendance.find({ employee: { $in: ids }, date: win }).select('employee date status mode checkIn checkOut lateMinutes onTime loginTime logoutTime').sort({ date: 1 }).lean(),
+    activityRows(ids, start, end, now),
   ]);
 
   const A = new Map(att.map((r) => [String(r.employee), r]));
@@ -258,3 +270,5 @@ async function timelineFor(uid, win, start, end, dueBefore, att) {
 
   return ev.filter((e) => e.at).sort((a, b) => new Date(a.at) - new Date(b.at));
 }
+
+exports.activityRows = activityRows;

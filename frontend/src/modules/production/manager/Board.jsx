@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Clock3, Inbox, Lock } from 'lucide-react';
+import { Search, Clock3, Inbox, Lock, AlertTriangle } from 'lucide-react';
 import JobList from './JobList';
 import UpcomingJobs from '../../../components/workflow/UpcomingJobs';
 import { STAGES, stageInfo, clientName } from './prodFormat';
@@ -10,6 +10,7 @@ const BASE = '/production/manager';
 const WORK_TABS = [
   { key: 'upcoming', label: 'Coming up', path: 'upcoming', pick: () => false, Icon: Lock },
   ...['queue', 'printing', 'qc'].map((k) => ({ key: k, label: stageInfo(k).label, path: stageInfo(k).path, pick: (j) => j.stage === k })),
+  { key: 'late', label: 'Late', path: 'late', pick: (j) => j.late, Icon: AlertTriangle },
   { key: 'issues', label: 'Delayed', path: 'issues', pick: (j) => !!j.delayed && j.stage !== 'ready' && j.stage !== 'handed', Icon: Clock3 },
 ];
 const DONE_TABS = [
@@ -18,7 +19,7 @@ const DONE_TABS = [
 ];
 
 /** One stage of the production line, with search and filters. `view` picks the stage. */
-export default function Board({ jobs, upcoming = [], team, view, onOpen }) {
+export default function Board({ jobs, upcoming = [], team, me, view, onOpen }) {
   const [params, setParams] = useSearchParams();
   const done = view === 'handover';
   const tabs = done ? DONE_TABS : WORK_TABS;
@@ -38,7 +39,7 @@ export default function Board({ jobs, upcoming = [], team, view, onOpen }) {
     && (!who || (who === 'none' ? !j.exec : j.exec?._id === who))
     && (!text || [j.description, clientName(j), j.orderNumber, j.exec?.name].some((v) => String(v || '').toLowerCase().includes(text))));
   if (tab.key === 'handed') shown.sort((a, b) => new Date(b.finishedAt || 0) - new Date(a.finishedAt || 0));
-  const showPrinterFilter = !done;
+  const showPrinterFilter = !done || who; // a dashboard link can arrive already limited to one person
   const filtered = lateOnly || who || text;
 
   return (
@@ -70,6 +71,7 @@ export default function Board({ jobs, upcoming = [], team, view, onOpen }) {
               <span className="sr-only">Printer</span>
               <select value={who} onChange={(e) => setParam('printer', e.target.value)} className="h-full w-full bg-transparent text-sm text-ink-950 outline-none">
                 <option value="">All printers</option>
+                {me?._id && !(team || []).some((p) => p._id === me._id) && <option value={me._id}>My own jobs</option>}
                 <option value="none">Not assigned</option>
                 {(team || []).map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
               </select>
@@ -83,7 +85,7 @@ export default function Board({ jobs, upcoming = [], team, view, onOpen }) {
       </div>
 
       {shown.length ? (
-        <JobList jobs={shown} onOpen={onOpen} showStage={tab.key === 'issues'} />
+        <JobList jobs={shown} onOpen={onOpen} showStage={tab.key === 'issues' || tab.key === 'late'} />
       ) : (
         <div className="rounded-2xl border border-paper-200 bg-white">
           {filtered

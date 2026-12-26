@@ -445,5 +445,13 @@ exports.getReports = async (req, res) => {
   } catch (err) { fail(res, err); }
 };
 
+// ── GET /api/production/activity?scope=own|team&from&to: what was done on the jobs ──
+exports.getActivity = async (req, res) => {
+  try {
+    const { getJobActivity } = require('../../services/jobActivity.service');
+    res.json({ success: true, data: await getJobActivity(req.user, 'production', req.query) });
+  } catch (err) { fail(res, err); }
+};
+
 exports.DELAY_REASONS = DELAY_REASONS;
 exports.MANAGER_ROLES = MANAGER_ROLES;

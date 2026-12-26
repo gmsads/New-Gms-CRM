@@ -15,6 +15,7 @@ const body = (req, res, next) => { if (!req.body || typeof req.body !== 'object'
 router.get('/jobs', protect, anyService, c.getJobs);
 router.get('/resources', protect, anyService, c.getResources);
 router.get('/reports', protect, managers, c.getReports);
+router.get('/activity', protect, managers, c.getActivity);
 router.get('/jobs/:orderId/:itemIndex', protect, anyService, c.getJob);
 router.post('/jobs/:orderId/:itemIndex/transfer', protect, managers, body, c.transfer);
 router.post('/jobs/:orderId/:itemIndex/schedule', protect, anyService, body, c.schedule);

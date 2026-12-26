@@ -52,7 +52,7 @@ const Grad = ({ id, color, horizontal = false }) => {
 const cssGrad = (c, deg = 90) => `linear-gradient(${deg}deg, ${grad(c)[0]}, ${grad(c)[1]})`;
 
 /* ── Frame ──────────────────────────────────────────────────────────────── */
-const Card = ({ icon: Icon, tint, title, subtitle, action, children, footer, className = '' }) => (
+export const Card = ({ icon: Icon, tint, title, subtitle, action, children, footer, className = '' }) => (
   <section className={`relative rounded-3xl border border-white/80 bg-white/55 backdrop-blur-xl shadow-[0_10px_40px_-16px_rgba(49,46,129,0.28)] p-4 sm:p-5 flex flex-col min-w-0 overflow-hidden ${className}`}>
     <span aria-hidden className="pointer-events-none absolute -top-24 -right-16 h-48 w-48 rounded-full opacity-[0.18] blur-3xl" style={{ background: tint }} />
     <header className="relative flex items-start justify-between gap-3 mb-4">
@@ -72,7 +72,7 @@ const Card = ({ icon: Icon, tint, title, subtitle, action, children, footer, cla
   </section>
 );
 
-const Empty = ({ children }) => <p className="flex-1 grid place-items-center text-sm text-slate-600 py-10 text-center">{children}</p>;
+export const Empty = ({ children }) => <p className="flex-1 grid place-items-center text-sm text-slate-600 py-10 text-center">{children}</p>;
 
 const Swatch = ({ color, round = false }) => (
   <span className={`h-2.5 w-2.5 shrink-0 ${round ? 'rounded-full' : 'rounded-[3px]'}`} style={{ background: cssGrad(color, 135), boxShadow: `0 0 8px ${color}99` }} />
@@ -124,7 +124,7 @@ const Legend = ({ parts, format = num, total }) => {
 };
 
 /** Neon progress ring: gradient arc on a faint track, content in the middle. */
-const Ring = ({ value, color, size = 64, stroke = 7, children, label }) => {
+export const Ring = ({ value, color, size = 64, stroke = 7, children, label }) => {
   const id = useSvgId();
   const r = (size - stroke) / 2 - 2;
   const c = 2 * Math.PI * r;

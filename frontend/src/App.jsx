@@ -54,7 +54,6 @@ const ClientUpdates = React.lazy(() => import('./modules/client-updates/ClientUp
 const InvoiceManagementList = React.lazy(() => import('./modules/admin/pages/Invoices/InvoiceManagementList'));
 const QuotationBrandingChanges = React.lazy(() => import('./modules/admin/pages/QuotationBrandingChanges'));
 const InvoiceBrandingChanges = React.lazy(() => import('./modules/admin/pages/InvoiceBrandingChanges'));
-const SalesManagerWorkspace = React.lazy(() => import('./modules/sales/pages/SalesManagerWorkspace'));
 const AuthorityAccess = React.lazy(() => import('./modules/admin/pages/AuthorityAccess'));
 const TargetAssignment = React.lazy(() => import('./modules/admin/pages/TargetAssignment'));
 const WorkforceTimelineDashboard = React.lazy(() => import('./modules/admin/pages/WorkforceTimelineDashboard'));
@@ -248,7 +247,7 @@ const AppRoutes = () => {
 
           {/* Sales Manager Specific Routes */}
           <Route path="manager">
-            <Route index element={<SalesManagerWorkspace />} />
+            <Route index element={<UnifiedDashboard />} />
             {/* My Work Aliases */}
             <Route path="my-followups" element={<SalesFollowups />} />
             <Route path="my-appointments" element={<SalesAppointments />} />

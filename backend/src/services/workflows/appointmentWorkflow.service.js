@@ -127,18 +127,14 @@ class AppointmentWorkflowService {
       if (query[key] === '') delete query[key];
     });
 
+    // Each condition must hold on its own: a search never widens whose appointments are shown.
+    const and = [];
     if (search) {
-      query.$or = [
+      and.push({ $or: [
         { businessName: new RegExp(escapeRegex(search), 'i') },
         { contactPerson: new RegExp(escapeRegex(search), 'i') },
         { phone: new RegExp(escapeRegex(search), 'i') }
-      ];
-    }
-
-    if (salesExec) {
-      // If we specifically requested a sales executive
-      query.$or = query.$or || [];
-      query.$or.push({ createdBy: salesExec }, { assignedTo: salesExec });
+      ] });
     }
 
     const accessibleIds = await getAccessibleUserIds(user);
@@ -151,29 +147,17 @@ class AppointmentWorkflowService {
       if (query.assignedTo && !accessibleStrIds.includes(query.assignedTo.toString())) {
         query.assignedTo = { $in: accessibleIds }; // Enforce intersection
       }
-      if (salesExec && !accessibleStrIds.includes(salesExec.toString())) {
-        // Enforce bounds if salesExec is invalid
-        query.$or = [
-          { createdBy: { $in: accessibleIds } },
-          { assignedTo: { $in: accessibleIds } }
-        ];
+      // Without a person asked for, or with one the viewer may not see: the viewer's own team.
+      const mayPick = salesExec && accessibleStrIds.includes(salesExec.toString());
+      if (salesExec ? !mayPick : !query.createdBy && !query.assignedTo) {
+        and.push({ $or: [{ createdBy: { $in: accessibleIds } }, { assignedTo: { $in: accessibleIds } }] });
+      } else if (salesExec) {
+        and.push({ $or: [{ createdBy: salesExec }, { assignedTo: salesExec }] });
       }
-
-      if (!query.createdBy && !query.assignedTo && !salesExec) {
-        // Automatically scope to my team
-        const teamScope = [
-          { createdBy: { $in: accessibleIds } },
-          { assignedTo: { $in: accessibleIds } }
-        ];
-
-        if (query.$or) {
-          query.$and = [{ $or: query.$or }, { $or: teamScope }];
-          delete query.$or;
-        } else {
-          query.$or = teamScope;
-        }
-      }
+    } else if (salesExec) {
+      and.push({ $or: [{ createdBy: salesExec }, { assignedTo: salesExec }] });
     }
+    if (and.length) query.$and = and;
 
     if (minimal === 'true') {
       const results = await appointmentRepo.find(query, {

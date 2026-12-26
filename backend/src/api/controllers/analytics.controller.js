@@ -260,6 +260,18 @@ exports.getTeamPerformance = async (req, res) => {
   }
 };
 
+// GET /api/analytics/manager-board?scope=own|team: a manager's own work, or their team's.
+const managerBoard = require('../../services/managerBoard.service');
+
+exports.getManagerBoard = async (req, res) => {
+  try {
+    const data = await managerBoard.getManagerBoard(req.user, req.query);
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+};
+
 // ── Owner's Daily Report (owner roles only; see the route) ────────────────────────────
 const ownerDaily = require('../../services/ownerDailyReport.service');
 

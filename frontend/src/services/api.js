@@ -252,6 +252,7 @@ export const analyticsApi = {
   dashboardSummary: (params, token) => api.get(`/analytics/dashboard-summary?${new URLSearchParams(params)}`, token),
   sidebarBadges: (token) => api.get('/analytics/sidebar-badges', token),
   teamPerformance: (params, token) => api.get(`/analytics/team-performance?${new URLSearchParams(params)}`, token),
+  managerBoard: (params, token) => api.get(`/analytics/manager-board?${new URLSearchParams(params)}`, token),
 };
 
 export const targetApi = {
@@ -426,6 +427,7 @@ export const productionApi = {
   jobs:     (token) => api.get('/production/jobs', token),
   job:      (orderId, itemIndex, token) => api.get(pj(orderId, itemIndex), token),
   team:     (token) => api.get('/production/team', token),
+  activity: (params, token) => api.get(`/production/activity?${new URLSearchParams(params)}`, token),
   reports:  (params, token) => api.get(`/production/reports?${new URLSearchParams(params || {})}`, token),
   assign:   (orderId, itemIndex, body, token) => api.post(pj(orderId, itemIndex, '/assign'), body, token),
   start:    (orderId, itemIndex, token) => api.post(pj(orderId, itemIndex, '/start'), {}, token),
@@ -442,6 +444,7 @@ export const serviceApi = {
   jobs:      (token) => api.get('/service/jobs', token),
   job:       (orderId, itemIndex, token) => api.get(sj(orderId, itemIndex), token),
   resources: (token) => api.get('/service/resources', token),
+  activity:  (params, token) => api.get(`/service/activity?${new URLSearchParams(params)}`, token),
   reports:   (params, token) => api.get(`/service/reports?${new URLSearchParams(params || {})}`, token),
   transfer:  (orderId, itemIndex, serviceExecutiveId, token) => api.post(sj(orderId, itemIndex, '/transfer'), { serviceExecutiveId }, token),
   schedule:  (orderId, itemIndex, body, token) => api.post(sj(orderId, itemIndex, '/schedule'), body, token),

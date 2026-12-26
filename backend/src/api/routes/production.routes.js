@@ -17,6 +17,7 @@ const managers = authorize(...MANAGER_ROLES);
 router.get('/jobs', any, c.getProductionJobs);
 router.get('/team', any, c.getTeam);
 router.get('/reports', managers, c.getReports);
+router.get('/activity', managers, c.getActivity);
 router.get('/jobs/:orderId/:itemIndex', any, c.getJob);
 
 router.post('/jobs/:orderId/:itemIndex/assign', managers, c.assignJob);

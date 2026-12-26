@@ -41,8 +41,15 @@ const range = (from, to) => {
   return r;
 };
 
-async function getScopes(user) {
-  const ids = await getAccessibleUserIds(user);
+// A manager's dashboard has two views: 'own' is only what they did themselves, 'team' is everyone
+// they can already see (themselves included, like the team lists). Any other value changes nothing.
+// Neither can show more than the list pages do: 'own' only narrows.
+const SCOPES = ['own', 'team'];
+const cleanScope = (v) => (SCOPES.includes(v) ? v : null);
+const visibleIds = (user, scope) => (scope === 'own' ? [String(user._id)] : getAccessibleUserIds(user));
+
+async function getScopes(user, scope = null) {
+  const ids = await visibleIds(user, scope);
   const oids = ids ? toOid(ids) : null;
   const order = {};
   if (oids) {
@@ -88,13 +95,14 @@ const yearsOf = (Model, match, dateExpr, timezone) =>
 
 /**
  * @param {object} user  req.user
- * @param {object} q     { from, to, trendFrom, trendTo, tz } (ISO dates; tz is an IANA zone)
+ * @param {object} q     { from, to, trendFrom, trendTo, tz, scope } (ISO dates; tz is an IANA zone; scope own|team)
  */
 exports.getDashboardSummary = async (user, q = {}) => {
   const timezone = safeTimezone(q.tz);
   const period = range(parseDate(q.from), parseDate(q.to));
   const trend = range(parseDate(q.trendFrom), parseDate(q.trendTo));
-  const s = await getScopes(user);
+  const scope = cleanScope(q.scope);
+  const s = await getScopes(user, scope);
 
   const ordersInPeriod = !s.canOrders ? [{}] : Order.aggregate([
     { $match: s.order },
@@ -245,6 +253,8 @@ exports.getDashboardSummary = async (user, q = {}) => {
 
   return {
     timezone,
+    scope, // the page checks this, so figures for one view are never shown under the other
+    canOrders: s.canOrders,
     orders: (facet.groups || []).map((g) => ({
       status: g._id.status ?? null,
       orderType: g._id.orderType ?? null,
@@ -323,20 +333,21 @@ const APPT_CANCELLED = ['CANCELLED', 'CLIENT_NOT_AVAILABLE'];
 
 /**
  * @param {object} user  req.user
- * @param {object} q     { from, to } ISO dates for the period
+ * @param {object} q     { from, to, scope } ISO dates for the period; scope own|team
  */
 exports.getTeamPerformance = async (user, q = {}) => {
   const from = parseDate(q.from);
   const to = parseDate(q.to);
   const period = range(from, to);
-  const s = await getScopes(user);
-  const ids = await getAccessibleUserIds(user);
+  const scope = cleanScope(q.scope);
+  const s = await getScopes(user, scope);
+  const ids = await visibleIds(user, scope);
 
   const people = await User.find(
     ids
       ? { _id: { $in: toOid(ids) } }
       : { role: { $in: SALES_PEOPLE }, status: { $nin: ['INACTIVE', 'SUSPENDED'] } },
-  ).select('name role').lean();
+  ).select('name role profileImage').lean();
   const personIds = people.map((p) => p._id);
 
   const notCancelled = { status: { $nin: ['Cancelled', 'Canceled'] } };
@@ -417,6 +428,7 @@ exports.getTeamPerformance = async (user, q = {}) => {
         id: k,
         name: p.name,
         role: p.role,
+        photo: p.profileImage || null,
         orders: o.orders || 0,
         revenue: s.canOrders ? (o.revenue || 0) : null,
         due: s.canOrders ? (o.due || 0) : null,
@@ -443,3 +455,6 @@ exports.getTeamPerformance = async (user, q = {}) => {
     })),
   };
 };
+
+exports.cleanScope = cleanScope;
+exports.visibleIds = visibleIds;

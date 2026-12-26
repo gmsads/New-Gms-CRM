@@ -1,6 +1,9 @@
 // Filters the dashboard puts in a list page's URL when a chart is clicked.
 // The list pages read them, apply them, and show a note with a way to clear them.
-export const DASH_KEYS = ['from', 'to', 'label', 'product', 'stage', 'pay', 'clientGroup', 'live', 'priority', 'minStage', 'appt', 'age', 'late', 'client', 'owed'];
+export const DASH_KEYS = ['from', 'to', 'label', 'product', 'stage', 'pay', 'clientGroup', 'live', 'priority', 'minStage', 'appt', 'age', 'late', 'client', 'owed', 'mine', 'person', 'waiting'];
+
+/** The person a dashboard link is limited to: one team member, or the viewer themselves. */
+export const dashPerson = (dash, user) => dash.person || (dash.mine ? user?._id : '') || '';
 
 /** Builds `/path?from=..&to=..&label=..&extra..` skipping empty values. */
 export const dashLink = (path, period, extra = {}) => {

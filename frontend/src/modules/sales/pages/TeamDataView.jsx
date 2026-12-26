@@ -53,6 +53,7 @@ export const TeamDataView = ({ viewType = 'orders' }) => {
       case 'orders': return 'Team Orders';
       case 'prospects': return 'Team Prospects';
       case 'followups': return 'Team Follow-ups';
+      case 'appointments': return 'Team Appointments';
       case 'approvals': return 'Team Approvals';
       case 'quotations': return 'Team Quotations';
       case 'escalations': return 'Escalations';

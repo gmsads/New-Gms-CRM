@@ -3,7 +3,7 @@ import DatePicker from '../../../components/ui/DatePicker';
 import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import DashFilterNote from '../../../components/ui/DashFilterNote';
-import { readDash, inDashPeriod, PROSPECT_STAGES, prospectGroup } from '../../../utils/dashLink';
+import { readDash, inDashPeriod, dashPerson, PROSPECT_STAGES, prospectGroup } from '../../../utils/dashLink';
 import { useAuth } from '../../../context/AuthContext';
 import { 
   Target, CheckCircle, Clock, IndianRupee, Package, 
@@ -743,6 +743,7 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
   const { user } = useAuth();
   const location = useLocation();
   const dash = readDash(location.search);
+  const who = dashPerson(dash, user); // a dashboard click on "own" or on one team member
   const [allProspects, setProspects] = useState([]);
   const prospects = allProspects.filter((p) => {
     if (!inDashPeriod(p.createdAt || p.date || p.updatedAt, dash)) return false;
@@ -765,6 +766,7 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
         if (globalFilters.employee) params.salesExec = globalFilters.employee;
         if (globalFilters.search) params.search = globalFilters.search;
       }
+      if (who) { params.salesExec = who; params.assignedTo = who; }
       const res = await prospectApi.list(params, user.token); 
       if (res.success) setProspects(res.data || []); 
     } finally {
@@ -772,7 +774,7 @@ export const SalesProspects = ({ isTeamMode = false, globalFilters = {} }) => {
     }
   };
 
-  useEffect(() => { fetch(); }, [JSON.stringify(globalFilters)]);
+  useEffect(() => { fetch(); }, [JSON.stringify(globalFilters), who]);
   const pFlow = useProspectFlow(user, fetch);
   const oFlow = useOrderFlow(user, fetch);
 
@@ -844,8 +846,10 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
     if (customFilters.employee && customFilters.employee !== 'All Employees') params.salesExecName = customFilters.employee;
     if (customFilters.verificationStatus && customFilters.verificationStatus !== 'All') params.verificationStatus = customFilters.verificationStatus;
     if (customFilters.hideCompleted) params.hideCompleted = 'true';
+    const who = dashPerson(dash, user);
+    if (who) { params.salesExec = who; params.assignedTo = who; }
     // Filters from a dashboard chart click (period, product, job stage, client group, money).
-    ['from', 'to', 'product', 'stage', 'pay', 'clientGroup', 'live', 'age', 'late', 'client', 'owed'].forEach((k) => { if (dash[k]) params[k] = dash[k]; });
+    ['from', 'to', 'product', 'stage', 'pay', 'clientGroup', 'live', 'age', 'late', 'client', 'owed', 'waiting'].forEach((k) => { if (dash[k]) params[k] = dash[k]; });
     return params;
   };
 
@@ -1033,6 +1037,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const activeTab = searchParams.get('tab') || 'prospects';
+  const who = dashPerson(readDash(location.search), user);
 
   const [prospects, setProspects] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -1055,6 +1060,8 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
         if (globalFilters.search) params.search = globalFilters.search;
       }
 
+      if (who) { params.salesExec = who; params.assignedTo = who; }
+
       const pRes = await prospectApi.list(params, user.token); 
       if (pRes.success) setProspects(pRes.data.filter(p => p.nextFollowUpDate && p.stage !== 'Won' && p.stage !== 'Lost' && p.status !== 'Canceled' && p.status !== 'Order Confirmed' && p.status !== 'Sale Confirmed')); 
 
@@ -1072,7 +1079,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
     }
   };
   
-  useEffect(() => { fetch(); }, [JSON.stringify(globalFilters)]);
+  useEffect(() => { fetch(); }, [JSON.stringify(globalFilters), who]);
   const dueOrders = orders
     .filter((o) => (o.grandTotal || o.amount || 0) - (o.totalPaid || 0) > 0)
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));

@@ -196,6 +196,14 @@ exports.getResources = async (req, res) => {
   } catch (err) { fail(res, err); }
 };
 
+// ── GET /activity?scope=own|team&from&to: what was done on the jobs ──────────
+exports.getActivity = async (req, res) => {
+  try {
+    const { getJobActivity } = require('../../services/jobActivity.service');
+    res.json({ success: true, data: await getJobActivity(req.user, 'service', req.query) });
+  } catch (err) { fail(res, err); }
+};
+
 // ── POST /transfer { serviceExecutiveId }: give the job to a service executive (managers) ──
 exports.transfer = async (req, res) => {
   try {

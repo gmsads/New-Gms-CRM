@@ -7,13 +7,14 @@ import { orderApi } from '../../../../../services/api';
 import { appointmentApi } from '../../../../../services/api';
 import { useLocation } from 'react-router-dom';
 import DashFilterNote from '../../../../../components/ui/DashFilterNote';
-import { readDash, inDashPeriod, APPT_GROUPS } from '../../../../../utils/dashLink';
+import { readDash, inDashPeriod, dashPerson, APPT_GROUPS } from '../../../../../utils/dashLink';
 
 export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
   const { user } = useAuth();
   const { appointments: allAppointments, loading, fetchAppointments } = useAppointments();
   const location = useLocation();
   const dash = readDash(location.search);
+  const who = dashPerson(dash, user);
   // Narrowed by a dashboard chart click: period and status group.
   const appointments = (allAppointments || []).filter((a) => {
     if (!inDashPeriod(a.date || a.createdAt || a.startTime, dash)) return false;
@@ -27,10 +28,11 @@ export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
   // My Appointments: only what I created. Team mode: the team's. Reloads keep the same filter.
   const reload = React.useCallback(() => {
     if (!user) return;
-    fetchAppointments(isTeamMode
+    // From the dashboard: every meeting this person booked or was given, as the dashboard counts them.
+    fetchAppointments(who ? { salesExec: who } : isTeamMode
       ? { salesExec: globalFilters?.employee, search: globalFilters?.search }
       : { createdBy: user._id });
-  }, [fetchAppointments, globalFilters, isTeamMode, user]);
+  }, [fetchAppointments, globalFilters, isTeamMode, user, who]);
   useEffect(() => { reload(); }, [reload]);
 
   const handleAssign = (apt) => setShowAssign(apt);

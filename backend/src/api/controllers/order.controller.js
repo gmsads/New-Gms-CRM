@@ -137,6 +137,7 @@ exports.list = async (req, res) => {
     if (owed) and.push(owed);
     if (req.query.owed === 'true') and.push({ balanceDue: { $gt: 0 }, status: { $nin: attention.CANCELLED } });
     if (req.query.late === 'true') and.push(attention.LATE_MATCH(now));
+    if (req.query.waiting === 'approval') and.push({ status: 'Pending_Approval' });
     if (req.query.client) {
       const c = String(req.query.client);
       and.push({ $or: [{ 'clientSnapshot.phone': c }, { 'clientSnapshot.phone': null, 'clientSnapshot.name': c }] });

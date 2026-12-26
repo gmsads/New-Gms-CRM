@@ -21,6 +21,7 @@ const VIEWS = {
   queue: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
   printing: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
   qc: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
+  late: { title: 'Production board', subtitle: 'Jobs past their delivery date, at any stage.' },
   issues: { title: 'Production board', subtitle: 'Every print job, stage by stage. Tap a job to see it and move it on.' },
   handover: { title: 'Handover', subtitle: 'Jobs that passed the check go to the service team for fitting or delivery.' },
   files: { title: 'Print files', subtitle: 'Final designs for every job being made. Download them for the machines.' },
@@ -61,24 +62,26 @@ export default function ProductionManagerDashboard() {
   const refresh = () => { setPatches({}); retry(); };
 
   const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  const isWork = ['upcoming', 'queue', 'printing', 'qc', 'issues', 'handover'].includes(view);
+  const isWork = ['upcoming', 'queue', 'printing', 'qc', 'late', 'issues', 'handover'].includes(view);
+
+  const isHome = !isWork && view !== 'files' && view !== 'reports';
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
-      <PageHeader title={meta.title} subtitle={meta.subtitle || today}>
+      {!(isHome && jobsRes) && <PageHeader title={meta.title} subtitle={meta.subtitle || today}>
         {view !== 'reports' && (
           <button type="button" onClick={refresh} disabled={loading} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-ink-800 ring-1 ring-paper-200 hover:bg-paper-50 disabled:opacity-60">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />Refresh
           </button>
         )}
-      </PageHeader>
+      </PageHeader>}
 
       {view === 'reports' ? <ProdReports token={token} />
         : error && !jobsRes ? <LoadError message={error} onRetry={refresh} />
         : !jobsRes ? <Skeleton rows={4} />
         : view === 'files' ? <PrintFiles jobs={jobs} onOpen={onOpen} />
-        : isWork ? <Board key={view} jobs={jobs} upcoming={jobsRes.upcoming} team={teamRes} view={view} onOpen={onOpen} />
-        : <Overview jobs={jobs} team={teamRes} upcoming={jobsRes.upcoming} onOpen={onOpen} />}
+        : isWork ? <Board key={view} jobs={jobs} upcoming={jobsRes.upcoming} team={teamRes} me={user} view={view} onOpen={onOpen} />
+        : <Overview user={user} jobs={jobs} team={teamRes} upcoming={jobsRes.upcoming} onOpen={onOpen} refresh={refresh} loading={loading} />}
 
       {openJob && (
         <JobPanel key={`${open.key}-${moves}`} job={openJob} token={token} team={teamRes} focus={open.focus} onClose={() => setOpen(null)} onChanged={onChanged} onTransfer={setMoving} />
