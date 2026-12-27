@@ -11,7 +11,7 @@ concurrency:
 jobs:
   screens:
     if: github.repository == 'gmsads/New-Gms-CRM' && github.ref == 'refs/heads/staging'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +25,11 @@ jobs:
       - name: Install Chromium runner (runner-only)
         run: |
           STATE="$HOME/.local/share/gms-crm-preview"
-          cd "$(cat "$STATE/build-dir")/backend"
-          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
-          PLAYWRIGHT_BROWSERS_PATH="$STATE/chromium" npx --no-install playwright install --with-deps chromium
+          mkdir -p "$STATE/playwright"
+          npm install --prefix "$STATE/playwright" --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          PLAYWRIGHT_BROWSERS_PATH="$STATE/chromium" "$STATE/playwright/node_modules/.bin/playwright" install --with-deps chromium
       - name: Launch dummy replica set and browser inside loopback-only network
         run: |
           STATE="$HOME/.local/share/gms-crm-preview"
           ROOT="$(cat "$STATE/build-dir")"
-          sudo -n unshare --net bash -ceu 'ip link set lo up; exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" GMS_PREVIEW_NETNS=1 GMS_PREVIEW_MODE=ci GMS_PREVIEW_STATE="$4" GMS_PREVIEW_ORIGIN=http://127.0.0.1:5050 MONGOMS_VERSION=7.0.24 MONGOMS_DOWNLOAD_DIR="$4/mongo-binary" PLAYWRIGHT_BROWSERS_PATH="$4/chromium" bash "$5/scripts/staging-preview/ci.sh" "$5"' -- "$USER" "$HOME" "$PATH" "$STATE" "$ROOT"
+          sudo -n unshare --net bash -ceu 'ip link set lo up; exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" GMS_PREVIEW_NETNS=1 GMS_PREVIEW_MODE=ci GMS_PREVIEW_STATE="$4" GMS_PREVIEW_ORIGIN=http://127.0.0.1:5050 MONGOMS_VERSION=7.0.24 MONGOMS_DOWNLOAD_DIR="$4/mongo-binary" PLAYWRIGHT_BROWSERS_PATH="$4/chromium" NODE_PATH="$4/playwright/node_modules" bash "$5/scripts/staging-preview/ci.sh" "$5"' -- "$USER" "$HOME" "$PATH" "$STATE" "$ROOT"
