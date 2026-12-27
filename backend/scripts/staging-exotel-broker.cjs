@@ -98,7 +98,11 @@ function createBroker({config, state, fetcher=fetch}){
       const c=await lookup(body?.sid);
       if(!terminal.has(String(c.Status||'').toLowerCase())||!safeRecording(c.RecordingUrl))throw err(409,'Recording not ready or unsupported URL');
       let url=c.RecordingUrl,r;
-      for(let hops=0;hops<=2;hops++){r=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(20000)}); if(![301,302,303,307,308].includes(r.status))break; const loc=r.headers.get('location'); const next=loc&&new URL(loc,url).toString(); if(hops===2||!safeRecording(next))throw err(502,'Provider recording redirected to untrusted location'); url=next; }
+      for(let hops=0;hops<=2;hops++){
+        // Exotel's private recording service requires the account API key and token.
+        // Authenticate only to the exact provider recording host, never to S3 or other redirect destinations.
+        const credentialHost=new URL(url).hostname==='recordings.exotel.com';
+        r=await fetcher(url,{...(credentialHost?{headers:{Authorization:auth}}:{}),redirect:'manual',signal:AbortSignal.timeout(20000)}); if(![301,302,303,307,308].includes(r.status))break; const loc=r.headers.get('location'); const next=loc&&new URL(loc,url).toString(); if(hops===2||!safeRecording(next))throw err(502,'Provider recording redirected to untrusted location'); url=next; }
       if(!r.ok)throw err(502,'Provider recording HTTP '+r.status);
       if(!r.body)throw err(502,'Missing audio');
       const chunks=[];let length=0;

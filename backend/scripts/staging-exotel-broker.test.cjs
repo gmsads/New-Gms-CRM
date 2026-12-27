@@ -77,3 +77,20 @@ test('ambiguous or mismatched call never recovered, never re-dialed',async()=>{
   await assert.rejects(handler('POST','/dial',{to:config.to,consent:true}),{status:409});
  }finally{fs.rmSync(state,{recursive:true,force:true});}
 });
+
+test('authenticated provider recording redirects without forwarding credentials to storage',async()=>{
+ const state=temp(), audio=Buffer.concat([Buffer.from('ID3'),Buffer.alloc(30)]), requests=[];
+ try{
+  const {handler}=createBroker({config,state,fetcher:async(url,opts)=>{
+    if(url.endsWith('/connect.json'))return mockJSON({Sid:sid,Status:'in-progress'});
+    if(url.endsWith('.json?details=true'))return mockJSON({Sid:sid,Status:'completed',Details:{ConversationDuration:18},RecordingUrl:'https://recordings.exotel.com/test/audio.mp3'});
+    requests.push({host:new URL(url).hostname,auth:opts.headers?.Authorization});
+    if(url.startsWith('https://recordings.exotel.com/'))return new Response(null,{status:302,headers:{location:'https://s3-ap-southeast-1.amazonaws.com/test/audio.mp3'}});
+    return new Response(audio);
+  }});
+  await handler('POST','/dial',{to:config.to,consent:true});
+  const r=await handler('POST','/recording',{sid});assert.equal(r.size,audio.length);
+  assert.equal(requests[0].host,'recordings.exotel.com');assert.match(requests[0].auth,/^Basic /);
+  assert.equal(requests[1].auth,undefined);assert.equal(requests[1].host,'s3-ap-southeast-1.amazonaws.com');
+ }finally{fs.rmSync(state,{recursive:true,force:true});}
+});
