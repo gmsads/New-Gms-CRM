@@ -1,0 +1,89 @@
+name: Isolated CRM staging code checks
+on:
+  push:
+    branches: [staging]
+    paths: ['.github/workflows/gms-staging-code-checks.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gms-crm-staging-code-checks
+  cancel-in-progress: true
+jobs:
+  safety-guard:
+    if: github.repository == 'gmsads/New-Gms-CRM' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run isolated staging guard tests
+        run: node --test backend/src/railway-staging.test.cjs
+  frontend:
+    if: github.repository == 'gmsads/New-Gms-CRM' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Drop checked-out dotenv files (runner only)
+        run: find . -maxdepth 1 -type f -name '.env*' -delete
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build frontend against loopback dummy API
+        env:
+          VITE_API_URL: http://127.0.0.1:5050/api
+        run: npm run build
+  backend:
+    if: github.repository == 'gmsads/New-Gms-CRM' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      GMS_STAGING: '1'
+      MONGO_URI: mongodb://127.0.0.1:27017/gms_crm_test
+      CACHE_PROVIDER: memory
+      QUEUE_PROVIDER: fallback
+      STORAGE_PROVIDER: LOCAL
+      TELEPHONY_PROVIDER: Mock Provider
+      ENABLE_WHATSAPP_NOTIFICATIONS: 'false'
+      ENABLE_ECC_PHASE_5A: 'false'
+      INTEGRATION_ENCRYPTION_KEY: 'synthetic-test-only-key-32-characters'
+      JWT_SECRET: 'synthetic-test-only-key-32-characters'
+      MONGOMS_VERSION: '7.0.24'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Drop checked-out dotenv files (runner only)
+        run: find . -maxdepth 1 -type f -name '.env*' -delete
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Check declared backend test command
+        id: baseline
+        continue-on-error: true
+        run: npm test -- --version
+      - name: Install test-only undeclared dependencies in runner (no repo changes)
+        run: npm install --no-save --package-lock=false --no-audit --no-fund jest@29.7.0 mongodb-memory-server@10
+      - name: Run six existing unit and in-memory MongoDB suites
+        run: |
+          npx --no-install jest --runInBand --testTimeout=120000 --runTestsByPath \
+            src/core/config/tests/config.service.test.js \
+            src/core/config/tests/secrets.service.test.js \
+            src/domains/notifications/tests/communicationRegistry.perf.test.js \
+            src/domains/notifications/tests/communicationRegistry.test.js \
+            src/domains/notifications/tests/executionPlanner.test.js \
+            src/domains/notifications/tests/policyResolver.test.js
