@@ -28,4 +28,4 @@ function hidePrivate(value, depth = 0) {
 /** For reading: entries written before this rule still hold the old values. */
 const safeLog = (log) => ({ ...log, previousValue: hidePrivate(log.previousValue), newValue: hidePrivate(log.newValue) });
 
-module.exports = { hidePrivate, safeLog };
+module.exports = { hidePrivate, safeLog, HIDDEN };

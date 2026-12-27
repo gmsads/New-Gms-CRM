@@ -3,8 +3,8 @@
  * links to ID scans) that older versions saved in the audit log. Deploy the backend first, or the
  * old version keeps adding new ones.
  *
- *   node --env-file=.env.production src/scripts/cleanAuditLog.js            only counts, changes nothing
- *   node --env-file=.env.production src/scripts/cleanAuditLog.js --erase    saves a backup, then erases
+ *   node --env-file=backend/.env.production backend/src/scripts/cleanAuditLog.js            only counts, changes nothing
+ *   node --env-file=backend/.env.production backend/src/scripts/cleanAuditLog.js --erase    saves a backup, then erases
  *
  * - Only the old and new values of an entry are touched. Who did what, and when, stays.
  * - No value is ever printed.
@@ -15,7 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const mongoose = require('mongoose');
-const { hidePrivate } = require('../utils/hidePrivate');
+const { hidePrivate, HIDDEN } = require('../utils/hidePrivate');
 
 const { EJSON } = mongoose.mongo.BSON;
 const args = process.argv.slice(2);
@@ -32,17 +32,38 @@ function masked(entry) {
   return Object.keys(set).length ? set : null;
 }
 
+/** Names of the private fields that would be masked, without their values. */
+function names(before, after, key = '', out = new Set()) {
+  if (before && after && typeof before === 'object' && typeof after === 'object') Object.keys(before).forEach((k) => names(before[k], after[k], Array.isArray(before) ? key : k, out));
+  else if (after === HIDDEN && before !== HIDDEN) out.add(key);
+  return out;
+}
+
 (async () => {
   if (args.some((a) => a !== '--erase')) throw new Error(`Unknown option. Use --erase, or nothing to only count.`);
-  if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing. Use --env-file=.env.production');
+  if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing. Use --env-file=backend/.env.production');
   await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 15000 });
   const logs = mongoose.connection.db.collection('auditlogs');
-  const entries = () => logs.find({}, { projection: { previousValue: 1, newValue: 1 } });
+  const entries = () => logs.find({}, { projection: { action: 1, createdAt: 1, previousValue: 1, newValue: 1 } });
 
   const found = [];
+  const kinds = new Map();
   let total = 0;
-  for await (const entry of entries()) { total += 1; if (masked(entry)) found.push(entry); }
-  console.log(`Database "${mongoose.connection.name}": ${total} log entries, ${found.length} with private details.`);
+  let newest = null;
+  for await (const entry of entries()) {
+    total += 1;
+    if (entry.createdAt > newest) newest = entry.createdAt;
+    const clean = masked(entry);
+    if (clean) {
+      found.push(entry);
+      const seen = new Set(Object.keys(clean).flatMap((f) => [...names(entry[f], clean[f])]));
+      seen.forEach((n) => { const k = `${entry.action}: ${n}`; kinds.set(k, (kinds.get(k) || 0) + 1); });
+    }
+  }
+  console.log(`Database "${mongoose.connection.name}" on ${mongoose.connection.host}`);
+  console.log(`Newest log entry: ${newest ? newest.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'none'} (India time)`);
+  console.log(`${total} log entries, ${found.length} with private details.`);
+  [...kinds].sort((a, b) => b[1] - a[1]).forEach(([k, n]) => console.log(`  ${k}, ${n}`));
   if (!found.length) { console.log('Nothing to erase.'); return; }
   if (!args.includes('--erase')) { console.log('Nothing was changed. Add --erase to erase them.'); return; }
 
