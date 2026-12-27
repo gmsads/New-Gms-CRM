@@ -37,7 +37,16 @@ async function main(){
   await require('../src/config/db')();
   await require('../src/services/migration.service').runMigrations();
   const User=require('../src/domains/users/user.model');
-  const password=crypto.randomBytes(24).toString('base64url');
+  // Keep private Codespaces QA login stable across preview restarts. CI remains disposable.
+  const credentialsPath=path.join(state,'credentials.json');
+  let password=crypto.randomBytes(24).toString('base64url');
+  if (mode === 'codespaces' && fs.existsSync(credentialsPath)) {
+    const stat=fs.lstatSync(credentialsPath);
+    assert.ok(stat.isFile() && (stat.mode & 0o077) === 0 && stat.uid === process.getuid(),'Preview credential file must be private and owned by the preview user');
+    const saved=JSON.parse(fs.readFileSync(credentialsPath,'utf8'));
+    assert.ok(typeof saved.password === 'string' && /^[A-Za-z0-9_-]{32}$/.test(saved.password),'Invalid private preview credential file');
+    password=saved.password;
+  }
   let manager;
   for(let i=0;i<roles.length;i++){
     const [name,role,department,hierarchyLevel]=roles[i];
@@ -67,7 +76,7 @@ async function main(){
       targetType: 'Team Performance Target', category: 'Performance', difficultyLevel: 'Junior', period: 'Monthly',
       startDate: new Date(Date.now() - 86400000), endDate: new Date(Date.now() + 86400000 * 30), targetValue: 10, weightage: 10, assignedBy: admin._id });
   }
-  fs.writeFileSync(path.join(state,'credentials.json'),JSON.stringify({password,accounts:roles.map(([name,role])=>({login:name+'@test.local',role}))},null,2),{mode:0o600});
+  fs.writeFileSync(credentialsPath,JSON.stringify({password,accounts:roles.map(([name,role])=>({login:name+'@test.local',role}))},null,2),{mode:0o600});
   const express=require('express'),api=require('../src/app'),app=express(), dist=path.resolve(root,'../frontend/dist');
   assert.ok(fs.existsSync(path.join(dist,'index.html')));
   app.disable('x-powered-by');app.set('trust proxy',1);
