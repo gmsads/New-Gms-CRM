@@ -2,7 +2,7 @@ name: Isolated CRM staging code checks
 on:
   push:
     branches: [staging]
-    paths: ['.github/workflows/gms-staging-code-checks.yml', 'backend/src/domains/notifications/services/communicationRegistry.service.js', 'backend/src/domains/notifications/tests/communicationRegistry.test.js']
+    paths: ['.github/workflows/gms-staging-code-checks.yml', 'backend/package*.json', 'backend/src/**', 'frontend/src/**']
 permissions:
   contents: read
 concurrency:
@@ -72,20 +72,5 @@ jobs:
         run: find . -maxdepth 1 -type f -name '.env*' -delete
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Check declared backend test command
-        id: baseline
-        continue-on-error: true
-        run: npm test -- --version
-      - name: Install test-only undeclared dependencies in runner (no repo changes)
-        run: npm install --no-save --package-lock=false --no-audit --no-fund jest@29.7.0 mongodb-memory-server@10
-      - name: Run six existing unit and in-memory MongoDB suites
-        env:
-          NODE_OPTIONS: --experimental-vm-modules
-        run: |
-          npx --no-install jest --runInBand --testTimeout=120000 --runTestsByPath \
-            src/core/config/tests/config.service.test.js \
-            src/core/config/tests/secrets.service.test.js \
-            src/domains/notifications/tests/communicationRegistry.perf.test.js \
-            src/domains/notifications/tests/communicationRegistry.test.js \
-            src/domains/notifications/tests/executionPlanner.test.js \
-            src/domains/notifications/tests/policyResolver.test.js
+      - name: Run declared backend QA tests
+        run: npm test
