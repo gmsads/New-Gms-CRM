@@ -13,20 +13,34 @@ function createBroker({config, state, fetcher=fetch}){
   assert.match(String(cfg.callerId),/^(?:\+91|0)?[0-9]{10}$/);
   assert.ok(typeof cfg.key==='string'&&cfg.key.length>5&&typeof cfg.token==='string'&&cfg.token.length>5,'Exotel credentials required');
   assert.equal(cfg.recordingConsent,true,'Both testing participants must consent to recording');
-  const base='https://'+cfg.host+'/v1/Accounts/'+encodeURIComponent(cfg.accountSid)+'/Calls/';
+  const base='https://'+cfg.host+'/v1/Accounts/'+encodeURIComponent(cfg.accountSid)+'/Calls';
   const ledger=path.join(state,'exotel-one-call.json');
   const auth='Basic '+Buffer.from(cfg.key+':'+cfg.token).toString('base64');
-  const request=async (route,opts={})=>{
-    const r=await fetcher(base+route,{...opts,headers:{Authorization:auth,...(opts.headers||{})},redirect:'error',signal:AbortSignal.timeout(20000)});
+  const requestJSON=async (route,opts={})=>{
+    let r;try{r=await fetcher(base+route,{...opts,headers:{Authorization:auth,...(opts.headers||{})},redirect:'error',signal:AbortSignal.timeout(20000)});}
+    catch{throw err(502,'Exotel connection error (dial not retried)');}
     if(!r.ok)throw err(502,'Exotel API HTTP '+r.status+' (request not retried)');
-    const j=await r.json();
+    try{return await r.json();}catch{throw err(502,'Exotel returned a non-JSON response; reconcile before any further action');}
+  };
+  const request=async(route,opts={})=>{
+    const j=await requestJSON(route,opts);
     if(!j.Call)throw err(502,'Exotel call details missing');
     return j.Call;
   };
+  const time=v=>{
+    if(typeof v!=='string')return NaN;
+    // Voice v1 timestamps are IST when supplied without timezone; preserve explicit offsets.
+    const x=v.replace(' ','T');
+    return Date.parse(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(x)?x:x+'+05:30');
+  };
+  const providerPhone=v=>phone(String(v||'').replace(/^0(?=[6-9]\d{9}$)/,'').replace(/^91(?=[6-9]\d{9}$)/,'+91'));
+  const samePair=c=>providerPhone(c.From)===from&&providerPhone(c.To)===to;
+  const matchesTime=(c,reservedAt)=>Math.abs(time(c.StartTime||c.DateCreated)-Date.parse(reservedAt))<=30000;
+  const validSid=sid=>/^[a-zA-Z0-9_-]{16,100}$/.test(sid||'');
   const lookup=async sid=>{
     let saved;try{saved=JSON.parse(fs.readFileSync(ledger,'utf8'));}catch{throw err(404,'No authorized test call');}
     if(!/^[a-zA-Z0-9_-]{16,100}$/.test(sid)||saved.sid!==sid)throw err(403,'Only the single trial call may be retrieved');
-    const c=await request(encodeURIComponent(sid)+'.json?details=true');
+    const c=await request('/'+encodeURIComponent(sid)+'.json?details=true');
     if(c.Sid!==sid)throw err(502,'Exotel returned a different call ID');
     return c;
   };
@@ -44,16 +58,37 @@ function createBroker({config, state, fetcher=fetch}){
       try{fs.writeFileSync(ledger,JSON.stringify({reservedAt:new Date().toISOString()}),{flag:'wx',mode:0o600});}
       catch(e){if(e.code==='EEXIST')throw err(409,'Single-call test limit reached');throw e;}
       const params=new URLSearchParams({From:from,To:to,CallerId:String(cfg.callerId),Record:'true',TimeLimit:'30',TimeOut:'20',RecordingFormat:'mp3',CustomField:'GMS_STAGING_SINGLE_TEST'});
-      const c=await request('connect',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:params});
+      const c=await request('/connect.json',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:params});
       if(!/^[a-zA-Z0-9_-]{16,100}$/.test(c.Sid||''))throw err(502,'Provider call ID missing');
-      fs.writeFileSync(ledger,JSON.stringify({sid:c.Sid,reservedAt:new Date().toISOString()}),{mode:0o600});
+      const reservation=JSON.parse(fs.readFileSync(ledger,'utf8'));
+      fs.writeFileSync(ledger,JSON.stringify({...reservation,sid:c.Sid}),{mode:0o600});
       return {sid:c.Sid,status:String(c.Status||'queued')};
+    }
+    if(method==='POST'&&pathname==='/recover'){
+      if(phone(body?.to)!==to||body?.consent!==true)throw err(403,'Only the consenting test recipient may be reconciled');
+      let l;try{l=JSON.parse(fs.readFileSync(ledger,'utf8'));}catch{throw err(404,'No reserved trial attempt');}
+      if(!Number.isFinite(Date.parse(l.reservedAt)))throw err(409,'Invalid call reservation');
+      if(validSid(l.sid)){
+        const existing=await lookup(l.sid);
+        if(!samePair(existing)||!matchesTime(existing,l.reservedAt))throw err(409,'Recorded provider call does not match reservation');
+        return {sid:l.sid,status:existing.Status,startedAt:new Date(time(existing.StartTime||existing.DateCreated)).toISOString()};
+      }
+      // Read-only reconciliation, never send a second POST to the voice provider. Some
+      // Exotel responses omit CustomField; require a single exact phone pair and narrow time match,
+      // then independently verify the matching call ID and both endpoints in the detail response.
+      const j=await requestJSON('.json?PageSize=10');
+      const matches=(Array.isArray(j.Calls)?j.Calls:[]).filter(c=>validSid(c.Sid)&&samePair(c)&&matchesTime(c,l.reservedAt));
+      if(matches.length!==1)throw err(409,'Unable to uniquely reconcile trial call; no retry allowed');
+      const c=await request('/'+encodeURIComponent(matches[0].Sid)+'.json?details=true');
+      if(c.Sid!==matches[0].Sid||!samePair(c)||!matchesTime(c,l.reservedAt)||!terminal.has(String(c.Status||'').toLowerCase()))throw err(409,'Provider call not eligible for reconciliation');
+      fs.writeFileSync(ledger,JSON.stringify({...l,sid:c.Sid,recoveredAt:new Date().toISOString()}),{mode:0o600});
+      return {sid:c.Sid,status:c.Status,startedAt:new Date(time(c.StartTime||c.DateCreated)).toISOString()};
     }
     if(method==='POST'&&pathname==='/status'){
       const c=await lookup(body?.sid);
       const raw=String(c.Status||'').toLowerCase(), final=terminal.has(raw);
       const dur=c.Details?.ConversationDuration==null||c.Details?.ConversationDuration===''?NaN:Number(c.Details.ConversationDuration), price=Number(c.Price);
-      return {sid:c.Sid,status:raw,terminal:final,
+      return {sid:c.Sid,status:raw,terminal:final,startedAt:Number.isFinite(time(c.StartTime))?new Date(time(c.StartTime)).toISOString():null,endedAt:Number.isFinite(time(c.EndTime))?new Date(time(c.EndTime)).toISOString():null,
         talkDuration:Number.isFinite(dur)&&dur>=0?dur:null,
         price:c.Price!=null&&Number.isFinite(price)&&price>=0?price:null,
         connected:c.Details?.Leg2Status==='completed'||(Number.isFinite(dur)&&dur>0),
@@ -62,7 +97,8 @@ function createBroker({config, state, fetcher=fetch}){
     if(method==='POST'&&pathname==='/recording'){
       const c=await lookup(body?.sid);
       if(!terminal.has(String(c.Status||'').toLowerCase())||!safeRecording(c.RecordingUrl))throw err(409,'Recording not ready or unsupported URL');
-      const r=await fetcher(c.RecordingUrl,{redirect:'error',signal:AbortSignal.timeout(20000)});
+      let url=c.RecordingUrl,r;
+      for(let hops=0;hops<=2;hops++){r=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(20000)}); if(![301,302,303,307,308].includes(r.status))break; const loc=r.headers.get('location'); const next=loc&&new URL(loc,url).toString(); if(hops===2||!safeRecording(next))throw err(502,'Provider recording redirected to untrusted location'); url=next; }
       if(!r.ok)throw err(502,'Provider recording HTTP '+r.status);
       if(!r.body)throw err(502,'Missing audio');
       const chunks=[];let length=0;

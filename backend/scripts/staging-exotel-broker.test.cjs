@@ -15,7 +15,7 @@ test('one call only, exact consented number, no external network',async()=>{
     assert.equal(fetched.length,0);
     const result=await handler('POST','/dial',{to:config.to,consent:true});
     assert.equal(result.sid,sid);assert.equal(fetched.length,1);
-    assert.equal(fetched[0].url,'https://api.in.exotel.com/v1/Accounts/synthetic-trial/Calls/connect');
+    assert.equal(fetched[0].url,'https://api.in.exotel.com/v1/Accounts/synthetic-trial/Calls/connect.json');
     const params=fetched[0].opt.body;assert.equal(params.get('Record'),'true');assert.equal(params.get('TimeLimit'),'30');assert.equal(params.get('TimeOut'),'20');
     await assert.rejects(handler('POST','/dial',{to:config.to,consent:true}),{status:409});
     assert.equal(fetched.length,1);
@@ -27,7 +27,7 @@ test('provider-confirmed status and exact returned recording bytes',async()=>{
   const state=temp(), audio=Buffer.concat([Buffer.from('ID3'),Buffer.alloc(20,0)]);let count=0;
   try{
     const {handler}=createBroker({config,state,fetcher:async(url,opts)=>{
-      if(url.endsWith('/connect'))return mockJSON({Sid:sid,Status:'in-progress'});
+      if(url.endsWith('/connect.json'))return mockJSON({Sid:sid,Status:'in-progress'});
       if(url.endsWith('.json?details=true'))return mockJSON({Sid:sid,Status:'completed',Details:{ConversationDuration:12,Leg2Status:'completed'},Price:'1.5',RecordingUrl:'https://s3-ap-southeast-1.amazonaws.com/test/audio.mp3'});
       assert.equal(opts.headers,undefined);count++;return new Response(audio);
     }});
@@ -40,7 +40,7 @@ test('provider-confirmed status and exact returned recording bytes',async()=>{
 test('untrusted provider recording link refused; no fabricated talk time',async()=>{
   const state=temp();let calls=0;
   try{
-    const {handler}=createBroker({config,state,fetcher:async(url)=>{calls++;return mockJSON(url.endsWith('/connect')?{Sid:sid,Status:'in-progress'}:{Sid:sid,Status:'completed',RecordingUrl:'https://untrusted.example/audio.mp3'});}});
+    const {handler}=createBroker({config,state,fetcher:async(url)=>{calls++;return mockJSON(url.endsWith('/connect.json')?{Sid:sid,Status:'in-progress'}:{Sid:sid,Status:'completed',RecordingUrl:'https://untrusted.example/audio.mp3'});}});
     await handler('POST','/dial',{to:config.to,consent:true});
     const s=await handler('POST','/status',{sid});assert.equal(s.talkDuration,null);assert.equal(s.recordingAvailable,false);
     await assert.rejects(handler('POST','/recording',{sid}),{status:409});assert.equal(calls,3);
@@ -53,4 +53,27 @@ test('API error consumes reservation; no repeat dialing',async()=>{
     await assert.rejects(handler('POST','/dial',{to:config.to,consent:true}),{status:502});
     await assert.rejects(handler('POST','/dial',{to:config.to,consent:true}),{status:409});assert.equal(calls,1);
   }finally{fs.rmSync(state,{recursive:true,force:true});}
+});
+
+test('recover uniquely matched already-completed call with READ-ONLY requests',async()=>{
+ const state=temp(), now='2026-12-27T10:14:38.272Z', started='2026-12-27 15:44:38', record={Sid:sid,From:'+919000000001',To:'+919000000002',StartTime:started,Status:'completed',Details:{Leg2Status:'completed',ConversationDuration:18}};
+ const methods=[];
+ try{
+  fs.writeFileSync(path.join(state,'exotel-one-call.json'),JSON.stringify({reservedAt:now}),{mode:0o600});
+  const {handler}=createBroker({config,state,fetcher:async(url,opts)=>{ methods.push(opts.method||'GET'); return url.includes('PageSize')?new Response(JSON.stringify({Calls:[record]})):mockJSON(record); }});
+  await assert.rejects(handler('POST','/recover',{to:'9000000003',consent:true}),{status:403});
+  const got=await handler('POST','/recover',{to:config.to,consent:true});assert.equal(got.sid,sid);
+  assert.equal(got.startedAt,'2026-12-27T10:14:38.000Z');
+  await assert.rejects(handler('POST','/dial',{to:config.to,consent:true}),{status:409});
+  assert.deepEqual(methods,['GET','GET']);
+ }finally{fs.rmSync(state,{recursive:true,force:true});}
+});
+test('ambiguous or mismatched call never recovered, never re-dialed',async()=>{
+ const state=temp(), record={Sid:sid,From:config.from,To:config.to,StartTime:'2026-12-27 15:44:38',Status:'completed'};
+ try{
+  fs.writeFileSync(path.join(state,'exotel-one-call.json'),JSON.stringify({reservedAt:'2026-12-27T10:14:38.000Z'}));
+  const {handler}=createBroker({config,state,fetcher:async()=>new Response(JSON.stringify({Calls:[record,{...record,Sid:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}]}))});
+  await assert.rejects(handler('POST','/recover',{to:config.to,consent:true}),{status:409});
+  await assert.rejects(handler('POST','/dial',{to:config.to,consent:true}),{status:409});
+ }finally{fs.rmSync(state,{recursive:true,force:true});}
 });

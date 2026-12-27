@@ -4,7 +4,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
 const state=process.env.GMS_E2E_STATE, mode=process.argv[2];
 assert.ok(state?.endsWith('/.local/share/gms-crm-preview'));
 assert.equal(process.env.GMS_E2E_ISOLATED,'1');assert.ok(!Object.entries(os.networkInterfaces()).some(([n,a])=>n!=='lo'&&a?.length));
-assert.ok(['prepare','dial','sync','followup'].includes(mode),'Use prepare, dial, sync, or followup');
+assert.ok(['prepare','dial','recover','sync','followup'].includes(mode),'Use prepare, dial, recover, sync, or followup');
 const saved=path.join(state,'exotel-qa-state.json');
 let token;
 async function request(method,payloadPath,body,useAuth=true,raw=false){
@@ -36,11 +36,11 @@ async function main(){
     return;
   }
   const qa=JSON.parse(fs.readFileSync(saved,'utf8'));
-  if(mode==='dial'){
+  if(mode==='dial'||mode==='recover'){
     assert.ok(!qa.callId,'Call already recorded; do not dial again');
-    const r=await ok('POST','/telecrm/staging-exotel/dial',{leadId:qa.leadId,consent:true});
+    const r=await ok('POST','/telecrm/staging-exotel/'+mode,{leadId:qa.leadId,consent:true});
     qa.callId=r.callId;
-    fs.writeFileSync(saved,JSON.stringify(qa),{mode:0o600});pass('Exotel click-to-call accepted','Provider supplied call SID');
+    fs.writeFileSync(saved,JSON.stringify(qa),{mode:0o600});pass(mode==='recover'?'Actual Exotel call reconciled':'Exotel click-to-call accepted','Provider supplied call SID');
     return;
   }
   assert.ok(qa.callId,'Dial has not completed');
