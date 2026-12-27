@@ -66,7 +66,7 @@ const FieldTracking = React.lazy(() => import('./modules/reports/pages/FieldTrac
 const ConversionAnalytics = React.lazy(() => import('./modules/reports/pages/ConversionAnalytics'));
 import { ErrorBoundary } from './components/ErrorBoundary';
 const TeamDataView = React.lazy(() => import('./modules/sales/pages/TeamDataView').then(m => ({ default: m.TeamDataView })));
-import ComingSoon from './components/ui/ComingSoon';
+import { Transactions, Refunds, RevenueReport, WorkflowReport, AuditScreen, InactiveEmployees } from './modules/review/ReviewScreens';
 
 // Tele CRM Pages
 const LeadDashboard = React.lazy(() => import('./modules/leads/pages/LeadDashboard'));
@@ -261,7 +261,7 @@ const AppRoutes = () => {
             <Route path="my-quotations" element={<SalesQuotations />} />
             <Route path="my-payments" element={<SalesPayments />} />
             <Route path="my-tasks" element={<Tasks />} />
-            <Route path="my-leaves" element={<div className="p-6">Leaves Module</div>} />
+            <Route path="my-leaves" element={<EmployeeLeaves />} />
             
             {/* Team Data Views */}
             <Route path="team" element={<TeamDataView viewType="overview" />} />
@@ -298,20 +298,20 @@ const AppRoutes = () => {
 
           {/* Admin Placeholder Routes */}
           <Route path="enterprise-daily-work" element={guard(<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>, ['COO'])} />
-          <Route path="operations/targets" element={guard(<ErrorBoundary><TargetAssignment /></ErrorBoundary>, ['COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'], ['TARGET_ASSIGNMENT'])} />
+          <Route path="operations/targets" element={guard(<ErrorBoundary><TargetAssignment /></ErrorBoundary>, ['COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER'], ['TARGET_ASSIGNMENT'])} />
           <Route path="operations/teams" element={guard(<ErrorBoundary><TeamAssignment /></ErrorBoundary>)} />
           <Route path="finance/banks" element={guard(<ErrorBoundary><BankAccounts /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
           <Route path="finance/cash-book" element={guard(<ErrorBoundary><CashBook /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
-          <Route path="finance/transactions" element={<ComingSoon title="Transactions" />} />
-          <Route path="finance/refunds" element={<ComingSoon title="Refunds" />} />
-          <Route path="hr/inactive" element={<ComingSoon title="Inactive Employees" />} />
-          <Route path="analytics/revenue" element={<ComingSoon title="Revenue Reports" />} />
-          <Route path="analytics/workflow" element={<ComingSoon title="Workflow Reports" />} />
+          <Route path="finance/transactions" element={guard(<ErrorBoundary><Transactions /></ErrorBoundary>, ['ACCOUNTS', 'COO', 'CEO'])} />
+          <Route path="finance/refunds" element={guard(<ErrorBoundary><Refunds /></ErrorBoundary>, ['ACCOUNTS', 'COO', 'CEO'])} />
+          <Route path="hr/inactive" element={guard(<ErrorBoundary><InactiveEmployees /></ErrorBoundary>, ['HR', 'CEO'])} />
+          <Route path="analytics/revenue" element={guard(<ErrorBoundary><RevenueReport /></ErrorBoundary>, ['ACCOUNTS', 'COO', 'CEO'])} />
+          <Route path="analytics/workflow" element={guard(<ErrorBoundary><WorkflowReport /></ErrorBoundary>, ['CEO'])} />
           <Route path="analytics/conversion" element={<ErrorBoundary><ConversionAnalytics /></ErrorBoundary>} />
-          <Route path="audit/activity" element={<ComingSoon title="Activity Logs" />} />
-          <Route path="audit/changes" element={<ComingSoon title="Change History" />} />
-          <Route path="audit/logins" element={<ComingSoon title="Login History" />} />
-          <Route path="audit/approvals" element={<ComingSoon title="Approval History" />} />
+          <Route path="audit/activity" element={guard(<ErrorBoundary><AuditScreen view="activity" /></ErrorBoundary>, ['CEO'])} />
+          <Route path="audit/changes" element={guard(<ErrorBoundary><AuditScreen view="changes" /></ErrorBoundary>, ['CEO'])} />
+          <Route path="audit/logins" element={guard(<ErrorBoundary><AuditScreen view="logins" /></ErrorBoundary>, ['CEO'])} />
+          <Route path="audit/approvals" element={guard(<ErrorBoundary><AuditScreen view="approvals" /></ErrorBoundary>, ['CEO'])} />
           {/* Communication Center: channel setup, admin and MD/CEO only (the API checks the same) */}
           <Route path="communications" element={<Navigate to="/communications/whatsapp" replace />} />
           <Route path="communications/whatsapp" element={guard(<ErrorBoundary><CommunicationChannel channel="whatsapp" /></ErrorBoundary>)} />

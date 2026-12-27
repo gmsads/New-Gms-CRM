@@ -66,3 +66,33 @@ exports.getHRActivityLogs = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+
+// Limited projection for the four Audit Center views; never return raw snapshots or credentials.
+exports.getScreenAuditLogs = async (req, res) => {
+  try {
+    const { bad, pagination, dateRange, searchRegex } = require('../../utils/reviewQuery');
+    const { page, limit, skip } = pagination(req.query);
+    const range = dateRange(req.query), search = searchRegex(req.query);
+    const views = {
+      activity: {},
+      changes: { $or: [{ action: /UPDAT|EDIT|CHANG|MODIF|DELET|RESET|PROMOT/i }, { 'changedFields.0': { $exists: true } }, { previousValue: { $exists: true, $ne: null } }] },
+      logins: { action: 'LOGIN' },
+      approvals: { action: /APPROV|REJECT|VERIF|DECLIN/i }
+    };
+    if (!Object.prototype.hasOwnProperty.call(views, req.params.view)) bad('Unknown audit view.');
+    const filters = [views[req.params.view]];
+    if (range) filters.push({ createdAt: range });
+    if (search) filters.push({ $or: [{ action: search }, { targetModel: search }] });
+    const filter = { $and: filters };
+    const [logs, total] = await Promise.all([
+      AuditLog.find(filter).select('action performedBy performedByRole targetEmployee targetModel targetId changedFields createdAt')
+        .populate('performedBy targetEmployee', 'name role').sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+      AuditLog.countDocuments(filter)
+    ]);
+    for (const log of logs) log.changedFields = (log.changedFields || []).filter(field => !/password|secret|token|credential|aadhaar|salary|key|otp/i.test(field));
+    res.json({ logs, total, page, pages: Math.ceil(total / limit) });
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.status ? err.message : 'Unable to load audit history.' });
+  }
+};

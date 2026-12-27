@@ -33,6 +33,7 @@ const isSafeLink = (url) => typeof url === 'string' && (/^https?:\/\//i.test(url
  */
 const recordPayment = async (data, user, session = null) => {
   const { orderId, method, proofUrl, proofType, reference, paymentType, notes } = data;
+  if (paymentType === 'Refund') throw Object.assign(new Error('Use the refund review flow; refunds cannot be recorded as incoming receipts.'), { statusCode: 400 });
   // A payment is a positive, finite amount. Negative or text amounts used to be stored as-is.
   const amount = Number(data.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -119,6 +120,7 @@ const recordPayment = async (data, user, session = null) => {
 const verifyPayment = async (paymentId, user) => {
   const payment = await Payment.findById(paymentId).populate('order');
   if (!payment) throw Object.assign(new Error('Payment not found.'), { statusCode: 404 });
+  if (payment.paymentType === 'Refund') throw Object.assign(new Error('Legacy refund requires manual reconciliation; it cannot be verified as a receipt.'), { statusCode: 400 });
 
   if (payment.status !== 'Pending') {
     throw Object.assign(

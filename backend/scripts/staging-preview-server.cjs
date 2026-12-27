@@ -46,6 +46,27 @@ async function main(){
       ...(name==='exec'&&manager?{reportingManager:manager._id}:{})});
     if(name==='manager')manager=user;
   }
+  if (mode === 'ci') {
+    // These fixtures exist only in the throwaway loopback CI database.
+    const admin = await User.findOne({ email: 'admin@test.local' });
+    const exec = await User.findOne({ email: 'exec@test.local' });
+    const ops = await User.findOne({ email: 'operations@test.local' });
+    const field = await User.findOne({ email: 'field@test.local' });
+    await User.updateOne({ _id: field._id }, { reportingManager: ops._id });
+    await User.create({ name: 'QA inactive employee', username: 'preview-inactive', email: 'inactive@test.local', phone: '0000000099',
+      role: 'SALES_EXEC', department: 'Sales', hierarchyLevel: 5, status: 'INACTIVE', password, mustChangePassword: false });
+    const Order = require('../src/domains/orders/order.model');
+    await Order.create({ orderNumber: 'QA-REVIEW-001', clientSnapshot: { name: 'QA synthetic client', company: 'QA synthetic business' },
+      salesExec: exec._id, status: 'Confirmed', verificationStatus: 'Verified', orderDate: new Date(),
+      lineItems: [{ description: 'QA synthetic service', quantity: 1, unitPrice: 1000, gstRate: 0 }],
+      paymentRecords: [{ amount: 500, method: 'Cash', receivedAt: new Date(), receivedBy: exec._id, status: 'Verified', verifiedBy: admin._id }] });
+    const AuditLog = require('../src/domains/hr/auditLog.model');
+    await AuditLog.create({ action: 'PROFILE_UPDATED', performedBy: admin._id, performedByRole: 'ADMIN', targetEmployee: exec._id, changedFields: ['name', 'password'], previousValue: { password: 'not-a-real-secret' } });
+    const Target = require('../src/domains/targets/target.model');
+    for (const employee of [field, exec]) await Target.create({ title: 'QA scoped target', branch: 'HQ', department: employee.department, employee: employee._id, role: employee.role,
+      targetType: 'Team Performance Target', category: 'Performance', difficultyLevel: 'Junior', period: 'Monthly',
+      startDate: new Date(Date.now() - 86400000), endDate: new Date(Date.now() + 86400000 * 30), targetValue: 10, weightage: 10, assignedBy: admin._id });
+  }
   fs.writeFileSync(path.join(state,'credentials.json'),JSON.stringify({password,accounts:roles.map(([name,role])=>({login:name+'@test.local',role}))},null,2),{mode:0o600});
   const express=require('express'),api=require('../src/app'),app=express(), dist=path.resolve(root,'../frontend/dist');
   assert.ok(fs.existsSync(path.join(dist,'index.html')));
