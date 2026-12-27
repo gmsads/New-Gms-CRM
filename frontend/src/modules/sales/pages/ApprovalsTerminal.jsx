@@ -536,7 +536,7 @@ const ApprovalsTerminal = () => {
 
       {openOrderId && <OrderDetailsModal orderId={openOrderId} hideVerification onPaymentUpload={(o) => { setOpenOrderId(null); pay.setPaymentOrder(o); }} onClose={() => { setOpenOrderId(null); fetchData(); }} />}
       {pay.paymentOrder && <PaymentUploadModal order={pay.paymentOrder} onClose={() => pay.setPaymentOrder(null)} onSubmit={pay.handlePaymentSubmit} />}
-      {pay.toastMsg && <p role="status" className="fixed bottom-6 left-1/2 z-[110] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-xl">{pay.toastMsg}</p>}
+      {pay.toastMsg && <p role="status" className="fixed bottom-[calc(var(--dock,0px)+1.5rem)] left-1/2 z-[110] -translate-x-1/2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-xl">{pay.toastMsg}</p>}
     </div>
   );
 };

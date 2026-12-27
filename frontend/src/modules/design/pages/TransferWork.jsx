@@ -216,7 +216,7 @@ export default function TransferWork() {
       </div>
 
       {pickedJobs.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-paper-200 bg-white/95 p-3 shadow-[0_-12px_32px_-16px_rgba(32,35,90,0.35)] backdrop-blur sm:p-4 lg:left-64">
+        <div className="fixed inset-x-0 bottom-[var(--dock,0px)] z-30 border-t border-paper-200 bg-white/95 p-3 shadow-[0_-12px_32px_-16px_rgba(32,35,90,0.35)] backdrop-blur sm:p-4 lg:left-64">
           <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center">
             <p className="flex-1 text-sm text-ink-950">
               <span className="font-semibold">{pickedJobs.length} {pickedJobs.length === 1 ? 'job' : 'jobs'}{pickedMinutes > 0 ? `, about ${mins(pickedMinutes)} of work left` : ''}</span>

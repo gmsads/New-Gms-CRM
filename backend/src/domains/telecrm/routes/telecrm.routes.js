@@ -45,6 +45,8 @@ router.get('/calls/history', calls.list);
 router.get('/calls/report', calls.report);
 router.get('/calls/:id', calls.one);
 router.post('/calls/:id/note', calls.note);
+router.get('/calls/:id/after', calls.after);
+router.post('/calls/:id/lead', calls.lead);
 router.post('/calls/:id/done', calls.dismiss);
 router.get('/calls/:id/recording', calls.recording);
 

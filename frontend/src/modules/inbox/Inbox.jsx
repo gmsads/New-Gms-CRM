@@ -81,7 +81,7 @@ export default function Inbox() {
   const filters = MANAGERS.includes(user.role) ? FILTERS : FILTERS.slice(0, 2);
 
   return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[440px] flex-col gap-4 lg:h-[calc(100dvh-9rem)]">
+    <div className="flex h-[calc(100dvh-7rem-var(--dock,0px))] min-h-[440px] flex-col gap-4 lg:h-[calc(100dvh-9rem-var(--dock,0px))]">
       <h1 className={`text-2xl font-semibold text-ink-950 ${chatId ? 'hidden lg:block' : ''}`}>WhatsApp chats</h1>
       <div className="grid min-h-0 flex-1 overflow-hidden rounded-2xl bg-white ring-1 ring-paper-200 lg:grid-cols-[340px_minmax(0,1fr)]">
         <section aria-label="Chats" className={`min-h-0 flex-col border-paper-200 lg:flex lg:border-r ${chatId ? 'hidden' : 'flex'}`}>

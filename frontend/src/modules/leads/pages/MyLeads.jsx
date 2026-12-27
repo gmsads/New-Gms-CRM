@@ -421,7 +421,7 @@ function MyLeadsWorkspace() {
           onSaved={(msg) => { setSheet(null); showToast(msg); fetchMyLeads(); }} />
       )}
       {toast && (
-        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] rounded-full bg-paper-900 px-5 py-2.5 text-sm font-medium text-white shadow-lg">
+        <div role="status" className="fixed bottom-[calc(var(--dock,0px)+1.5rem)] left-1/2 -translate-x-1/2 z-[80] rounded-full bg-paper-900 px-5 py-2.5 text-sm font-medium text-white shadow-lg">
           {toast}
         </div>
       )}

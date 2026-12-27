@@ -44,6 +44,13 @@ async function whoIs(ten) {
     owner: lead?.assignedEmployee || prospect?.assignedTo || order?.salesExec || null,
   };
 }
+/** 'staff' or 'vendor' when the number belongs to one of our own people, so nobody saves it as a lead. */
+async function insider(ten) {
+  const phone = anyFormat(ten);
+  const Vendor = require('../../vendors/vendor.model');
+  const [staff, vendor] = await Promise.all([User.exists({ phone }), Vendor.exists({ $or: [{ contactNumber: phone }, { alternateNumber: phone }] })]);
+  return staff ? 'staff' : vendor ? 'vendor' : '';
+}
 async function maySee(user, who) {
   if (!who.known) return true;
   const ids = await getAccessibleUserIds(user);
@@ -55,7 +62,7 @@ async function lookup(user, phone) {
   const ten = tenDigits(phone);
   if (!ten) return { valid: false };
   const who = await whoIs(ten);
-  if (!who.known) return { valid: true, phone: ten, known: false };
+  if (!who.known) return { valid: true, phone: ten, known: false, insider: await insider(ten) };
   if (!await maySee(user, who)) return { valid: true, phone: ten, known: true, hidden: true };
   const kind = who.order ? 'Client' : who.prospect ? 'Prospect' : 'Lead';
   return { valid: true, phone: ten, known: true, name: who.name, company: who.company, kind };
@@ -327,13 +334,104 @@ async function onIncomingEnded(d) {
 
 // ── Notes and call-backs ──────────────────────────────────────────────────────
 const SAID = ['Connected', 'No Answer', 'Busy', 'Not Reachable', 'Wrong Number'];
+// The same answers as the lead's form: [label, picked up, extra flags]
+const OUTCOMES = {
+  Interested: ['Interested', true, { interested: true }], Quotation: ['Wants a quote', true, { interested: true, needQuotation: true }], Meeting: ['Meeting / visit', true, { interested: true, needMeeting: true }],
+  'Call Back': ['Call back later', true], 'Not Interested': ['Not interested', true],
+  'No Answer': ['No answer', false], Busy: ['Busy', false], 'Switched Off': ['Switched off', false], 'Not Reachable': ['Not reachable', false], 'Wrong Number': ['Wrong number', false],
+};
+const SELLERS = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'BRANCH_HEAD', 'BRANCH_MANAGER', 'ADMIN', 'MD_CEO', 'COO'];
+const sells = (user) => SELLERS.includes(user.role) || Boolean(user.permissions?.some((p) => p.key === 'TELESALES_LEADS'));
+const ownCall = async (user, id) => {
+  const c = mongoose.isValidObjectId(id) && await LeadCall.findOne({ _id: id, callerId: user._id }).lean();
+  if (!c) throw no('This call was not found.', 404);
+  return c;
+};
+/** May this person change the record's owner fields: assigned to them (or their team), or made by them. */
+async function owns(user, owner, maker, { onlyMe } = {}) {
+  const ids = onlyMe ? [String(user._id)] : await getAccessibleUserIds(user);
+  return !ids || [owner, maker].some((x) => x && ids.map(String).includes(String(x)));
+}
+
+/**
+ * What to ask after a call. ask: 'new' (nobody has this number: save it as a lead first),
+ * 'lead' (the lead's own form), 'client' (the same answers for a prospect or client), 'short' (not a sales call).
+ */
+async function afterCall(user, id) {
+  const c = await ownCall(user, id);
+  const ten = c.phone10;
+  const who = ten ? await whoIs(ten) : null;
+  if (!who || !sells(user)) return { ask: 'short' };
+  if (!who.known) return { ask: await insider(ten) ? 'short' : 'new' };
+  if (!await maySee(user, who)) return { ask: 'client' };
+  if (who.lead && !who.prospect && !who.order) {
+    const onlyMe = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user.role);
+    const mine = await owns(user, who.lead.assignedEmployee, who.lead.createdBy, { onlyMe });
+    if (mine && who.lead.currentStatus !== 'Converted') return { ask: 'lead', lead: await Lead.findById(who.lead._id).select('contactPerson companyName phone city requirement interestLevel currentStatus').lean() };
+  }
+  const p = who.prospect;
+  return { ask: 'client', followUp: Boolean(p && await owns(user, p.assignedTo, p.createdBy)) };
+}
+
+/** A number nobody had: the person who called it saves it as a lead, and the call is tied to that lead. */
+async function newLead(user, id, body) {
+  const c = await ownCall(user, id);
+  if (!sells(user)) throw no('Your role cannot add leads.', 403);
+  if (!c.phone10) throw no('This is not a 10-digit Indian number.');
+  const clean = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const contactPerson = clean(body.contactPerson, 120); const companyName = clean(body.companyName, 150); const city = clean(body.city, 80);
+  if (!contactPerson) throw no('Enter the person’s name.');
+  if ((await whoIs(c.phone10)).known) throw no('This number was just added to the CRM by someone.', 409, 'KNOWN');
+  const _id = new mongoose.Types.ObjectId();
+  // Tying the call first is what stops a double press from making two leads.
+  const mine = await LeadCall.findOneAndUpdate({ _id: c._id, leadId: null }, { $set: { leadId: _id, contactName: contactPerson, companyName: companyName || contactPerson, nameHidden: false } });
+  if (!mine) throw no('This call is already saved with a lead.', 409, 'KNOWN');
+  try {
+    const { requirementType } = body;
+    const lead = await require('./lead.service').createLead({
+      _id, contactPerson, companyName, city, phone: c.phone10, source: c.direction === 'Inbound' ? 'Other' : 'Cold Call', firstCalledAt: c.startTime,
+      ...(clean(requirementType, 40) && { requirement: { type: clean(requirementType, 40) } }),
+    }, user);
+    return { _id: lead._id, contactPerson, companyName, phone: c.phone10, city, requirement: lead.requirement };
+  } catch (err) {
+    await LeadCall.updateOne({ _id: c._id }, { $unset: { leadId: 1, contactName: 1, companyName: 1 } });
+    throw err.status ? no(err.message, err.status) : err;
+  }
+}
+
 /** A note on the person's own call. For a call from their own phone, they also say how it went. */
-async function saveNote(user, id, note, result) {
+async function saveNote(user, id, note, result, extra = {}) {
+  if (extra.outcome) return saveOutcome(user, id, note, extra);
   const text = String(note || '').trim().slice(0, 1000);
   if (SAID.includes(result) && mongoose.isValidObjectId(id)) await LeadCall.updateOne({ _id: id, callerId: user._id, timeSource: 'none' }, { $set: { callStatus: result, callLifecycleStage: 'Completed', endTime: new Date() } });
   const c = mongoose.isValidObjectId(id) && await LeadCall.findOneAndUpdate({ _id: id, callerId: user._id }, { $set: { note: text } }, { returnDocument: 'after' }).lean();
   if (!c) throw no('This call was not found.', 404);
   return view(c, user);
+}
+/** The answers after a call to a prospect or client. The prospect's own history and next follow-up are kept too. */
+async function saveOutcome(user, id, note, { outcome, followupDate, followupTime }) {
+  const rule = Object.hasOwn(OUTCOMES, outcome) && OUTCOMES[outcome];
+  if (!rule) throw no('Pick what happened on the call.');
+  const text = String(note || '').trim().slice(0, 1000);
+  const c = await ownCall(user, id);
+  let when = null;
+  if (followupDate) {
+    when = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
+    if (Number.isNaN(when.getTime())) throw no('The follow-up date is not valid.');
+    if (when < new Date(Date.now() - 5 * MIN)) throw no('The follow-up time has already passed.');
+  }
+  const [label, pickedUp, flags = {}] = rule;
+  const saved = await LeadCall.findOneAndUpdate({ _id: c._id, callerId: user._id }, { $set: {
+    note: text, businessDisposition: label, interested: false, needMeeting: false, needQuotation: false, ...flags, callLifecycleStage: 'Disposed', 'stageTimestamps.disposedAt': new Date(),
+    // The calling company measured its own calls, so only an own-phone call takes the person's word for it.
+    ...(c.timeSource === 'none' && { callStatus: pickedUp ? 'Connected' : outcome, endTime: new Date() }),
+  } }, { returnDocument: 'after' }).lean();
+  const p = c.prospectId && await Prospect.findOne({ _id: c.prospectId, ...LIVE }).select('assignedTo createdBy').lean();
+  if (p && await owns(user, p.assignedTo, p.createdBy)) {
+    const line = `Call: ${label}${text ? `. ${text}` : ''}`;
+    await Prospect.updateOne({ _id: p._id }, { $push: { interactions: { type: 'Call', notes: line, date: new Date() } }, $set: { lastInteraction: new Date(), lastInteractionNote: line, updatedBy: user._id, ...(when && { nextFollowUpDate: when, nextAction: 'Call Back' }) } });
+  }
+  return view(saved, user);
 }
 async function dismissMissed(user, id) {
   const q = limitCalls({ _id: mongoose.isValidObjectId(id) ? id : null, needsCallback: true }, await callScope(user));
@@ -363,4 +461,4 @@ async function sweep() {
 }
 function startWorker(every = Number(process.env.CALL_SWEEP_MS) || MIN) { setInterval(sweep, every).unref(); }
 
-module.exports = { ready, lookup, start, logOwnPhone, current, view, onStatus, onIncoming, onIncomingEnded, saveNote, dismissMissed, sweep, startWorker, clearMissed };
+module.exports = { ready, lookup, start, logOwnPhone, current, view, onStatus, onIncoming, onIncomingEnded, saveNote, afterCall, newLead, dismissMissed, sweep, startWorker, clearMissed };

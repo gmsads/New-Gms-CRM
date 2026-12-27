@@ -7,7 +7,7 @@ import DateRangeFields from '../../components/ui/DateRangeFields';
 import Pager from '../../components/ui/Pager';
 import { openClientLedger } from '../../components/clientLedger/openClientLedger';
 import { QaReviewModal } from '../leads/components/EnterpriseTelePanels';
-import { CALL_DONE_EVENT, openCall, openDialpad } from './openCall';
+import { CALL_DONE_EVENT, openCall } from './openCall';
 import { PERIODS, datesOf, nameOf, resultOf, showPhone, talkText, when } from './callFormat';
 import CallReports from './CallReports';
 import Recording from './Recording';
@@ -37,6 +37,7 @@ function Row({ c, manages, missed, onDone, onScore }) {
       </div>
       <div className="pl-14 text-sm lg:w-56 lg:pl-0">
         <p className="font-medium text-ink-950">{resultOf(c)}{c.connected && c.seconds !== null ? `, ${talkText(c.seconds)}` : ''}</p>
+        {c.outcome && c.outcome.toLowerCase() !== c.status.toLowerCase() && <p className="text-ink-800">{c.outcome}</p>}
         <p className="text-paper-600">{when(c.at)}</p>
         <p className="text-paper-600">{c.by ? c.by.name : c.rang?.length ? `Rang ${c.rang.join(', ')}` : ''}</p>
       </div>
@@ -105,7 +106,6 @@ export default function CallsPage() {
           <h1 className="font-display text-2xl font-bold text-ink-950">Calls</h1>
           <p className="text-sm text-paper-600">{info?.manages ? 'Your team’s calls, recordings and talk time.' : 'Your calls, recordings and talk time.'}</p>
         </div>
-        <button type="button" onClick={openDialpad} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-ink-700 px-4 text-sm font-semibold text-white hover:bg-ink-800"><Phone className="h-4 w-4" aria-hidden="true" />Dialpad</button>
       </header>
 
       <div role="tablist" aria-label="Calls" className="flex gap-1 overflow-x-auto border-b border-paper-200">
@@ -145,7 +145,7 @@ export default function CallsPage() {
       ) : (
         <div className="rounded-2xl bg-white p-10 text-center ring-1 ring-paper-200">
           <p className="font-semibold text-ink-950">{tab === 'missed' ? 'No missed calls are waiting' : 'No calls found'}</p>
-          <p className="mt-1 text-sm text-paper-600">{tab === 'missed' ? 'When a client calls and nobody picks up, the call shows here until someone calls back.' : 'Choose other dates, or make a call from the dialpad.'}</p>
+          <p className="mt-1 text-sm text-paper-600">{tab === 'missed' ? 'When a client calls and nobody picks up, the call shows here until someone calls back.' : 'Choose other dates.'}</p>
         </div>
       ))}
       <QaReviewModal isOpen={Boolean(score)} onClose={() => setScore(null)} call={score && { _id: score.id, callerName: score.by?.name, calleePhone: score.phone }} token={token} />

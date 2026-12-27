@@ -6,6 +6,7 @@ import Sidebar from './Sidebar';
 import useTableCards from './useTableCards';
 import ClientLedgerHost from '../clientLedger/ClientLedgerHost';
 import CallHost from '../../modules/calls/CallHost';
+import CallDock from '../../modules/calls/CallDock';
 import CheckInBar from './CheckInBar';
 
 const PageLoader = () => (
@@ -19,6 +20,7 @@ const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { refreshProfile, user } = useAuth();
   const mainRef = useRef(null);
+  const staff = !['AGENT', 'VENDOR', 'CLIENT'].includes(user?.role);
   useTableCards(mainRef);
 
   useEffect(() => {
@@ -46,11 +48,12 @@ const Layout = () => {
             </Suspense>
           </main>
         </div>
+        {staff && <CallDock />}
       </div>
       {/* Client ledger pop-up, opened from any list via openClientLedger() */}
       <ClientLedgerHost />
       {/* Every Call button in the CRM, the dialpad, and what is asked after a call */}
-      {!['AGENT', 'VENDOR', 'CLIENT'].includes(user?.role) && <CallHost />}
+      {staff && <CallHost />}
     </div>
   );
 };

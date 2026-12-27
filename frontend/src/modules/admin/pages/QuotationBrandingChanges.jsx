@@ -646,7 +646,7 @@ const QuotationBrandingChanges = () => {
         </aside>
       </div>
 
-      <div className="xl:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-paper-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3">
+      <div className="xl:hidden fixed bottom-[var(--dock,0px)] inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-paper-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3">
         <span className={`text-[13px] flex-1 ${dirty ? 'text-gold-700 font-medium' : 'text-paper-500'}`}>{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
         <button type="button" onClick={save} disabled={saving || !dirty} className="h-11 px-5 rounded-xl bg-ink-950 text-white text-sm font-semibold disabled:opacity-50">
           {saving ? 'Saving…' : 'Save changes'}

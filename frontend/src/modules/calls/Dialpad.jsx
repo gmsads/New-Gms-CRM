@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Delete, Phone, X } from 'lucide-react';
 import api from '../../services/api';
 import { openCall, tenDigits } from './openCall';
+import { canPickApp } from './phoneApps';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '0', 'back'];
 
@@ -31,7 +32,7 @@ export default function Dialpad({ token, ready, onClose }) {
   const press = (k) => setNumber((n) => (k === 'back' ? n.slice(0, -1) : `${n}${k}`.slice(0, 16)));
   const call = (e) => { e.preventDefault(); if (!ten) return; openCall({ phone: ten, name: who?.name || who?.company }); onClose(); };
   const line = !number ? 'Type or paste any Indian number' : !ten ? 'Enter all 10 digits' : !who ? ' '
-    : who.hidden ? 'Already in the CRM, with another team' : who.known ? `${who.name || who.company}${who.company && who.company !== who.name && who.name ? `, ${who.company}` : ''} (${who.kind.toLowerCase()})` : 'Not in the CRM yet';
+    : who.hidden ? 'Already in the CRM, with another team' : who.known ? `${who.name || who.company}${who.company && who.company !== who.name && who.name ? `, ${who.company}` : ''} (${who.kind.toLowerCase()})` : who.insider ? `One of our ${who.insider === 'staff' ? 'staff' : 'vendors'}` : 'New number, not in the CRM';
 
   return (
     <div className="fixed inset-0 z-[75] flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby="dialpad-title">
@@ -51,7 +52,7 @@ export default function Dialpad({ token, ready, onClose }) {
           ))}
         </div>
         <button type="submit" disabled={!ten} className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-go-600 text-base font-semibold text-white hover:bg-go-700 disabled:opacity-40"><Phone className="h-5 w-5" aria-hidden="true" /> Call</button>
-        <p className="mt-3 text-center text-xs text-paper-600">{ready?.company ? 'Your phone rings first, then the client is called from the company number.' : 'Company number is not connected yet. This calls from your own phone.'}</p>
+        <p className="mt-3 text-center text-xs text-paper-600">{ready?.company ? 'Your phone rings first, then the client is called from the company number.' : canPickApp() ? 'Calls from your own phone. You choose Phone or Truecaller next.' : 'Company number is not connected yet. This calls from your own phone.'}</p>
         <div className="mt-2 flex justify-center gap-2 text-sm font-semibold text-ink-700">
           <Link to="/calls" onClick={onClose} className="inline-flex min-h-11 items-center px-3 hover:underline">All calls</Link>
           <Link to="/calls?tab=missed" onClick={onClose} className="inline-flex min-h-11 items-center px-3 hover:underline">Missed calls{ready?.waiting ? ` (${ready.waiting})` : ''}</Link>

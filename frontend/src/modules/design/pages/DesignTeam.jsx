@@ -274,7 +274,7 @@ function JobsTab({ token, settings }) {
       )}
 
       {picked.size > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-paper-200 bg-white/95 p-3 shadow-[0_-12px_32px_-16px_rgba(32,35,90,0.35)] backdrop-blur sm:p-4 lg:left-64">
+        <div className="fixed inset-x-0 bottom-[var(--dock,0px)] z-30 border-t border-paper-200 bg-white/95 p-3 shadow-[0_-12px_32px_-16px_rgba(32,35,90,0.35)] backdrop-blur sm:p-4 lg:left-64">
           <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center">
             <p className="text-sm font-semibold text-ink-950 sm:w-36">{picked.size} {picked.size === 1 ? 'job' : 'jobs'} picked</p>
             <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Designer to give them to" className="h-11 flex-1 rounded-xl border border-paper-200 bg-white px-3 text-sm outline-none focus:border-ink-500 focus:ring-1 focus:ring-ink-500">
