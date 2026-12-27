@@ -75,6 +75,13 @@ async function main() {
   assert.equal(signIn.status,200,'Dummy admin login must succeed before module route smoke');
   assert.ok(signIn.data?.token);
   const token=signIn.data.token;
+  // Deterministic dummy quotation for parameterized document read endpoint. No sending.
+  const admin=await User.findOne({email:'admin@test.local'});
+  const Prospect=require('../src/domains/sales/prospects/prospect.model');
+  const Quotation=require('../src/domains/sales/quotations/quotation.model');
+  const prospect=await Prospect.create({name:'CI Dummy Client',phone:'0000000009',email:'dummy@test.local'});
+  const quote=await Quotation.create({quotationId:'CI-DUMMY-Q-001',prospect:prospect._id,executive:admin._id,
+    items:[{name:'CI Dummy Item',quantity:1,unitCost:100,totalCost:100}],subtotal:100,totalAmount:100,createdBy:admin._id});
   const appSrc=fs.readFileSync(path.join(root,'src/app.js'),'utf8');
   const pairs=[...appSrc.matchAll(/(?:\[|mountModule\()\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+routes[^'"]*)['"]/g)].map(m=>[m[1],m[2]]);
   pairs.push(['/api/permissions','./api/routes/permission.routes'],['/api/integrations','./api/routes/integration.routes']);
@@ -88,7 +95,7 @@ async function main() {
     try{source=fs.readFileSync(path.resolve(root,'src',rel+'.js'),'utf8');}
     catch{rows.push({module:prefix,kind:'SKIP_ROUTE_DISCOVERY'});continue;}
     const routes=[...source.matchAll(/\brouter\.get\(\s*(['"])(\/[^'"]*)\1/g),...source.matchAll(/\brouter\.route\(\s*(['"])(\/[^'"]*)\1\s*\)\s*\.get\(/g)].map(m=>m[2]).filter(x=>! /[:*?]|setup|oauth|connect|callback|webhook|sync|download|export|\/test(?:\/|$)/i.test(x));
-    const suffix=prefix==='/api/pincode'?'/500079':routes.includes('/')?'/':routes.find(x=>/list|all|dashboard|summary|stats|overview|categories|types|settings|history|profile/i.test(x))||routes[0];
+    const suffix=prefix==='/api/documents'?'/quotation/'+quote._id+'/send-info':prefix==='/api/pincode'?'/500079':routes.includes('/')?'/':routes.find(x=>/list|all|dashboard|summary|stats|overview|categories|types|settings|history|profile/i.test(x))||routes[0];
     if(!suffix){rows.push({module:prefix,kind:'SKIP_NO_STATIC_GET'});continue;}
     const endpoint=prefix+(suffix==='/'?'':suffix)+(prefix==='/api/reports/daily-work'?'?date='+new Date().toISOString().slice(0,10):'');
     try {
