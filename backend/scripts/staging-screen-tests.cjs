@@ -30,7 +30,8 @@ async function main(){
     await page.locator('input[placeholder*="EMP-"]').fill(account.login,{timeout:10000});
     await page.locator('input[type=password]').fill(password);
     await page.locator('button[type=submit]').click();
-    await page.locator('main').waitFor({state:'visible',timeout:25000});
+    await page.waitForURL(url=>url.pathname!=='/login',{timeout:25000});
+    await page.locator('.page-slot').waitFor({state:'visible',timeout:25000});
     out({role:account.role,path:'/login',kind:errors.length?'FAIL_JS':'PASS',errors});
    }catch(e){
     out({role:account.role,path:'/login',kind:'FAIL_LOGIN',detail:String(e.message).slice(0,250),http,errors,consoleErrors,failedRequests,body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,500),title:await page.title()});
