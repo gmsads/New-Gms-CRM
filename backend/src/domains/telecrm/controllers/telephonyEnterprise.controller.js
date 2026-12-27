@@ -69,6 +69,10 @@ class TelephonyEnterpriseController {
         return res.status(404).json({ success: false, message: 'Recording not found for this call.' });
       }
 
+      if (call.provider === 'Exotel' && call.recordingUrl.startsWith('/api/telecrm/staging-exotel/')) {
+        const trial = require('./stagingExotel.controller');
+        return trial.guard(req,res,()=>trial.audio(req,res));
+      }
       const streamInfo = await recordingStorage.getRecordingStreamInfo(call.recordingUrl);
       if (streamInfo.type === 'REMOTE') {
         return res.redirect(302, streamInfo.url);
@@ -129,6 +133,10 @@ class TelephonyEnterpriseController {
         return res.status(404).json({ success: false, message: 'Recording not found.' });
       }
 
+      if (call.provider === 'Exotel' && call.recordingUrl.startsWith('/api/telecrm/staging-exotel/')) {
+        const trial = require('./stagingExotel.controller');
+        return trial.guard(req,res,()=>trial.audio(req,res,true));
+      }
       const streamInfo = await recordingStorage.getRecordingStreamInfo(call.recordingUrl);
       if (streamInfo.type === 'REMOTE') {
         return res.redirect(302, streamInfo.url);

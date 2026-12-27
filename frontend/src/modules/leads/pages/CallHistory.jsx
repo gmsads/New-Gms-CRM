@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
+import { recordingBlob, downloadRecording } from '../../../services/recording.api';
 import { QaReviewModal } from '../components/EnterpriseTelePanels';
 import { Phone, Play, Pause, Clock, CheckCircle2, AlertCircle, Filter, Volume2, Star, Download, Loader2 } from 'lucide-react';
 
@@ -18,6 +19,8 @@ export default function CallHistory() {
   const [activePlayId, setActivePlayId] = useState(null);
   const [audioLoading, setAudioLoading] = useState(false);
   const [qaCall, setQaCall] = useState(null);
+  const [audioError, setAudioError] = useState('');
+  useEffect(() => () => { if (playingUrl) URL.revokeObjectURL(playingUrl); }, [playingUrl]);
 
   const canDownload = user && (['ADMIN', 'MD_CEO', 'SALES_MANAGER'].includes(user.role) || user.permissions?.some(p => p.key === 'REPORTS_ACCESS'));
 
@@ -39,50 +42,21 @@ export default function CallHistory() {
     fetchHistory(1);
   }, [user, statusFilter]);
 
-  const getStreamUrl = (cl) => {
-    if (!cl || !cl.recordingUrl) return null;
-    if (cl.recordingUrl.startsWith('http://') || cl.recordingUrl.startsWith('https://')) {
-      return cl.recordingUrl;
-    }
-    const apiBase = import.meta.env.VITE_API_URL || '/api';
-    return `${apiBase}/telecrm/calls/${cl._id}/stream`;
+  const toggleAudio = async (cl) => {
+    if (audioLoading) return;
+    setAudioError('');
+    setPlayingUrl(null);
+    if (activePlayId === cl._id) { setActivePlayId(null); return; }
+    setActivePlayId(cl._id); setAudioLoading(true);
+    try {
+      const { blob } = await recordingBlob(cl._id, user.token);
+      setPlayingUrl(URL.createObjectURL(blob));
+    } catch (e) {
+      setAudioError(e.message); setActivePlayId(null);
+    } finally { setAudioLoading(false); }
   };
 
-  const toggleAudio = (cl) => {
-    const url = getStreamUrl(cl);
-    if (!url) return;
-    if (activePlayId === cl._id) {
-      setPlayingUrl(null);
-      setActivePlayId(null);
-      setAudioLoading(false);
-    } else {
-      setActivePlayId(cl._id);
-      setPlayingUrl(url);
-      setAudioLoading(true);
-    }
-  };
-
-  const handleDownload = (cl) => {
-    const apiBase = import.meta.env.VITE_API_URL || '/api';
-    const downloadUrl = `${apiBase}/telecrm/calls/${cl._id}/download`;
-    fetch(downloadUrl, {
-      headers: { Authorization: `Bearer ${user?.token}` }
-    })
-      .then(res => {
-        if (!res.ok) throw new Error('Download failed or forbidden.');
-        return res.blob();
-      })
-      .then(blob => {
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `call_recording_${cl._id}.mp3`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      })
-      .catch(err => alert(err.message));
-  };
+  const handleDownload = cl => downloadRecording(cl._id, user.token).catch(e => setAudioError(e.message));
 
   return (
     <div className="p-6 space-y-6">
@@ -99,6 +73,7 @@ export default function CallHistory() {
         </select>
       </div>
 
+      {audioError && <p role="alert" className="text-sm text-red-600">{audioError}</p>}
       {/* Grid Table */}
       <div className="bg-card border rounded-xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
@@ -123,14 +98,14 @@ export default function CallHistory() {
               ) : (
                 calls.map(cl => (
                   <tr key={cl._id} className="hover:bg-muted/20">
-                    <td className="p-3 font-mono text-muted-foreground">{new Date(cl.createdAt).toLocaleString()}</td>
+                    <td className="p-3 font-mono text-muted-foreground">{new Date(cl.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
                     <td className="p-3 font-bold text-foreground">{cl.callerName || 'Executive'}</td>
                     <td className="p-3">
                       <div className="font-bold">{cl.leadId?.companyName || cl.leadId?.contactPerson || 'Customer'}</div>
                       <div className="text-[10px] font-mono text-primary">{cl.leadId?.leadNumber}</div>
                     </td>
                     <td className="p-3 font-mono">{cl.calleePhone}</td>
-                    <td className="p-3"><span className={`px-2 py-0.5 rounded font-semibold ${cl.callStatus === 'Connected' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>{cl.callStatus}</span></td>
+                    <td className="p-3"><span className={`px-2 py-0.5 rounded font-semibold ${cl.callStatus === 'Connected' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>{cl.provider==='Exotel'&&!cl.providerConfirmed?'Awaiting provider':cl.callStatus}</span></td>
                     <td className="p-3 font-mono font-bold">{cl.durationSeconds}s</td>
                     <td className="p-3">
                       <div className="flex items-center gap-2">
@@ -172,8 +147,9 @@ export default function CallHistory() {
           src={playingUrl}
           onWaiting={() => setAudioLoading(true)}
           onCanPlay={() => setAudioLoading(false)}
+          onError={() => { setAudioError('This audio format could not be played in this browser.'); setPlayingUrl(null); setActivePlayId(null); setAudioLoading(false); }}
           onEnded={() => { setPlayingUrl(null); setActivePlayId(null); setAudioLoading(false); }}
-          className="hidden"
+          controls className="w-full"
         />
       )}
       <QaReviewModal isOpen={!!qaCall} onClose={() => setQaCall(null)} call={qaCall} token={user?.token} />

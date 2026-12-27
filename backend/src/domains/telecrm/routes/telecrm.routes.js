@@ -100,4 +100,9 @@ router.get('/analytics/calling-kpis', telephonyEnterpriseCtrl.getCallingKpis);
 router.post('/companion/register', companionCtrl.registerDevice);
 router.post('/companion/upload', upload.single('recordingFile'), companionCtrl.uploadRecording);
 
+// Private preview only; all routes fail closed outside the isolated Codespace.
+const trial = require('../controllers/stagingExotel.controller');
+router.post('/staging-exotel/dial', trial.guard, trial.dial);
+router.post('/staging-exotel/calls/:id/sync', trial.guard, trial.sync);
+router.get('/staging-exotel/calls/:id/recording', trial.guard, trial.audio);
 module.exports = router;

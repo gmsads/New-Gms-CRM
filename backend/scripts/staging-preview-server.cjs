@@ -80,7 +80,7 @@ async function main(){
     if(req.get('origin')&&req.get('origin')!==origin)return res.status(403).json({message:'Staging origin denied'});
     if(/^\/api\/(?:webhooks|auth\/setup)(?:\/|$)/i.test(req.path))return res.status(403).json({message:'Disabled in staging'});
     if(req.path==='/health'||/^\/(?:api|uploads|socket\.io)(?:\/|$)/.test(req.path))return api(req,res,next);
-    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'");
     next();
   });
   app.use(express.static(dist,{dotfiles:'deny',index:'index.html'}));

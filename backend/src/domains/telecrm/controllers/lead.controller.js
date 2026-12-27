@@ -419,10 +419,13 @@ class LeadController {
 
       // Zero is valid, and an unanswered call has no talk time. Do not invent 30 seconds.
       const noTalk = outcome ? !OUTCOMES[outcome].connected : ['Busy', 'No Answer', 'Not Reachable', 'Switched Off', 'Wrong Number', 'Failed', 'Missed'].includes(callStatus);
-      const talkDur = noTalk ? 0 : (suppliedDuration ?? callRecord?.talkDuration ?? callRecord?.durationSeconds ?? 0);
+      const realTrial = callRecord?.provider === 'Exotel' && require('../services/stagingExotel.service').allowed();
+      if (realTrial && !callRecord.providerConfirmed) return res.status(409).json({success:false,message:'Sync the Exotel call result before saving disposition.'});
+      if (realTrial && ((callRecord.callStatus === 'Connected') !== !noTalk)) return res.status(422).json({success:false,message:'Outcome conflicts with the provider-confirmed call result.'});
+      const talkDur = realTrial ? callRecord.talkDuration : noTalk ? 0 : (suppliedDuration ?? callRecord?.talkDuration ?? callRecord?.durationSeconds ?? 0);
 
       if (callRecord) {
-        callRecord.callStatus = callStatus || 'Connected';
+        if (!realTrial) callRecord.callStatus = callStatus || 'Connected';
         callRecord.durationSeconds = talkDur;
         callRecord.talkDuration = talkDur;
         callRecord.acwSeconds = acwSeconds || 0;
@@ -432,8 +435,8 @@ class LeadController {
         callRecord.needQuotation = needQuotation;
         callRecord.convertedToProspect = convertToProspect || false;
         callRecord.businessDisposition = bDisp;
-        if (recordingUrl) callRecord.recordingUrl = recordingUrl;
-        callRecord.endTime = new Date();
+        if (!realTrial && recordingUrl) callRecord.recordingUrl = recordingUrl;
+        if (!realTrial) callRecord.endTime = new Date();
         await callRecord.save();
       } else {
         callRecord = await LeadCall.create({
