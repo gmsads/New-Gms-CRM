@@ -32,6 +32,8 @@ const VendorManagement = React.lazy(() => import('./modules/vendors/VendorManage
 const VendorApprovals = React.lazy(() => import('./modules/vendors/VendorApprovals'));
 const VendorLayout = React.lazy(() => import('./modules/operations/vendors/layouts/VendorLayout'));
 const BankAccounts = React.lazy(() => import('./modules/finance/pages/BankAccounts'));
+const PayrollPage = React.lazy(() => import('./modules/payroll/PayrollPage'));
+const MyPay = React.lazy(() => import('./modules/payroll/MyPay'));
 const CashBook = React.lazy(() => import('./modules/finance/pages/CashBook'));
 const IT = React.lazy(() => import('./modules/it/pages/ITDashboard'));
 const AdminHR = React.lazy(() => import('./modules/admin/pages/AdminHRControl'));
@@ -209,6 +211,9 @@ const AppRoutes = () => {
           </Route>
 
           <Route path="calls" element={<ErrorBoundary><CallsPage /></ErrorBoundary>} />
+          <Route path="payroll"     element={guard(<ErrorBoundary><PayrollPage /></ErrorBoundary>, ['HR', 'ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'MD'])} />
+          <Route path="my-pay"      element={<ErrorBoundary><MyPay /></ErrorBoundary>} />
+          <Route path="hr/payroll"  element={<Navigate to="/payroll" replace />} />
           <Route path="hr/*"        element={<HR />} />
           <Route path="field"       element={<Field />} />
           <Route path="visits/:id" element={<ErrorBoundary><VisitDetails /></ErrorBoundary>} />

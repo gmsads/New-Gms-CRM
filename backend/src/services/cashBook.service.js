@@ -129,14 +129,14 @@ exports.getDay = async (dateKey, now = new Date()) => {
       id: String(e._id), date: e.date, kind: e.kind, category: e.category || null, amount: e.amount,
       account: e.account ? { id: String(e.account._id), name: e.account.name } : null,
       toAccount: e.toAccount ? { id: String(e.toAccount._id), name: e.toAccount.name } : null,
-      party: e.party || null, method: e.method, note: e.note || null, by: e.recordedBy?.name || null, createdAt: e.createdAt,
+      party: e.party || null, method: e.method, note: e.note || null, by: e.recordedBy?.name || null, fromPayroll: !!e.source, createdAt: e.createdAt,
     })),
     receiptRule: { cash: rule.cash ? rule.cash.name : null, other: rule.bank ? rule.bank.name : null },
     options: { kinds: CashEntry.KINDS, categories: CashEntry.EXPENSE_CATEGORIES },
   };
 };
 
-exports.addEntry = async (body, user) => {
+exports.addEntry = async (body, user, source) => {
   const kind = CashEntry.KINDS.includes(body.kind) ? body.kind : null;
   const amount = Math.round(Number(body.amount) * 100) / 100;
   const err = (m) => Object.assign(new Error(m), { statusCode: 400 });
@@ -164,13 +164,15 @@ exports.addEntry = async (body, user) => {
     method: body.method || 'Cash',
     note: body.note ? String(body.note).slice(0, 500) : undefined,
     recordedBy: user._id,
+    source,
   });
   return entry;
 };
 
-exports.removeEntry = async (id, user) => {
+exports.removeEntry = async (id, user, fromPayroll = false) => {
   const e = await CashEntry.findOne({ _id: id, isDeleted: { $ne: true } });
   if (!e) throw Object.assign(new Error('Entry not found.'), { statusCode: 404 });
+  if (e.source && !fromPayroll) throw Object.assign(new Error('This came from Payroll. Undo the payment there and it goes from here too.'), { statusCode: 409 });
   e.isDeleted = true;
   e.deletedAt = new Date();
   if ('deletedBy' in e.schema.paths) e.deletedBy = user._id;

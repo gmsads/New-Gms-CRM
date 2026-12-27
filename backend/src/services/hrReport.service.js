@@ -16,6 +16,7 @@ const ExitProcess = require('../domains/hr/exitProcess.model');
 const JobOpening = require('../domains/hr/jobOpening.model');
 const Candidate = require('../domains/hr/candidate.model');
 const Payslip = require('../domains/hr/payslip.model');
+const PayrollSettings = require('../domains/hr/payrollSettings.model');
 const { EXEMPT_ROLES } = require('./selfAttendance.service');
 const { periodWindow, RULES } = require('./performanceReport.service');
 const { lateMinutes, DEFAULT_DAY } = require('./lateness');
@@ -58,7 +59,7 @@ exports.getHrReport = async (viewer, period, now = new Date()) => {
   const ids = users.map((u) => u._id);
 
   const yearStart = new Date(`${win.key.slice(0, 4)}-01-01T00:00:00+05:30`);
-  const [att, leaves, yearLeaves, pendingLeaves, branches, exits, openings, candidates, payslips] = await Promise.all([
+  const [att, leaves, yearLeaves, pendingLeaves, branches, exits, openings, candidates, allPayslips, paySettings] = await Promise.all([
     Attendance.find({ employee: { $in: ids }, date: { $gte: new Date(start.getTime() - DAY_MS), $lt: new Date(end.getTime() + DAY_MS) } })
       .select('employee date status loginTime logoutTime workHours checkIn onTime lateMinutes mode').lean(),
     Leave.find({ employee: { $in: ids }, status: { $in: LEAVE_APPROVED }, fromDate: { $lt: new Date(end.getTime() + 8 * DAY_MS) }, toDate: { $gte: start } })
@@ -70,8 +71,13 @@ exports.getHrReport = async (viewer, period, now = new Date()) => {
       .populate('employee', 'name role department profileImage').select('employee resignationDate proposedLastDay status reason').lean(),
     JobOpening.find({ status: 'OPEN' }).select('title department vacancies createdAt').lean(),
     Candidate.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
-    showPay ? Payslip.find({ month: win.m, year: win.y }).select('employee grossEarnings netPay deductions status').lean() : [],
+    showPay ? Payslip.find({ month: win.m, year: win.y }).select('employee grossEarnings netPay deductions status run').lean() : [],
+    PayrollSettings.findOne({ key: 'main' }).select('holidays').lean(),
   ]);
+  // The holiday list kept in payroll: a holiday nobody checked in on is not an absence.
+  const holidays = new Set((paySettings?.holidays || []).map((h) => h.date));
+  // Payslips made by payroll replace older hand-typed ones for the same month.
+  const payslips = allPayslips.some((p) => p.run) ? allPayslips.filter((p) => p.run) : allPayslips;
 
   const branchDay = new Map(branches.map((b) => [String(b._id), { startTime: b.startTime || DEFAULT_DAY.startTime, graceMinutes: b.graceMinutes ?? DEFAULT_DAY.graceMinutes }]));
 
@@ -125,6 +131,7 @@ exports.getHrReport = async (viewer, period, now = new Date()) => {
         }
         if (rec.workHours > 0) { hours += rec.workHours; hoursDays += 1; }
       } else if (leaveBy.has(`${u._id}|${d.key}`)) s = 'LEAVE';
+      else if (holidays.has(d.key)) s = 'HOLIDAY';
       else if (d.today) { cal.push('TODAY'); return; }
       else s = 'UNMARKED';
       c[s] += 1;

@@ -30,6 +30,8 @@ const cashEntrySchema = new mongoose.Schema({
   party: { type: String, trim: true, maxlength: 120 }, // paid to / given to / received from
   method: { type: String, enum: ['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Card', 'Other'], default: 'Cash' },
   note: { type: String, trim: true, maxlength: 500 },
+  // Written by payroll (salaries paid, an advance given): undone there, not removed in the cash book.
+  source: { type: String, enum: ['PAYROLL', 'ADVANCE'] },
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 

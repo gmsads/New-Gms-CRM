@@ -21,6 +21,8 @@ const compensationSchema = new mongoose.Schema(
     achievement: { type: Number }, // for commissions
     managerApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     hrApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // The payroll month ('YYYY-MM') that is paying this entry. While set, only payroll moves it.
+    payrollMonth: { type: String, default: null },
     rejectionReason: { type: String },
     // Every review step: who did what, when (set only by the review endpoint).
     reviewLog: [{

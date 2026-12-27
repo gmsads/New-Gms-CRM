@@ -1,3 +1,4 @@
+import { monthName } from '../../payroll/payFormat';
 import DateInput from '../../../components/ui/DateInput';
 import { useState } from 'react';
 import { CheckCircle, Clock, XCircle, FileText, ChevronRight, Plus } from 'lucide-react';
@@ -78,6 +79,8 @@ const ReviewModal = ({ record, onClose, onDone }) => {
 
         {!step ? (
           <p className="text-sm font-medium text-slate-600">{record.status === 'REJECTED' ? `Rejected: ${record.rejectionReason || 'no reason given'}` : 'This entry is paid and closed.'}</p>
+        ) : record.payrollMonth ? (
+          <p className="text-sm font-medium text-slate-600">This is in the {monthName(record.payrollMonth)} salary. It is marked paid when that salary is paid.</p>
         ) : !canAct ? (
           <p className="text-sm font-medium text-slate-600">{step.waiting}</p>
         ) : (
@@ -86,6 +89,7 @@ const ReviewModal = ({ record, onClose, onDone }) => {
               <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Note (needed to reject)</label>
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
             </div>
+            {record.status === 'HR_APPROVED' && <p className="text-sm text-slate-600">It is added to the next salary by itself. Mark it as paid here only if you paid it separately.</p>}
             {msg && <p role="alert" className="text-sm font-medium text-rose-600">{msg}</p>}
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
               <button type="button" disabled={busy} onClick={() => act('reject')} className="px-5 py-2.5 rounded-lg border border-rose-300 text-sm font-bold text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50">Reject</button>

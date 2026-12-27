@@ -316,7 +316,7 @@ export default function HRReports() {
             </Section>
 
             {d.payroll ? (
-              <Section id="pay" title="Payroll" sub={`Payslips for ${d.month.label}.`} action={<Link to="/hr/payroll" className="text-sm font-semibold text-ink-700 hover:underline whitespace-nowrap">Open payroll</Link>}>
+              <Section id="pay" title="Payroll" sub={`Payslips for ${d.month.label}.`} action={<Link to="/payroll" className="text-sm font-semibold text-ink-700 hover:underline whitespace-nowrap">Open payroll</Link>}>
                 {d.payroll.payslips ? (
                   <div className="grid grid-cols-3 gap-3">
                     <Tile icon={Briefcase} label="Payslips made" value={`${num(d.payroll.payslips)}/${num(d.payroll.staff)}`} />

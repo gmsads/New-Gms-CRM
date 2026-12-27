@@ -1,5 +1,6 @@
 import DateInput from '../../../components/ui/DateInput';
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   FileText, FileBadge, Receipt, RefreshCw, Send, Download, Eye, Save, AlertCircle, 
   History, Mail, ChevronRight, Calculator, User, Calendar, Briefcase, ChevronLeft, FileCheck
@@ -16,7 +17,7 @@ const getJSPDF = async () => {
 };
 
 const DOCUMENT_TYPES = [
-  { id: 'payslip', title: 'Payslip Generator', icon: Receipt, desc: 'Generate monthly salary slips with calculations', color: 'bg-blue-50 text-blue-600' },
+  { id: 'payslip', title: 'Payslips', icon: Receipt, desc: 'Made in Payroll from attendance and salary, once Admin approves the month', color: 'bg-blue-50 text-blue-600' },
   { id: 'offer', title: 'Offer Letter', icon: FileText, desc: 'Create and send new candidate offers', color: 'bg-indigo-50 text-indigo-600' },
   { id: 'appointment', title: 'Appointment Letter', icon: FileBadge, desc: 'Official joining and employment letters', color: 'bg-emerald-50 text-emerald-600' },
   { id: 'experience', title: 'Experience Letter', icon: History, desc: 'Employment certificates for exiting staff', color: 'bg-amber-50 text-amber-600' },
@@ -28,24 +29,9 @@ const DOCUMENT_TYPES = [
 ];
 
 const HRDocuments = () => {
+  const navigate = useNavigate();
   const [activeDoc, setActiveDoc] = useState(null);
   
-  // State for Payslip
-  const [payslipData, setPayslipData] = useState({
-    employeeName: '',
-    employeeId: '',
-    designation: '',
-    department: '',
-    month: '',
-    year: new Date().getFullYear(),
-    basicSalary: 0,
-    allowances: 0,
-    incentives: 0,
-    salesCommission: 0,
-    bonus: 0,
-    deductions: 0
-  });
-
   // Generic document state
   const [genericDocData, setGenericDocData] = useState({
     employeeName: '',
@@ -54,97 +40,9 @@ const HRDocuments = () => {
     content: ''
   });
 
-  // Calculate Payslip Totals
-  const payslipTotals = useMemo(() => {
-    const basic = parseFloat(payslipData.basicSalary) || 0;
-    const allow = parseFloat(payslipData.allowances) || 0;
-    const incen = parseFloat(payslipData.incentives) || 0;
-    const comm = parseFloat(payslipData.salesCommission) || 0;
-    const bonus = parseFloat(payslipData.bonus) || 0;
-    const ded = parseFloat(payslipData.deductions) || 0;
-    
-    const gross = basic + allow + incen + comm + bonus;
-    const net = gross - ded;
-    
-    return { gross, totalDeductions: ded, net };
-  }, [payslipData]);
-
-  const handlePayslipChange = (e) => {
-    const { name, value } = e.target;
-    setPayslipData(prev => ({ ...prev, [name]: value }));
-  };
-
   const handleGenericChange = (e) => {
     const { name, value } = e.target;
     setGenericDocData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const generatePayslipPDF = async () => {
-    const jsPDF = await getJSPDF();
-    const doc = new jsPDF();
-    const data = payslipData;
-    const totals = payslipTotals;
-    
-    // Header
-    doc.setFontSize(22);
-    doc.setTextColor(30, 58, 138); // blue-900
-    doc.text('COMPANY NAME', 105, 20, { align: 'center' });
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100, 100, 100);
-    doc.text('123 Business Avenue, Tech Park, City - 100000', 105, 28, { align: 'center' });
-    
-    doc.setFontSize(14);
-    doc.setTextColor(15, 23, 42); // slate-900
-    doc.text(`Payslip for ${data.month} ${data.year}`, 105, 40, { align: 'center' });
-    
-    // Employee Details
-    doc.autoTable({
-      startY: 50,
-      body: [
-        ['Employee Name:', data.employeeName || 'N/A', 'Employee ID:', data.employeeId || 'N/A'],
-        ['Designation:', data.designation || 'N/A', 'Department:', data.department || 'N/A']
-      ],
-      theme: 'plain',
-      styles: { fontSize: 10, cellPadding: 3, textColor: [50, 50, 50] },
-      columnStyles: {
-        0: { fontStyle: 'bold', textColor: [15, 23, 42] },
-        2: { fontStyle: 'bold', textColor: [15, 23, 42] }
-      }
-    });
-    
-    // Earnings & Deductions Table
-    doc.autoTable({
-      startY: doc.lastAutoTable.finalY + 10,
-      head: [['Earnings', 'Amount', 'Deductions', 'Amount']],
-      body: [
-        ['Basic Salary', data.basicSalary || '0', 'Standard Deductions', data.deductions || '0'],
-        ['Allowances', data.allowances || '0', '', ''],
-        ['Incentives', data.incentives || '0', '', ''],
-        ['Sales Commission', data.salesCommission || '0', '', ''],
-        ['Bonus', data.bonus || '0', '', ''],
-        [
-          { content: 'Gross Earnings', styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }, 
-          { content: totals.gross.toFixed(2), styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }, 
-          { content: 'Total Deductions', styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }, 
-          { content: totals.totalDeductions.toFixed(2), styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }
-        ]
-      ],
-      theme: 'grid',
-      headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255] },
-      styles: { fontSize: 10, cellPadding: 5 }
-    });
-    
-    // Net Pay
-    doc.setFontSize(12);
-    doc.setTextColor(15, 23, 42);
-    doc.text(`Net Pay: ₹${totals.net.toFixed(2)}`, 14, doc.lastAutoTable.finalY + 20);
-    
-    doc.setFontSize(10);
-    doc.setTextColor(100, 100, 100);
-    doc.text('This is a computer-generated document and does not require a signature.', 105, 280, { align: 'center' });
-    
-    doc.save(`${data.employeeName || 'Employee'}_Payslip_${data.month}_${data.year}.pdf`);
   };
 
   const generateGenericPDF = async (typeTitle) => {
@@ -194,77 +92,6 @@ const HRDocuments = () => {
   const handleSimulateAction = (action) => {
     alert(`Simulated: ${action}`);
   };
-
-  const renderPayslipForm = () => (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700 flex items-center gap-2"><User size={16}/> Employee Name</label>
-          <input type="text" name="employeeName" value={payslipData.employeeName} onChange={handlePayslipChange} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all" placeholder="John Doe" />
-        </div>
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700 flex items-center gap-2"><Briefcase size={16}/> Employee ID</label>
-          <input type="text" name="employeeId" value={payslipData.employeeId} onChange={handlePayslipChange} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all" placeholder="EMP-001" />
-        </div>
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700 flex items-center gap-2"><Calendar size={16}/> Month</label>
-          <select name="month" value={payslipData.month} onChange={handlePayslipChange} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all">
-            <option value="">Select Month</option>
-            {['January','February','March','April','May','June','July','August','September','October','November','December'].map(m => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700 flex items-center gap-2"><Calendar size={16}/> Year</label>
-          <input type="number" name="year" value={payslipData.year} onChange={handlePayslipChange} className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all" />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="space-y-4">
-          <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2 border-b pb-2"><Calculator size={20} className="text-emerald-500"/> Earnings</h3>
-          {['basicSalary', 'allowances', 'incentives', 'salesCommission', 'bonus'].map((field) => (
-            <div key={field} className="flex items-center justify-between">
-              <label className="text-sm font-medium text-slate-600 capitalize">{field.replace(/([A-Z])/g, ' $1').trim()}</label>
-              <input type="number" name={field} value={payslipData[field]} onChange={handlePayslipChange} className="w-32 px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-right focus:ring-2 focus:ring-emerald-500 focus:outline-none" placeholder="0.00" />
-            </div>
-          ))}
-          <div className="flex items-center justify-between pt-2 border-t">
-            <span className="font-bold text-slate-800">Gross Earnings</span>
-            <span className="font-bold text-emerald-600">₹{payslipTotals.gross.toFixed(2)}</span>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2 border-b pb-2"><Calculator size={20} className="text-red-500"/> Deductions</h3>
-          <div className="flex items-center justify-between">
-            <label className="text-sm font-medium text-slate-600">Total Deductions (Tax, PF)</label>
-            <input type="number" name="deductions" value={payslipData.deductions} onChange={handlePayslipChange} className="w-32 px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-right focus:ring-2 focus:ring-red-500 focus:outline-none" placeholder="0.00" />
-          </div>
-          <div className="flex items-center justify-between pt-2 border-t mt-auto">
-            <span className="font-bold text-slate-800">Total Deductions</span>
-            <span className="font-bold text-red-600">₹{payslipTotals.totalDeductions.toFixed(2)}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-slate-900 rounded-2xl p-6 text-white flex flex-col md:flex-row items-center justify-between shadow-lg">
-        <div>
-          <p className="text-slate-400 text-sm font-medium uppercase tracking-wider">Net Payable Amount</p>
-          <h2 className="text-4xl font-black">₹{payslipTotals.net.toFixed(2)}</h2>
-        </div>
-        <div className="flex gap-3 mt-4 md:mt-0">
-          <button onClick={() => handleSimulateAction('Email Payslip')} className="btn-icon-sm px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl font-medium transition-colors flex items-center gap-2">
-            <Mail size={18}/> Email
-          </button>
-          <button onClick={generatePayslipPDF} className="btn-icon-sm px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-xl font-medium transition-colors flex items-center gap-2 shadow-blue-900/20 shadow-lg">
-            <Download size={18}/> Generate PDF
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 
   const renderGenericForm = (docType) => (
     <div className="space-y-6">
@@ -328,7 +155,7 @@ const HRDocuments = () => {
             return (
               <div 
                 key={doc.id} 
-                onClick={() => setActiveDoc(doc)}
+                onClick={() => (doc.id === 'payslip' ? navigate('/payroll') : setActiveDoc(doc))}
                 className="group p-6 bg-white rounded-3xl border border-slate-200 shadow-sm hover:shadow-xl hover:border-blue-200 transition-all cursor-pointer flex flex-col items-start gap-4 relative overflow-hidden"
               >
                 <div className={`p-4 rounded-2xl ${doc.color} group-hover:scale-110 transition-transform`}>
@@ -365,7 +192,7 @@ const HRDocuments = () => {
           </div>
           
           <div className="lg:w-2/3 p-8">
-            {activeDoc.id === 'payslip' ? renderPayslipForm() : renderGenericForm(activeDoc)}
+            {renderGenericForm(activeDoc)}
           </div>
         </div>
       )}

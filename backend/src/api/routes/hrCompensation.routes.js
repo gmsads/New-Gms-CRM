@@ -13,10 +13,6 @@ router.put('/compensations/:id', c.updateCompensation);
 router.patch('/compensations/:id/review', c.reviewCompensation);
 router.delete('/compensations/:id', c.deleteCompensation);
 
-// Payslips
-router.get('/payslips', c.getPayslips);
-router.post('/payslips', c.createPayslip);
-router.put('/payslips/:id', c.updatePayslip);
-router.delete('/payslips/:id', c.deletePayslip);
+// Payslips are made by payroll (/api/payroll) when a month is approved; they are never typed by hand.
 
 module.exports = router;

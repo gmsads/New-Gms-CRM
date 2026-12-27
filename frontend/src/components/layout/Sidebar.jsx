@@ -6,7 +6,7 @@ import {
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen,
-  MessageCircle,
+  MessageCircle, Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
@@ -82,6 +82,7 @@ const menuConfig = [
       { title: 'Employees',   path: '/hr/employees',   icon: Users },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Documents',   path: '/hr/documents',   icon: FileText },
+      { title: 'Payroll',     path: '/payroll',        icon: Wallet },
       { title: 'Compensation',path: '/hr/compensation',icon: IndianRupee },
       { title: 'Attendance', path: '/attendance', icon: Clock },
       { title: 'Branches', path: '/attendance/branches', icon: MapPin },
@@ -260,6 +261,7 @@ const adminMenuConfig = [
       { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
       { title: 'Training', path: '/hr/training', icon: CheckSquare },
       { title: 'Documents', path: '/hr/documents', icon: FileText },
+      { title: 'Payroll', path: '/payroll', icon: Wallet },
       { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
       { title: 'Exit Mgmt', path: '/hr/exit', icon: Users }
     ]
@@ -615,6 +617,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Vendor Payments', icon: Truck,       path: '/vendors/payments', badge: null },
     { title: 'Bank Accounts', icon: Landmark,      path: '/finance/banks', badge: null },
     { title: 'Cash Book',     icon: BookOpen,      path: '/finance/cash-book', badge: null },
+    { title: 'Salaries',      icon: Wallet,        path: '/payroll', badge: null },
     { title: 'Tasks',         icon: CheckSquare,     path: '/tasks',      badge: null },
     { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null },
 //     { title: 'Settings',      icon: Settings,        path: '/settings',   badge: null },
@@ -795,6 +798,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Employees', path: '/hr/employees', icon: Users },
     { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
     { title: 'Documents', path: '/hr/documents', icon: FileText },
+    { title: 'Payroll', path: '/payroll', icon: Wallet },
     { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
     { title: 'Attendance', path: '/attendance', icon: Clock },
       { title: 'Branches', path: '/attendance/branches', icon: MapPin },
@@ -933,6 +937,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   // Help & notices: everyone can raise an issue; managers also see issues raised to them
   // and can send notices.
   const helpMenu = [
+    ...(['VENDOR', 'AGENT'].includes(user.role) ? [] : [{ title: 'My payslips', icon: Wallet, path: '/my-pay' }]),
     { title: 'Notifications', icon: Bell, path: '/notifications' },
     ...(canSendNotices(user.role) ? [{ title: 'Send notice', icon: Megaphone, path: '/notifications?tab=send' }] : []),
     ...(seesChats ? [{ title: 'WhatsApp chats', icon: MessageCircle, path: '/inbox', badge: chatCount > 0 ? String(chatCount) : null }] : []),

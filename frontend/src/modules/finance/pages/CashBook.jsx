@@ -246,7 +246,8 @@ export default function CashBook() {
                     <span className={`shrink-0 font-semibold tabular-nums ${isOut(e.kind) ? 'text-stop-700' : e.kind === 'Transfer' ? 'text-ink-700' : 'text-go-700'}`}>
                       {isOut(e.kind) ? '−' : e.kind === 'Transfer' ? '' : '+'}{inr(e.amount)}
                     </span>
-                    {canEdit && (
+                    {canEdit && e.fromPayroll && <Link to="/payroll" className="shrink-0 text-sm font-semibold text-ink-700 underline">Payroll</Link>}
+                    {canEdit && !e.fromPayroll && (
                       <button type="button" onClick={() => remove(e)} className="shrink-0 rounded-lg p-1.5 text-paper-400 hover:bg-stop-50 hover:text-stop-700" aria-label={`Remove ${e.kind} of ${inr(e.amount)}`}>
                         <Trash2 className="h-4 w-4" />
                       </button>

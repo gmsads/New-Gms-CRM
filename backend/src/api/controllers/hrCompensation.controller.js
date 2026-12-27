@@ -1,9 +1,8 @@
 const safeBody = require('../../utils/safeBody');
 const Compensation = require('../../domains/hr/compensation.model');
-const Payslip = require('../../domains/hr/payslip.model');
 
 // Fields only the review endpoint may set; create/update must not let a client approve or pay.
-const REVIEW_FIELDS = ['status', 'managerApprovedBy', 'hrApprovedBy', 'rejectionReason', 'reviewLog'];
+const REVIEW_FIELDS = ['status', 'managerApprovedBy', 'hrApprovedBy', 'rejectionReason', 'reviewLog', 'payrollMonth'];
 
 // Review steps: from status -> { next status, roles that may do it }.
 // Manager sign-off is management's (ADMIN/MD_CEO), so HR cannot approve its own entry alone.
@@ -34,6 +33,7 @@ exports.reviewCompensation = async (req, res) => {
     if (!['approve', 'reject'].includes(action)) return res.status(400).json({ message: 'Action must be approve or reject.' });
     const comp = await Compensation.findById(req.params.id);
     if (!comp) return res.status(404).json({ message: 'Compensation not found' });
+    if (comp.payrollMonth) return res.status(409).json({ message: 'This entry is part of a payroll month. It is marked paid when that salary is paid.' });
     const step = REVIEW_STEPS[comp.status];
     if (!step) return res.status(409).json({ message: 'This entry is already closed.' });
     if (!step.roles.includes(req.user.role)) {
@@ -48,7 +48,7 @@ exports.reviewCompensation = async (req, res) => {
     if (nextStatus === 'HR_APPROVED') set.hrApprovedBy = req.user._id;
     if (nextStatus === 'REJECTED') set.rejectionReason = note;
     const updated = await Compensation.findOneAndUpdate(
-      { _id: comp._id, status: comp.status },
+      { _id: comp._id, status: comp.status, payrollMonth: null },
       { $set: set, $push: { reviewLog: { action: nextStatus, by: req.user._id, at: new Date(), note: note || undefined } } },
       { new: true },
     ).populate('employee', 'name email role department').populate('reviewLog.by', 'name role');
@@ -61,6 +61,7 @@ exports.reviewCompensation = async (req, res) => {
 
 exports.createCompensation = async (req, res) => {
   try {
+    if (!(Number(req.body?.amount) > 0)) return res.status(400).json({ message: 'Enter an amount more than zero.' });
     const compensation = new Compensation(safeBody(req.body, { deny: REVIEW_FIELDS }));
     await compensation.save();
     res.status(201).json(compensation);
@@ -75,6 +76,7 @@ exports.updateCompensation = async (req, res) => {
     if (!existing) return res.status(404).json({ message: 'Compensation not found' });
     // Once approval has started, the amount and details are locked.
     if (existing.status !== 'SUBMITTED') return res.status(409).json({ message: 'This entry is already under review and cannot be edited.' });
+    if (req.body?.amount !== undefined && !(Number(req.body.amount) > 0)) return res.status(400).json({ message: 'Enter an amount more than zero.' });
     const compensation = await Compensation.findByIdAndUpdate(req.params.id, safeBody(req.body, { deny: REVIEW_FIELDS }), { new: true, runValidators: true });
     if (!compensation) return res.status(404).json({ message: 'Compensation not found' });
     res.json(compensation);
@@ -85,49 +87,11 @@ exports.updateCompensation = async (req, res) => {
 
 exports.deleteCompensation = async (req, res) => {
   try {
-    const compensation = await Compensation.findByIdAndDelete(req.params.id);
+    const existing = await Compensation.findById(req.params.id).select('payrollMonth');
+    if (existing?.payrollMonth) return res.status(409).json({ message: 'This entry is part of a payroll month and cannot be deleted.' });
+    const compensation = await Compensation.findOneAndDelete({ _id: req.params.id, payrollMonth: null });
     if (!compensation) return res.status(404).json({ message: 'Compensation not found' });
     res.json({ message: 'Compensation deleted successfully' });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-};
-
-// --- Payslips ---
-exports.getPayslips = async (req, res) => {
-  try {
-    const payslips = await Payslip.find().populate('employee', 'name email role department');
-    res.json(payslips);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-};
-
-exports.createPayslip = async (req, res) => {
-  try {
-    const payslip = new Payslip({ ...req.body, generatedBy: req.user._id });
-    await payslip.save();
-    res.status(201).json(payslip);
-  } catch (err) {
-    res.status(400).json({ message: err.message });
-  }
-};
-
-exports.updatePayslip = async (req, res) => {
-  try {
-    const payslip = await Payslip.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
-    if (!payslip) return res.status(404).json({ message: 'Payslip not found' });
-    res.json(payslip);
-  } catch (err) {
-    res.status(400).json({ message: err.message });
-  }
-};
-
-exports.deletePayslip = async (req, res) => {
-  try {
-    const payslip = await Payslip.findByIdAndDelete(req.params.id);
-    if (!payslip) return res.status(404).json({ message: 'Payslip not found' });
-    res.json({ message: 'Payslip deleted successfully' });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, User, Briefcase, Calendar, FileText, IndianRupee, Activity, Loader2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { employeeApi } from '../../../services/api';
@@ -9,43 +9,21 @@ const EmployeeProfile = ({ employees }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   
-  // Basic info from context/props if available
-  const [employee, setEmployee] = useState(employees?.find(e => e._id === id || e.username === id) || null);
   const [masterData, setMasterData] = useState(null);
-  const [loading, setLoading] = useState(!employee);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('personal');
+  const employee = masterData?.employee || employees?.find(e => e._id === id || e.username === id) || null;
 
   useEffect(() => {
-    const fetchMasterProfile = async () => {
-      try {
-        setLoading(true);
-        // If real endpoint isn't fully baked, this might fail or return mock, 
-        // we'll handle gracefully.
-        const res = await employeeApi.masterProfile(id, user?.token);
-        if (res.success && res.data) {
-           setMasterData(res.data);
-           if (!employee) setEmployee(res.data.employee); // Fallback if not found in props
-        }
-      } catch (err) {
-        console.error('Failed to fetch master profile', err);
-        // Mock data fallback if API fails
-        setMasterData({
-          attendance: { presentDays: 22, leaveDays: 2, lateMarks: 1 },
-          performance: { rating: '4.5/5', goalsCompleted: 12, pendingGoals: 3 },
-          compensation: { salary: '₹ 45,000', nextAppraisal: 'Jan 2027' },
-          documents: [
-            { name: 'Offer Letter.pdf', type: 'PDF' },
-            { name: 'ID Proof.jpg', type: 'Image' }
-          ]
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchMasterProfile();
-  }, [id, user]);
+    let live = true;
+    employeeApi.masterProfile(id, user?.token)
+      .then((res) => { if (live) setMasterData(res.data || res); })
+      .catch((err) => console.error('Failed to fetch master profile', err))
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [id, user?.token]);
 
-  if (loading) {
+  if (loading && !employee) {
     return <div className="p-8 flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
   }
 
@@ -129,16 +107,7 @@ const EmployeeProfile = ({ employees }) => {
         return (
           <div className="space-y-6">
             <h2 className="text-xl font-bold mb-4">Compensation Details</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 text-white shadow-lg">
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Current Salary</p>
-                <p className="text-3xl font-black">{masterData?.compensation?.salary || 'N/A'}</p>
-              </div>
-              <div className="p-6 rounded-2xl border border-slate-200">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Next Appraisal</p>
-                <p className="text-xl font-bold text-slate-800">{masterData?.compensation?.nextAppraisal || 'N/A'}</p>
-              </div>
-            </div>
+            <p className="text-sm text-slate-600">Salary, advances and payslips are kept in <Link to="/payroll?tab=salaries" className="font-semibold text-ink-700 underline">Payroll</Link>.</p>
           </div>
         );
       case 'documents':

@@ -7,7 +7,6 @@ import {
   HREmployees, 
   HRRecruitment,
   HRAttendance,
-  HRPayroll,
   HRDocuments,
   HRCompensation,
   HRLeave,
@@ -39,7 +38,6 @@ const HR = () => {
         <Route path="compensation" element={<HRCompensation employees={employees} />} />
         <Route path="attendance"  element={<HRAttendance />} />
         <Route path="leave"       element={<HRLeave />} />
-        <Route path="payroll"     element={<HRPayroll />} />
         <Route path="performance" element={<React.Suspense fallback={null}><PerformanceDashboard /></React.Suspense>} />
         <Route path="training"    element={<HRTraining />} />
         <Route path="exit"        element={<HRExitManagement />} />
