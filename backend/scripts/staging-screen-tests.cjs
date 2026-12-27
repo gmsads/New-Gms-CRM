@@ -19,20 +19,22 @@ async function main(){
    const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
    await context.route('**/*',async route=>{const u=new URL(route.request().url());if(u.origin===base||['data:','blob:'].includes(u.protocol))await route.continue();else await route.abort('blockedbyclient');});
    const page=await context.newPage();
-   let errors=[], http=[];
-   page.on('pageerror', e=>errors.push(String(e.message).slice(0,200)));
+   let errors=[], http=[], consoleErrors=[], failedRequests=[];
+   page.on('pageerror', e=>errors.push(String(e.stack||e.message).slice(0,500)));
+   page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text().slice(0,300))});
+   page.on('requestfailed',r=>{if(r.url().startsWith(base))failedRequests.push({path:new URL(r.url()).pathname,error:r.failure()?.errorText})});
    page.on('response',r=>{const u=new URL(r.url());if(u.origin===base&&u.pathname.startsWith('/api/')&&r.status()>=400)http.push({path:u.pathname,status:r.status()});});
    try{
     await page.goto(base+'/login',{waitUntil:'domcontentloaded',timeout:20000});
-    await page.locator('input[placeholder*="EMP-"]').fill(account.login);
+    await page.locator('input[placeholder*="EMP-"]').fill(account.login,{timeout:10000});
     await page.locator('input[type=password]').fill(password);
     await page.locator('button[type=submit]').click();
     await page.locator('main').waitFor({state:'visible',timeout:25000});
     out({role:account.role,path:'/login',kind:errors.length?'FAIL_JS':'PASS',errors});
    }catch(e){
-    out({role:account.role,path:'/login',kind:'FAIL_LOGIN',detail:String(e.message).slice(0,250),http});
+    out({role:account.role,path:'/login',kind:'FAIL_LOGIN',detail:String(e.message).slice(0,250),http,errors,consoleErrors,failedRequests,body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,500),title:await page.title()});
     for(const route of paths)out({role:account.role,path:route,kind:'NOT_RUN_LOGIN'});
-    await context.close();continue;
+    await context.close();if(name==='admin')break;continue;
    }
    for(const route of paths){
     errors=[];http=[];
