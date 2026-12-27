@@ -28,7 +28,7 @@ Object.assign(process.env, {
   TELEPHONY_WEBHOOK_SECRET:crypto.randomBytes(32).toString('hex'),
   MONGOMS_RUNTIME_DOWNLOAD:'false'
 });
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
 mongoose.plugin(require('../src/core/plugins/softDelete.plugin'));
 const password = crypto.randomBytes(24).toString('base64url');
@@ -44,7 +44,7 @@ const request = async (method, endpoint, token, body) => {
 };
 const summarize = rows => rows.reduce((out,r)=>(out[r.kind]=(out[r.kind]||0)+1,out),{});
 async function main() {
-  mongo=await MongoMemoryServer.create({instance:{ip:'127.0.0.1', dbName:'gms_crm_ci'}});
+  mongo=await MongoMemoryReplSet.create({replSet:{count:1,dbName:'gms_crm_ci',ip:'127.0.0.1',storageEngine:'wiredTiger'}});
   const uri=mongo.getUri('gms_crm_ci');
   assert.match(uri,/^mongodb:\/\/127\.0\.0\.1:\d+\/gms_crm_ci/);
   process.env.MONGO_URI=uri;
@@ -87,10 +87,10 @@ async function main() {
     let source;
     try{source=fs.readFileSync(path.resolve(root,'src',rel+'.js'),'utf8');}
     catch{rows.push({module:prefix,kind:'SKIP_ROUTE_DISCOVERY'});continue;}
-    const routes=[...source.matchAll(/\brouter\.get\(\s*(['"])(\/[^'"]*)\1/g)].map(m=>m[2]).filter(x=>! /[:*?]|setup|oauth|connect|callback|webhook|sync|download|export|\/test(?:\/|$)/i.test(x));
-    const suffix=routes.includes('/')?'/':routes.find(x=>/list|all|dashboard|summary|stats|overview|categories|types|settings|history|profile/i.test(x))||routes[0];
+    const routes=[...source.matchAll(/\brouter\.get\(\s*(['"])(\/[^'"]*)\1/g),...source.matchAll(/\brouter\.route\(\s*(['"])(\/[^'"]*)\1\s*\)\s*\.get\(/g)].map(m=>m[2]).filter(x=>! /[:*?]|setup|oauth|connect|callback|webhook|sync|download|export|\/test(?:\/|$)/i.test(x));
+    const suffix=prefix==='/api/pincode'?'/500079':routes.includes('/')?'/':routes.find(x=>/list|all|dashboard|summary|stats|overview|categories|types|settings|history|profile/i.test(x))||routes[0];
     if(!suffix){rows.push({module:prefix,kind:'SKIP_NO_STATIC_GET'});continue;}
-    const endpoint=prefix+(suffix==='/'?'':suffix);
+    const endpoint=prefix+(suffix==='/'?'':suffix)+(prefix==='/api/reports/daily-work'?'?date='+new Date().toISOString().slice(0,10):'');
     try {
       const r=await request('GET',endpoint,token);
       const kind=r.status>=500?'FAIL_SERVER':r.status===404?'FAIL_NOT_FOUND':r.status>=400?'NEEDS_FIXTURE_OR_PERMISSION':'PASS';

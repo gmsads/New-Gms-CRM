@@ -2,17 +2,28 @@
 const configService = require('../../../core/config/config.service');
 const communicationRegistryService = require('../services/communicationRegistry.service');
 const whatsappOptIn = require('../services/whatsappOptIn.service');
+const messageSwitch = require('../services/messageSwitch.service');
 
 // Mock dependencies
 jest.mock('../../../core/config/config.service');
 jest.mock('../services/communicationRegistry.service');
 jest.mock('../services/whatsappOptIn.service');
+jest.mock('../services/messageSwitch.service');
 
 describe('PolicyResolver V2 - Enterprise Policy Engine', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env = {};
     whatsappOptIn.isOptedIn.mockResolvedValue(true);
+    messageSwitch.whyOff.mockResolvedValue(null);
+  });
+
+  it('honors the message switch before evaluating communication rules', async () => {
+    messageSwitch.whyOff.mockResolvedValue('Communication disabled by switch');
+    const result = await policyResolver.resolve('ORDER_CREATED', { phone: '1234567890' });
+    expect(result.allowed).toBe(false);
+    expect(result.channels).toEqual([]);
+    expect(configService.get).not.toHaveBeenCalled();
   });
 
   it('should drop WHATSAPP when the recipient has not opted in', async () => {

@@ -2,7 +2,7 @@
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const configService = require('../config.service');
 const EnterpriseConfig = require('../enterpriseConfig.model');
-const cacheFactory = require('../../../../services/cache/cacheFactory'); // Assumes mock redis fallback
+const cacheFactory = require('../../../services/cache/cacheFactory'); // Assumes mock redis fallback
 
 let mongoServer;
 

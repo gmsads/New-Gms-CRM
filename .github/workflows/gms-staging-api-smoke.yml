@@ -34,7 +34,7 @@ jobs:
           MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/gms-mongo-binary
         run: |
           node -e 'const {MongoMemoryServer}=require("mongodb-memory-server"); MongoMemoryServer.create({instance:{ip:"127.0.0.1"}}).then(async m=>{await m.stop();}).catch(e=>{console.error(e.message);process.exit(1);});'
-      - name: Run synthetic API tests in network namespace with loopback only
+      - name: Run synthetic replica-set API tests in network namespace with loopback only
         env:
           MONGOMS_VERSION: '7.0.24'
           MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/gms-mongo-binary

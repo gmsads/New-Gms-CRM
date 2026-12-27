@@ -79,6 +79,8 @@ jobs:
       - name: Install test-only undeclared dependencies in runner (no repo changes)
         run: npm install --no-save --package-lock=false --no-audit --no-fund jest@29.7.0 mongodb-memory-server@10
       - name: Run six existing unit and in-memory MongoDB suites
+        env:
+          NODE_OPTIONS: --experimental-vm-modules
         run: |
           npx --no-install jest --runInBand --testTimeout=120000 --runTestsByPath \
             src/core/config/tests/config.service.test.js \
