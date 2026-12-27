@@ -1,0 +1,60 @@
+name: Provision isolated Railway staging service
+on:
+  push:
+    branches: [staging]
+    paths: ['.github/workflows/gms-railway-provision.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gms-crm-staging-provision
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: github.repository == 'gmsads/New-Gms-CRM' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: gms-crm-staging
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install official Railway CLI (no token)
+        run: npm install -g @railway/cli --no-audit --no-fund
+      - name: Verify target and provision only empty staging app
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          CI: 'true'
+          TARGET_PROJECT: eb302255-d8d0-4859-9555-589198d11d44
+          TARGET_ENV: 623f7c00-6451-47c3-9d59-dcade7c10be6
+          TARGET_NAME: gms-crm-staging
+          TARGET_SERVICE: gms-crm-staging-app
+          TARGET_MONGO: d4d7e6c6-db88-41c7-ac2c-146e02b84bf2
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'gmsads/New-Gms-CRM'
+          test "$GITHUB_REF" = 'refs/heads/staging'
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo 'No staging token configured; no Railway mutation performed.' >&2
+            exit 1
+          fi
+          cd "$(mktemp -d)"
+          railway link --project "$TARGET_PROJECT" --environment "$TARGET_ENV" --json >/dev/null
+          railway status > context.txt
+          if ! grep -Fq "$TARGET_NAME" context.txt || ! grep -Fq "$TARGET_ENV" context.txt || ! grep -Fq "$TARGET_PROJECT" context.txt; then
+            echo 'Could not independently confirm exact linked environment and project. No mutation performed.' >&2
+            exit 1
+          fi
+          railway service list --project "$TARGET_PROJECT" --environment "$TARGET_ENV" --json > services.json
+          if ! grep -Fq "$TARGET_MONGO" services.json; then
+            echo 'Expected staging database not found. No mutation performed.' >&2
+            exit 1
+          fi
+          if grep -Fq "$TARGET_SERVICE" services.json; then
+            echo 'Staging app already exists; no creation needed.'
+          else
+            railway add --service "$TARGET_SERVICE" --json >/dev/null
+            echo 'Created empty service in verified staging environment.'
+          fi
+          railway service list --project "$TARGET_PROJECT" --environment "$TARGET_ENV" --json > services-after.json
+          grep -Fq "$TARGET_SERVICE" services-after.json
+          echo 'Verified staging app service exists. No production service, variable, deployment, or domain was changed.'
