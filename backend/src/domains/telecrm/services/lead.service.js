@@ -78,8 +78,9 @@ class LeadService {
     });
 
     if (existing) {
-      const err = new Error(`Lead with phone ${cleanData.phone} or email already exists (${existing.leadNumber}).`);
-      err.status = 400;
+      const err = new Error('A lead with this phone number or email already exists.');
+      err.statusCode = 409;
+      err.code = 'DUPLICATE_RECORD';
       throw err;
     }
 
@@ -125,7 +126,7 @@ class LeadService {
       const matchedEmployees = await User.find({ name: { $regex: escapeRegex(search), $options: 'i' } }).select('_id').lean();
       const employeeIds = matchedEmployees.map(e => e._id);
       
-      query.$or = [
+      const searchOr = [
         { contactPerson: { $regex: escapeRegex(search), $options: 'i' } },
         { companyName: { $regex: escapeRegex(search), $options: 'i' } },
         { phone: { $regex: escapeRegex(search), $options: 'i' } },
@@ -134,8 +135,10 @@ class LeadService {
       ];
 
       if (employeeIds.length > 0) {
-        query.$or.push({ assignedEmployee: { $in: employeeIds } });
+        searchOr.push({ assignedEmployee: { $in: employeeIds } });
       }
+      // Search must narrow the caller's existing ownership scope, never replace it.
+      query.$and = [...(query.$and || []), { $or: searchOr }];
     }
 
     const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);

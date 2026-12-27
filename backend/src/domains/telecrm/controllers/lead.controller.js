@@ -37,7 +37,8 @@ const OUTCOMES = {
   'Wrong Number':   { connected: false, needsFollowup: false, status: 'Lost' },
 };
 
-const EXEC_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'];
+const EXEC_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'AGENT'];
+const callScope = (user) => EXEC_ROLES.includes(user.role) ? [String(user._id)] : getAccessibleUserIds(user);
 // Executives: leads assigned to or created by them. Others: their team's leads and pool leads.
 async function canAccessLead(user, lead) {
   const me = String(user._id);
@@ -74,7 +75,7 @@ class LeadController {
       if (source) filter.source = source;
 
       // Strict Scoping for Executive Roles ("My Leads Desk")
-      const isExec = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(req.user.role);
+      const isExec = EXEC_ROLES.includes(req.user.role);
       const ownerMode = req.query.ownerFilter || tab;
       if (isExec) {
         if (ownerMode === 'assigned') {
@@ -298,7 +299,20 @@ class LeadController {
   // POST /api/telecrm/calls/initiate
   async initiateCall(req, res, next) {
     try {
-      const { calleePhone, leadId } = req.body;
+      const { leadId, calleePhone: requestedPhone } = req.body;
+      if (!mongoose.isValidObjectId(leadId)) {
+        return res.status(400).json({ success: false, message: 'Select a valid lead to call.' });
+      }
+      const leadDoc = await Lead.findById(leadId).lean();
+      if (!leadDoc || leadDoc.isDeleted || !(await canAccessLead(req.user, leadDoc))) {
+        return res.status(404).json({ success: false, message: 'Lead not found.' });
+      }
+      // A caller may dial only a phone stored on an accessible lead. Use the stored value,
+      // not arbitrary client-provided digits, for the provider and the call log.
+      const digits = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
+      const requested = digits(requestedPhone);
+      const calleePhone = [leadDoc.phone, leadDoc.alternatePhone].find(phone => requested && digits(phone) === requested);
+      if (!calleePhone) return res.status(400).json({ success: false, message: 'Choose a phone number on this lead.' });
 
       // Lock lead if possible
       try {
@@ -316,7 +330,6 @@ class LeadController {
 
       let trackedCall = null;
       try {
-        const leadDoc = leadId ? await Lead.findById(leadId).select('companyName contactPerson').lean() : null;
         trackedCall = await LeadCall.create({
           leadId: leadId || null,
           callerId: req.user._id,
@@ -366,13 +379,10 @@ class LeadController {
     try {
       const { leadId, callStatus, durationSeconds, remarks, followupDate, followupTime, interested, needMeeting, needQuotation, convertToProspect, businessDisposition, acwSeconds, recordingUrl } = req.body;
 
+      if (!mongoose.isValidObjectId(leadId)) return res.status(404).json({ success: false, message: 'Lead not found.' });
       const lead = await Lead.findById(leadId);
-      if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
-
-      // Ownership check for Executives
-      const isExec = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(req.user.role);
-      if (isExec && lead.assignedEmployee?.toString() !== req.user._id.toString() && lead.createdBy?.toString() !== req.user._id.toString()) {
-        return res.status(403).json({ success: false, message: 'Access denied: You do not own this lead record.' });
+      if (!lead || lead.isDeleted || !(await canAccessLead(req.user, lead))) {
+        return res.status(404).json({ success: false, message: 'Lead not found.' });
       }
 
       // Call outcome pop-up sends `outcome`; check what each outcome needs before saving anything.
@@ -391,14 +401,25 @@ class LeadController {
         }
       }
 
-      const talkDur = durationSeconds || 30;
+      const suppliedDuration = durationSeconds == null || durationSeconds === '' ? null : Number(durationSeconds);
+      if (suppliedDuration !== null && (!Number.isFinite(suppliedDuration) || suppliedDuration < 0)) {
+        return res.status(400).json({ success: false, message: 'Enter a valid, non-negative call duration.' });
+      }
       const bDisp = businessDisposition || callStatus || 'Connected';
 
-      // 1. Create or Update Call Log
-      let callRecord = req.body.callId ? await LeadCall.findById(req.body.callId) : null;
-      if (!callRecord) {
+      // 1. Create or Update Call Log: an explicit call must belong to this lead AND caller.
+      let callRecord = null;
+      if (req.body.callId) {
+        if (!mongoose.isValidObjectId(req.body.callId)) return res.status(404).json({ success: false, message: 'Call not found.' });
+        callRecord = await LeadCall.findOne({ _id: req.body.callId, leadId, callerId: req.user._id });
+        if (!callRecord) return res.status(404).json({ success: false, message: 'Call not found.' });
+      } else {
         callRecord = await LeadCall.findOne({ leadId, callerId: req.user._id, callLifecycleStage: { $in: ['Initiated', 'Ringing', 'Connected', 'Completed', 'Disposition Pending'] } }).sort({ createdAt: -1 });
       }
+
+      // Zero is valid, and an unanswered call has no talk time. Do not invent 30 seconds.
+      const noTalk = outcome ? !OUTCOMES[outcome].connected : ['Busy', 'No Answer', 'Not Reachable', 'Switched Off', 'Wrong Number', 'Failed', 'Missed'].includes(callStatus);
+      const talkDur = noTalk ? 0 : (suppliedDuration ?? callRecord?.talkDuration ?? callRecord?.durationSeconds ?? 0);
 
       if (callRecord) {
         callRecord.callStatus = callStatus || 'Connected';
@@ -564,11 +585,16 @@ class LeadController {
       const { employee, campaign, status, page = 1, limit = 25 } = req.query;
       const query = {};
 
-      if (employee) query.callerId = employee;
       if (status) query.callStatus = status;
 
-      const accessibleIds = await getAccessibleUserIds(req.user);
-      if (accessibleIds && !employee) {
+      const accessibleIds = await callScope(req.user);
+      if (employee) {
+        if (!mongoose.isValidObjectId(employee)) return res.status(400).json({ success: false, message: 'Invalid employee.' });
+        if (accessibleIds && !accessibleIds.map(String).includes(String(employee))) {
+          return res.status(403).json({ success: false, message: 'Access denied to this employee’s calls.' });
+        }
+        query.callerId = employee;
+      } else if (accessibleIds) {
         query.callerId = { $in: accessibleIds };
       }
 
@@ -696,7 +722,9 @@ class LeadController {
   // POST /api/telecrm/leads/:id/convert
   async convertLead(req, res, next) {
     try {
-      const result = await LeadService.convertToProspect(req.params.id, req.user);
+      const lead = await findOwnLead(req, res);
+      if (!lead) return;
+      const result = await LeadService.convertToProspect(lead._id, req.user);
       res.json({ success: true, data: result });
     } catch (err) {
       next(err);

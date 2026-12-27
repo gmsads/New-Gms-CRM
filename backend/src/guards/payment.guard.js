@@ -30,7 +30,7 @@ const requireProof = (req, res, next) => {
   if (!req.body.order && req.body.orderId) req.body.order = req.body.orderId;
 
   const { proofUrl } = req.body;
-  if (!proofUrl || proofUrl.trim() === '') {
+  if (typeof proofUrl !== 'string' || proofUrl.trim() === '') {
     return res.status(422).json({
       message: 'Payment proof is mandatory. Please upload a screenshot or receipt.',
       field: 'proofUrl',

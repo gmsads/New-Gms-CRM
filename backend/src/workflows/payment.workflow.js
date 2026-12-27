@@ -39,7 +39,10 @@ const recordPayment = async (data, user, session = null) => {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw Object.assign(new Error('Enter a payment amount greater than zero.'), { statusCode: 400 });
   }
-  const cleanProofUrl = await saveBase64ToFileIfDataUrl(proofUrl, 'payments/proofs');
+  if (typeof proofUrl !== 'string' || !proofUrl.trim()) {
+    throw Object.assign(new Error('Payment proof is mandatory. Please upload a screenshot or receipt.'), { statusCode: 422, code: 'PAYMENT_PROOF_REQUIRED' });
+  }
+  const cleanProofUrl = await saveBase64ToFileIfDataUrl(proofUrl.trim(), 'payments/proofs');
   // Managers open the proof link with window.open(); only web links and uploaded files are allowed.
   if (cleanProofUrl && !isSafeLink(cleanProofUrl)) {
     throw Object.assign(new Error('The payment proof must be an uploaded file or a web link.'), { statusCode: 400 });

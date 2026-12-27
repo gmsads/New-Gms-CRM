@@ -48,7 +48,7 @@ class CallLifecycleService {
       }
       if (call.callConnectTime) {
         const talkSecs = Math.max(0, Math.floor((timestamp.getTime() - call.callConnectTime.getTime()) / 1000));
-        call.talkDuration = metadata.talkDuration || talkSecs;
+        call.talkDuration = metadata.talkDuration ?? talkSecs;
         call.durationSeconds = call.talkDuration;
       }
       if (call.callStartTime && call.callEndTime) {
@@ -57,7 +57,7 @@ class CallLifecycleService {
     }
 
     if (metadata.recordingUrl) call.recordingUrl = metadata.recordingUrl;
-    if (metadata.durationSeconds) {
+    if (metadata.durationSeconds != null && Number.isFinite(Number(metadata.durationSeconds)) && Number(metadata.durationSeconds) >= 0) {
       call.durationSeconds = Number(metadata.durationSeconds);
       call.talkDuration = Number(metadata.durationSeconds);
     }
