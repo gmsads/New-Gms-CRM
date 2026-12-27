@@ -277,7 +277,7 @@ async function workOut(month) {
     const mine = compBy.get(id) || [];
     const pay = workOutPay({
       salary, decided, settings,
-      extras: mine.filter((c) => c.amount > 0).map((c) => ({ id: String(c._id), type: c.type, amount: c.amount, label: [TYPE_LABEL[c.type] || c.type, c.reason || c.subType].filter(Boolean).join(': ') })),
+      extras: mine.filter((c) => c.amount > 0).map((c) => ({ id: String(c._id), type: c.type, amount: c.amount, label: [`${TYPE_LABEL[c.type] || c.type}${c.date && istKey(c.date) < first ? ` of ${monthLabel(istKey(c.date).slice(0, 7))}` : ''}`, c.reason || c.subType].filter(Boolean).join(': ') })),
       advances: (advBy.get(id) || []).map((a) => ({ id: String(a._id), balance: balanceOf(a), monthly: a.monthly })),
       overtimeHours: change.overtimeHours || 0, tds: change.tds || 0,
       skip: { pf: skipped('pf', id), esi: skipped('esi', id), pt: skipped('pt', id) },
@@ -444,9 +444,13 @@ exports.sendBack = async (monthIn, body, user) => {
   return { status: LIVE };
 };
 
-exports.approve = async (monthIn, user) => {
+/** `seenSentAt` is the sending Admin was looking at: figures sent again since then must be looked at again. */
+exports.approve = async (monthIn, user, seenSentAt) => {
   const month = checkMonth(monthIn);
-  const run = await PayrollRun.findOneAndUpdate({ month, status: 'SENT' }, { $set: { status: 'APPROVED', approvedBy: user._id, approvedAt: new Date() }, $push: logged('APPROVED', user) }, { new: true });
+  const seen = typeof seenSentAt === 'string' ? new Date(seenSentAt) : null;
+  if (!seen || Number.isNaN(seen.getTime())) throw fail('Open the month again, look at the figures, then approve.');
+  const run = await PayrollRun.findOneAndUpdate({ month, status: 'SENT', sentAt: seen }, { $set: { status: 'APPROVED', approvedBy: user._id, approvedAt: new Date() }, $push: logged('APPROVED', user) }, { new: true });
+  if (!run && await PayrollRun.exists({ month, status: 'SENT' })) throw fail('HR sent this month again after you opened it. Look at the new figures, then approve.', 409);
   if (!run) throw fail('This month is not waiting for approval.', 409);
   const inn = run.rows.filter((r) => !r.out);
   try {

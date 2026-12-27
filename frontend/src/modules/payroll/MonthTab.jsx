@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import api from '../../services/api';
 import Modal from '../../components/ui/Modal';
@@ -89,10 +89,14 @@ export default function MonthTab({ token, user, admin, month: asked, setMonth, g
   const [ask, setAsk] = useState(null);
   const [settling, setSettling] = useState(false);
 
+  // Only the newest request may fill the screen: a slow answer for another month must not show under this one.
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    try { const r = await api.get(`/payroll/months/${month}`, token); setD(r.data); setErr(''); } catch (e) { setErr(e.message || 'Could not load this month.'); }
+    latest.current += 1;
+    const mine = latest.current;
+    try { const r = await api.get(`/payroll/months/${month}`, token); if (mine === latest.current) { setD(r.data); setErr(''); } } catch (e) { if (mine === latest.current) setErr(e.message || 'Could not load this month.'); }
   }, [month, token]);
-  useEffect(() => { setD(null); load(); }, [load]);
+  useEffect(() => { setD(null); setErr(''); setOpen(null); setAsk(null); load(); }, [load]);
 
   const rows = useMemo(() => (d?.rows || []).filter((r) => {
     if (show === 'todo' && !r.problems.length) return false;
@@ -130,7 +134,7 @@ export default function MonthTab({ token, user, admin, month: asked, setMonth, g
               <div className="flex flex-wrap gap-2">
                 {draft && <button type="button" className={btnPrimary} disabled={!d.finished || todo > 0 || !t.people} onClick={() => setAsk({ title: 'Send for approval', text: `${d.label} salaries for ${plural(t.people, 'person', 'people')}, ${rs(t.net)} in all. The figures are locked until Admin answers.`, button: 'Send for approval', run: post('send') })}>Send for approval</button>}
                 {d.status === 'SENT' && <button type="button" className={btnQuiet} onClick={() => setAsk({ title: admin ? 'Send back to HR' : 'Take back', text: 'The month opens again so it can be changed.', note: 'What needs to change?', button: admin ? 'Send back' : 'Take back', run: post('back') })}>{admin ? 'Send back' : 'Take back'}</button>}
-                {d.status === 'SENT' && admin && <button type="button" className={btnPrimary} onClick={() => setAsk({ title: 'Approve salaries', text: `Approve ${rs(t.net)} for ${plural(t.people, 'person', 'people')}? Everyone gets their payslip and Accounts can start paying.`, button: 'Approve', run: post('approve') })}>Approve</button>}
+                {d.status === 'SENT' && admin && <button type="button" className={btnPrimary} onClick={() => setAsk({ title: 'Approve salaries', text: `Approve ${rs(t.net)} for ${plural(t.people, 'person', 'people')}? Everyone gets their payslip and Accounts can start paying.`, button: 'Approve', run: () => api.post(`/payroll/months/${month}/approve`, { sentAt: d.sentAt }, token) })}>Approve</button>}
                 {d.status === 'APPROVED' && admin && <button type="button" className={btnQuiet} onClick={() => setAsk({ title: 'Open this month again', text: 'The payslips are taken back and HR can change the month. Only possible while nobody is paid.', note: 'Why?', button: 'Open again', run: post('reopen') })}>Open again</button>}
                 {d.status === 'APPROVED' && admin && <button type="button" className={btnPrimary} onClick={() => goTo('pay')}>Pay salaries</button>}
               </div>
@@ -176,7 +180,7 @@ export default function MonthTab({ token, user, admin, month: asked, setMonth, g
         </>
       )}
       {row && <PersonSheet key={row.employee.id} row={row} month={month} label={d.label} token={token} canEdit={draft && (admin || row.employee.id !== user?._id)} own={!admin && row.employee.id === user?._id} settings={d.settings} onClose={() => setOpen(null)} onSaved={load} goTo={goTo} />}
-      {ask && <Ask ask={ask} onClose={() => setAsk(null)} onDone={() => { setAsk(null); load(); }} />}
+      {ask && <Ask ask={ask} onClose={() => { setAsk(null); load(); }} onDone={() => { setAsk(null); load(); }} />}
       {settling && <SettleAll rows={unmarked} month={month} token={token} onClose={() => setSettling(false)} onDone={() => { setSettling(false); load(); }} />}
     </div>
   );

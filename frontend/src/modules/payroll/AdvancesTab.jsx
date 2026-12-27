@@ -29,7 +29,7 @@ function AskForm({ token, admin, onClose, onDone }) {
           <Field label="Advance (₹)"><input type="number" inputMode="numeric" min="1" step="1" required className={inputCls} value={f.amount} onChange={(e) => set({ amount: e.target.value })} /></Field>
           <Field label="Take back a month (₹)" hint={months ? `Done in ${months} ${months === 1 ? 'salary' : 'salaries'}` : ''}><input type="number" inputMode="numeric" min="1" step="1" required className={inputCls} value={f.monthly} onChange={(e) => set({ monthly: e.target.value })} /></Field>
         </div>
-        <div><span className="mb-1.5 block text-sm font-medium text-paper-700">First taken from the salary of</span><MonthPick month={f.startMonth} onChange={(m) => set({ startMonth: m })} /></div>
+        <div><span className="mb-1.5 block text-sm font-medium text-paper-700">First taken from the salary of</span><MonthPick ahead={12} month={f.startMonth} onChange={(m) => set({ startMonth: m })} /></div>
         <Field label="Reason (optional)"><input className={inputCls} maxLength={300} value={f.reason} onChange={(e) => set({ reason: e.target.value })} /></Field>
         <FormError>{err}</FormError>
         <div className="flex justify-end gap-2"><button type="button" className={btnQuiet} onClick={onClose}>Cancel</button><button type="submit" className={btnPrimary} disabled={busy}>{busy ? 'Saving…' : admin ? 'Approve advance' : 'Send to Admin'}</button></div>

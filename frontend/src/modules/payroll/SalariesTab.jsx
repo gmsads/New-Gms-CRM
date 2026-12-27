@@ -21,7 +21,7 @@ function SalaryForm({ p, admin, token, onClose, onDone }) {
     <Modal open onClose={onClose} title={`Salary of ${p.name}`} size="sm">
       <form onSubmit={go} className="space-y-4">
         <Field label="Monthly salary (₹)"><input type="number" inputMode="numeric" min="1" step="1" required className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-        <div><span className="mb-1.5 block text-sm font-medium text-paper-700">Starts from the salary of</span><MonthPick month={from} onChange={setFrom} /><span className="mt-1 block text-xs text-paper-500">Earlier months keep the old salary.</span></div>
+        <div><span className="mb-1.5 block text-sm font-medium text-paper-700">Starts from the salary of</span><MonthPick month={from} onChange={setFrom} ahead={12} /><span className="mt-1 block text-xs text-paper-500">Earlier months keep the old salary.</span></div>
         <Field label="Reason (optional)"><input className={inputCls} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         {!admin && <p className="text-sm text-paper-600">Admin approves it before it is used.</p>}
         <FormError>{err}</FormError>

@@ -74,15 +74,15 @@ const EmployeeProfile = ({ employees }) => {
             <div className="grid grid-cols-3 gap-4">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <p className="text-xs font-bold text-slate-500 uppercase">Present Days</p>
-                <p className="text-2xl font-black mt-1">{masterData?.attendance?.presentDays || 0}</p>
+                <p className="text-2xl font-black mt-1">{masterData?.attendance?.presentDays ?? '—'}</p>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <p className="text-xs font-bold text-slate-500 uppercase">Leave Days</p>
-                <p className="text-2xl font-black mt-1 text-rose-600">{masterData?.attendance?.leaveDays || 0}</p>
+                <p className="text-2xl font-black mt-1 text-rose-600">{masterData?.attendance?.leaveDays ?? '—'}</p>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <p className="text-xs font-bold text-slate-500 uppercase">Late Marks</p>
-                <p className="text-2xl font-black mt-1 text-amber-600">{masterData?.attendance?.lateMarks || 0}</p>
+                <p className="text-2xl font-black mt-1 text-amber-600">{masterData?.attendance?.lateMarks ?? '—'}</p>
               </div>
             </div>
           </div>
@@ -98,7 +98,7 @@ const EmployeeProfile = ({ employees }) => {
               </div>
               <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100">
                 <p className="text-xs font-bold text-emerald-500 uppercase">Goals Completed</p>
-                <p className="text-2xl font-black mt-1 text-emerald-700">{masterData?.performance?.goalsCompleted || 0}</p>
+                <p className="text-2xl font-black mt-1 text-emerald-700">{masterData?.performance?.goalsCompleted ?? '—'}</p>
               </div>
             </div>
           </div>

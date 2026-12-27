@@ -2,9 +2,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import MonthYearSelect from '../../components/ui/MonthYearSelect';
 import { STATES, addMonths, plural, rs, thisMonth } from './payFormat';
 
-/** Pick a month: arrows for the next one, or any month and year from the lists. */
-export function MonthPick({ month, onChange }) {
-  const now = thisMonth();
+/** Pick a month: arrows for the next one, or any month and year from the lists. Ends at this month unless `ahead` allows more. */
+export function MonthPick({ month, onChange, ahead = 0 }) {
+  const now = addMonths(thisMonth(), ahead);
   const years = Array.from({ length: +now.slice(0, 4) - 2019 }, (_, i) => +now.slice(0, 4) - i);
   const arrow = 'grid h-11 w-11 place-items-center rounded-xl text-ink-700 hover:bg-paper-50 disabled:opacity-30';
   return (
