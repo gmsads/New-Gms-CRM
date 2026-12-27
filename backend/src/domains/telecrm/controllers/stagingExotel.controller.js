@@ -47,6 +47,8 @@ async function sync(req,res){
       call.durationSeconds=dur;call.talkDuration=dur;if(Number.isFinite(s.price))call.callCost=s.price;
       if(s.startedAt){call.startTime=new Date(s.startedAt);call.callStartTime=call.startTime;}
       if(!call.endTime){call.endTime=s.endedAt?new Date(s.endedAt):new Date();call.callEndTime=call.endTime;}
+      // Persist verified telephony facts even if the recording is momentarily unavailable.
+      await call.save();
       if(s.recordingAvailable&&!call.recordingUrl){
         const result=await bridge.request('recording',{sid:call.providerCallId}), audio=Buffer.from(result.base64,'base64');
         const digest=crypto.createHash('sha256').update(audio).digest('hex');
@@ -73,7 +75,9 @@ async function audio(req,res,download=false){
     if(!fs.existsSync(file))return res.sendStatus(404);
     res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
     res.type('audio/mpeg');if(download===true||req.query.download==='1')res.attachment('call_'+call._id+'.mp3');
-    return res.sendFile(file,{cacheControl:false,acceptRanges:true});
+    // This is a server-generated ObjectId filename beneath the authenticated staging-only
+    // directory, not request-supplied filesystem input. Allow its private .local parent.
+    return res.sendFile(path.basename(file),{root:path.dirname(file),dotfiles:'allow',cacheControl:false,acceptRanges:true});
   }catch(e){return fail(res,e);}
 }
 module.exports={guard,dial,recover,sync,audio};
