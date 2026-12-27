@@ -6,6 +6,7 @@ const PRIVATE = new Set([
   'passwordresettoken', 'token', 'accesstoken', 'refreshtoken', 'apikey', 'secret', 'otp',
   'accountnumber', 'accountno', 'bankaccountnumber', 'bankaccount',
   'currentsalary', 'salary', 'alternatephone', 'parentguardianname', 'parentguardiancontact',
+  'documents', // links to uploaded ID scans
 ]);
 const HIDDEN = '[hidden]';
 const isPrivate = (key) => PRIVATE.has(String(key).split('.').pop().toLowerCase().replace(/[^a-z]/g, ''));
