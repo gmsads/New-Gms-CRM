@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { dial } from '../../../modules/calls/openCall';
 import { X, ArrowRightLeft, Camera, Download, AlertTriangle, Check, RotateCcw, Truck, Printer, Clock3, UserRound, Phone, FileText, Loader2, ShieldCheck } from 'lucide-react';
 import { productionApi } from '../../../services/api';
 import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, when, nextStep } from './prodFormat';
@@ -293,7 +294,7 @@ export default function JobPanel({ job: summary, token, team, focus, onClose, on
               <div><dt className="text-xs text-paper-500">Quantity</dt><dd className="text-ink-900">{job.quantity || 1} {job.unit}</dd></div>
               {job.size && <div><dt className="text-xs text-paper-500">Size</dt><dd className="text-ink-900">{job.size}</dd></div>}
               {job.salesExec && <div><dt className="text-xs text-paper-500">Salesperson</dt><dd className="flex items-center gap-1.5 text-ink-900"><UserRound className="h-3.5 w-3.5 text-paper-400" aria-hidden="true" />{job.salesExec.name}</dd></div>}
-              {job.client?.phone && <div><dt className="text-xs text-paper-500">Client phone</dt><dd><a href={`tel:${job.client.phone}`} className="inline-flex items-center gap-1.5 text-ink-700 underline-offset-2 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden="true" />{job.client.phone}</a></dd></div>}
+              {job.client?.phone && <div><dt className="text-xs text-paper-500">Client phone</dt><dd><a href={`tel:${job.client.phone}`} onClick={dial} className="inline-flex items-center gap-1.5 text-ink-700 underline-offset-2 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden="true" />{job.client.phone}</a></dd></div>}
               {job.startedAt && <div><dt className="text-xs text-paper-500">Started</dt><dd className="text-ink-900">{when(job.startedAt)}</dd></div>}
               {job.finishedAt && <div><dt className="text-xs text-paper-500">Finished</dt><dd className="text-ink-900">{when(job.finishedAt)}</dd></div>}
             </dl>

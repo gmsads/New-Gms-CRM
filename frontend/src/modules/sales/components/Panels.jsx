@@ -1,4 +1,5 @@
 import DateInput from '../../../components/ui/DateInput';
+import { dial } from '../../../modules/calls/openCall';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { addressText, customerAddress, customerAddresses, customerErrors, customerFormValues, dayValue, isOtherState, orderDay, realGst, servicesOf } from '../../../utils/customer';
@@ -2983,7 +2984,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
                 {phone && <p className="text-xs text-ink-200">{phone}</p>}
               </div>
               {phone && (
-                <a href={`tel:${phone}`} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-ink-800 hover:bg-ink-50">
+                <a href={`tel:${phone}`} onClick={dial} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-ink-800 hover:bg-ink-50">
                   <Phone className="h-3.5 w-3.5" /> Call
                 </a>
               )}

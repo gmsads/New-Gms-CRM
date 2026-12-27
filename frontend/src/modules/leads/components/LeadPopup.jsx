@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import leadApi from '../../../services/lead.api';
 import useConnected from '../useConnected';
+import Recording from '../../calls/Recording';
+import { openCall } from '../../calls/openCall';
 
 /**
  * LeadPopup — the card that opens when a lead is clicked on My Leads Desk or in Lead Pool Master.
@@ -107,13 +109,15 @@ export default function LeadPopup({
   const activity = useMemo(() => {
     const rows = [
       ...calls.map((c) => {
-        const connected = (Number(c.talkDuration) || 0) > 0 || /connect|complete|answer/i.test(c.callStatus || '');
+        const connected = c.callStatus === 'Connected';
+        const timed = connected && ['provider', 'phone'].includes(c.timeSource);
         return {
           kind: connected ? 'call' : 'missed',
           when: c.callStartTime || c.startTime || c.createdAt,
-          title: c.businessDisposition || c.callStatus || 'Call',
-          detail: [secs(c.talkDuration || c.durationSeconds) && `Talked ${secs(c.talkDuration || c.durationSeconds)}`, c.callerName].filter(Boolean).join(' · '),
+          title: c.direction === 'Inbound' ? (connected ? 'Client called us' : 'Missed call from the client') : c.businessDisposition || c.callStatus || 'Call',
+          detail: [timed && `Talked ${secs(c.durationSeconds)}`, c.callerName].filter(Boolean).join(' · '),
           note: c.remarks,
+          recording: c.hasRecording ? { id: c._id, phone: full.phone, at: c.startTime, recording: 'saved' } : null,
         };
       }),
       ...followups.map((f) => ({
@@ -128,7 +132,7 @@ export default function LeadPopup({
       })),
     ];
     return rows.filter((r) => r.when).sort((a, b) => new Date(b.when) - new Date(a.when));
-  }, [calls, followups, full.timeline, loaded.at]);
+  }, [calls, followups, full.timeline, full.phone, loaded.at]);
 
   if (!isOpen || !lead) return null;
 
@@ -223,7 +227,7 @@ export default function LeadPopup({
               <div className="mt-1 divide-y divide-paper-100">
                 <Detail icon={Phone} label="Mobile">
                   <span className="inline-flex items-center gap-2">
-                    <a href={`tel:${full.phone}`} className="font-medium text-ink-700 hover:underline tabular-nums">{full.phone || '—'}</a>
+                    <a href={`tel:${full.phone}`} onClick={(e) => { e.preventDefault(); if (onCall) onCall(full); else openCall({ phone: full.phone, name }); }} className="font-medium text-ink-700 hover:underline tabular-nums">{full.phone || '—'}</a>
                     {full.phone && (
                       <button type="button" onClick={copyPhone} aria-label="Copy mobile number" className="text-paper-400 hover:text-paper-700">
                         {copied ? <Check className="h-3.5 w-3.5 text-go-600" /> : <Copy className="h-3.5 w-3.5" />}
@@ -300,6 +304,7 @@ export default function LeadPopup({
                             </div>
                             {a.detail && <div className="text-xs text-paper-500">{a.detail}</div>}
                             {a.note && <p className="mt-1 whitespace-pre-line text-sm text-paper-700">{a.note}</p>}
+                            {a.recording && <div className="mt-1.5"><Recording call={a.recording} /></div>}
                             {a.link && <a href={a.link} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-700 hover:underline"><Play className="h-4 w-4" /> Listen (link works for a day)</a>}
                           </div>
                         </li>

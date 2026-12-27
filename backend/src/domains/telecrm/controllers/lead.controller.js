@@ -1,9 +1,7 @@
 const LeadService = require('../services/lead.service');
 const DistributionService = require('../services/distribution.service');
-const TelephonyService = require('../services/telephony.service');
 const auditService = require('../services/audit.service');
 const configurationService = require('../services/configuration.service');
-const callTrackingService = require('../services/callTracking.service');
 const queueManagementService = require('../services/queueManagement.service');
 const retryEngineService = require('../services/retryEngine.service');
 const slaManagementService = require('../services/slaManagement.service');
@@ -12,9 +10,11 @@ const liveStatusService = require('../services/liveStatus.service');
 const analyticsService = require('../services/analytics.service');
 const reportingService = require('../services/reporting.service');
 const qaService = require('../services/qa.service');
-const recordingService = require('../services/recording.service');
 const fraudDetectionService = require('../services/fraudDetection.service');
-const callLifecycle = require('../services/callLifecycle.service');
+const LeadActivity = require('../models/leadActivity.model');
+const callsService = require('../services/calls.service');
+const { MADE, CONNECTED_IF, TALK, MEASURED, tenDigits } = require('../services/callRules');
+const { callScope, managesCalls, seesAll } = require('../../../utils/callScope');
 const Lead = require('../models/lead.model');
 const LeadCall = require('../models/leadCall.model');
 const LeadFollowup = require('../models/leadFollowup.model');
@@ -36,6 +36,10 @@ const OUTCOMES = {
   'Not Reachable':  { connected: false, needsFollowup: false, status: 'Not Reachable' },
   'Wrong Number':   { connected: false, needsFollowup: false, status: 'Lost' },
 };
+
+// People whose calls this person may see, as a query on `field`.
+const whoseCalls = async (user, field = 'callerId') => { const ids = await callScope(user); return ids ? { [field]: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } } : {}; };
+const inScope = async (user, id) => { const ids = await callScope(user); return mongoose.isValidObjectId(id) && (!ids || ids.includes(String(id))); };
 
 const EXEC_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'];
 // Executives: leads assigned to or created by them. Others: their team's leads and pool leads.
@@ -135,8 +139,9 @@ class LeadController {
   // GET /api/telecrm/dashboard (Admin KPI dashboard)
   async getDashboardStats(req, res, next) {
     try {
-      const todayStart = new Date(); todayStart.setHours(0,0,0,0);
-      const todayEnd = new Date(); todayEnd.setHours(23,59,59,999);
+      const todayStart = new Date(`${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)}T00:00:00+05:30`);
+      const todayEnd = new Date(todayStart.getTime() + 864e5 - 1);
+      const madeToday = { ...(await whoseCalls(req.user)), ...MADE, startTime: { $gte: todayStart, $lte: todayEnd } };
 
       const [
         totalLeads, todayLeads, todayCalls, connectedCalls, busyCalls, 
@@ -144,10 +149,10 @@ class LeadController {
       ] = await Promise.all([
         Lead.countDocuments({ isDeleted: { $ne: true } }),
         Lead.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd }, isDeleted: { $ne: true } }),
-        LeadCall.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd } }),
-        LeadCall.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd }, callStatus: 'Connected' }),
-        LeadCall.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd }, callStatus: 'Busy' }),
-        LeadCall.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd }, callStatus: { $ne: 'Connected' } }),
+        LeadCall.countDocuments(madeToday),
+        LeadCall.countDocuments({ ...madeToday, $expr: CONNECTED_IF }),
+        LeadCall.countDocuments({ ...madeToday, callStatus: 'Busy' }),
+        LeadCall.countDocuments({ ...madeToday, $expr: { $not: [CONNECTED_IF] } }),
         Lead.countDocuments({ currentStatus: 'Interested', isDeleted: { $ne: true } }),
         Lead.countDocuments({ currentStatus: 'Qualified', isDeleted: { $ne: true } }),
         Lead.countDocuments({ currentStatus: 'Converted', isDeleted: { $ne: true } }),
@@ -156,8 +161,8 @@ class LeadController {
 
       // Top executive leaderboard
       const topExecs = await LeadCall.aggregate([
-        { $match: { createdAt: { $gte: todayStart, $lte: todayEnd }, callStatus: 'Connected' } },
-        { $group: { _id: '$callerId', callerName: { $first: '$callerName' }, callsCount: { $sum: 1 }, talkTimeSeconds: { $sum: '$durationSeconds' } } },
+        { $match: { ...madeToday, $expr: CONNECTED_IF } },
+        { $group: { _id: '$callerId', callerName: { $first: '$callerName' }, callsCount: { $sum: 1 }, talkTimeSeconds: { $sum: TALK } } },
         { $sort: { callsCount: -1 } },
         { $limit: 5 }
       ]);
@@ -295,67 +300,21 @@ class LeadController {
     }
   }
 
-  // POST /api/telecrm/calls/initiate
+  // POST /api/telecrm/calls/initiate: a call made from the person's own phone. This only writes it
+  // down; it never rings anybody. Company-number calls start at /calls/start.
   async initiateCall(req, res, next) {
     try {
-      const { calleePhone, leadId } = req.body;
-
-      // Lock lead if possible
-      try {
-        if (leadId) await queueManagementService.lockLead(leadId, req.user._id);
-      } catch (lErr) {
-        // Log or continue
-      }
-
-      const callRes = await TelephonyService.initiateCall({
-        callerPhone: req.user.phone || '9999999999',
-        calleePhone,
-        leadId,
-        callerId: req.user._id
-      });
-
-      let trackedCall = null;
-      try {
-        const leadDoc = leadId ? await Lead.findById(leadId).select('companyName contactPerson').lean() : null;
-        trackedCall = await LeadCall.create({
-          leadId: leadId || null,
-          callerId: req.user._id,
-          callerName: req.user.name || 'Executive',
-          calleePhone,
-          companyName: leadDoc?.companyName || leadDoc?.contactPerson || 'Customer',
-          provider: callRes?.provider || 'Mock Provider',
-          providerCallId: callRes?.providerCallId || `CALL-${Date.now()}`,
-          callStatus: 'Connected',
-          callLifecycleStage: 'Initiated',
-          stageTimestamps: { initiatedAt: new Date() },
-          callStartTime: new Date()
-        });
-        if (trackedCall) {
-          await callLifecycle.transitionStage({
-            callId: trackedCall._id,
-            newStage: 'Initiated',
-            timestamp: new Date(),
-            performedBy: req.user._id,
-            performedByName: req.user.name || 'Executive'
-          });
-        }
-      } catch (trackErr) {
-        console.warn('[LeadController] Call tracking initiation note:', trackErr.message);
-      }
-
+      const { calleePhone, leadId } = req.body || {};
+      let lead = null;
       if (leadId) {
-        await Lead.updateOne(
-          { _id: leadId },
-          { $set: { currentStatus: 'Calling', firstCalledAt: new Date() } }
-        );
+        lead = mongoose.isValidObjectId(leadId) ? await Lead.findById(leadId) : null;
+        if (!lead || lead.isDeleted || !(await canAccessLead(req.user, lead))) return res.status(404).json({ success: false, message: 'Lead not found.' });
+        try { await queueManagementService.lockLead(leadId, req.user._id); } catch { /* someone else may be on it; the call is still logged */ }
+        await Lead.updateOne({ _id: lead._id }, { $set: { currentStatus: 'Calling', firstCalledAt: lead.firstCalledAt || new Date() } });
       }
-
-      // Update executive live status
-      try {
-        await liveStatusService.updateStatus(req.user._id, req.user.name, 'Calling');
-      } catch (sErr) {}
-
-      res.json({ success: true, data: { ...callRes, callId: trackedCall?._id || callRes.callId } });
+      const call = await callsService.logOwnPhone(req.user, { phone: typeof calleePhone === 'string' ? calleePhone : lead?.phone, lead });
+      try { await liveStatusService.updateStatus(req.user._id, req.user.name, 'Calling'); } catch { /* only the live board */ }
+      res.json({ success: true, data: { callId: call._id } });
     } catch (err) {
       next(err);
     }
@@ -364,7 +323,8 @@ class LeadController {
   // POST /api/telecrm/calls/popup (After Call Disposition Popup)
   async saveCallDisposition(req, res, next) {
     try {
-      const { leadId, callStatus, durationSeconds, remarks, followupDate, followupTime, interested, needMeeting, needQuotation, convertToProspect, businessDisposition, acwSeconds, recordingUrl } = req.body;
+      const { leadId, callStatus, remarks, followupDate, followupTime, interested, needMeeting, needQuotation, convertToProspect, businessDisposition, acwSeconds } = req.body;
+      if (!mongoose.isValidObjectId(leadId)) return res.status(404).json({ success: false, message: 'Lead not found' });
 
       const lead = await Lead.findById(leadId);
       if (!lead) return res.status(404).json({ success: false, message: 'Lead not found' });
@@ -391,64 +351,27 @@ class LeadController {
         }
       }
 
-      const talkDur = durationSeconds || 30;
       const bDisp = businessDisposition || callStatus || 'Connected';
+      const known = LeadCall.schema.path('callStatus').enumValues;
+      const said = outcome ? (OUTCOMES[outcome].connected ? 'Connected' : outcome) : known.includes(callStatus) ? callStatus : 'Connected';
 
-      // 1. Create or Update Call Log
-      let callRecord = req.body.callId ? await LeadCall.findById(req.body.callId) : null;
+      // 1. Create or update the call. Only the caller's own call to this lead, whatever id was sent.
+      const own = { leadId, callerId: req.user._id };
+      let callRecord = mongoose.isValidObjectId(req.body.callId) ? await LeadCall.findOne({ ...own, _id: req.body.callId }) : null;
       if (!callRecord) {
-        callRecord = await LeadCall.findOne({ leadId, callerId: req.user._id, callLifecycleStage: { $in: ['Initiated', 'Ringing', 'Connected', 'Completed', 'Disposition Pending'] } }).sort({ createdAt: -1 });
+        callRecord = await LeadCall.findOne({ ...own, startTime: { $gte: new Date(Date.now() - 864e5) }, businessDisposition: null, callStatus: { $ne: 'Not Placed' }, callLifecycleStage: { $in: ['Initiated', 'Ringing', 'Connected', 'Completed', 'Disposition Pending'] } }).sort({ createdAt: -1 });
       }
-
-      if (callRecord) {
-        callRecord.callStatus = callStatus || 'Connected';
-        callRecord.durationSeconds = talkDur;
-        callRecord.talkDuration = talkDur;
-        callRecord.acwSeconds = acwSeconds || 0;
-        callRecord.remarks = remarks;
-        callRecord.interested = interested;
-        callRecord.needMeeting = needMeeting;
-        callRecord.needQuotation = needQuotation;
-        callRecord.convertedToProspect = convertToProspect || false;
-        callRecord.businessDisposition = bDisp;
-        if (recordingUrl) callRecord.recordingUrl = recordingUrl;
-        callRecord.endTime = new Date();
-        await callRecord.save();
-      } else {
-        callRecord = await LeadCall.create({
-          leadId,
-          callerId: req.user._id,
-          callerName: req.user.name,
-          calleePhone: lead.phone || 'No phone number',
-          companyName: lead.companyName,
-          callStatus: callStatus || 'Connected',
-          durationSeconds: talkDur,
-          talkDuration: talkDur,
-          acwSeconds: acwSeconds || 0,
-          remarks,
-          interested,
-          needMeeting,
-          needQuotation,
-          convertedToProspect: convertToProspect || false,
-          businessDisposition: bDisp,
-          recordingUrl: recordingUrl || null,
-          endTime: new Date()
-        });
+      if (!callRecord) callRecord = new LeadCall({ ...own, callerName: req.user.name, calleePhone: lead.phone || 'No phone number', phone10: tenDigits(lead.phone) || undefined, contactName: lead.contactPerson, companyName: lead.companyName, startTime: startedAt });
+      // The calling company measured this one, so the person cannot change its result or length.
+      if (!MEASURED.includes(callRecord.timeSource)) {
+        callRecord.set({ callStatus: said, timeSource: 'none', durationSeconds: 0, talkDuration: 0, endTime: startedAt });
       }
-
-      // State machine transition to Disposed
-      try {
-        await callLifecycle.transitionStage({
-          callId: callRecord._id,
-          newStage: 'Disposed',
-          timestamp: new Date(),
-          metadata: { talkDuration: talkDur, durationSeconds: talkDur },
-          performedBy: req.user._id,
-          performedByName: req.user.name
-        });
-      } catch (lcErr) {
-        console.warn('[LeadController] State machine transition warning:', lcErr.message);
-      }
+      callRecord.set({
+        acwSeconds: Number(acwSeconds) || 0, remarks, interested, needMeeting, needQuotation, convertedToProspect: convertToProspect || false,
+        businessDisposition: bDisp, callLifecycleStage: 'Disposed', 'stageTimestamps.disposedAt': startedAt,
+      });
+      await callRecord.save();
+      await LeadActivity.create({ leadId, performedBy: req.user._id, performedByName: req.user.name, activityType: 'CALL_DISPOSED', description: `Call result saved: ${bDisp}`, metadata: { callId: callRecord._id } });
 
       // 2. Schedule Followup if date provided
       if (followupDate) {
@@ -529,7 +452,7 @@ class LeadController {
 
       lead.timeline.push({
         type: 'CALL',
-        title: `Call Ended: ${bDisp} (${callStatus || 'Connected'})`,
+        title: `Call Ended: ${bDisp} (${callRecord.callStatus === 'Dialled' ? said : callRecord.callStatus})`,
         description: `${remarks || 'No note'}${req.body.lostReason ? ` | Reason: ${req.body.lostReason}` : ''}${req.body.nextAction ? ` | Next Action: ${req.body.nextAction}` : ''}${req.body.interestedLevel ? ` | Interest: ${req.body.interestedLevel}` : ''}`,
         performedBy: req.user._id,
         performedByName: req.user.name
@@ -558,41 +481,6 @@ class LeadController {
     }
   }
 
-  // GET /api/telecrm/calls/history
-  async getCallHistory(req, res, next) {
-    try {
-      const { employee, campaign, status, page = 1, limit = 25 } = req.query;
-      const query = {};
-
-      if (employee) query.callerId = employee;
-      if (status) query.callStatus = status;
-
-      const accessibleIds = await getAccessibleUserIds(req.user);
-      if (accessibleIds && !employee) {
-        query.callerId = { $in: accessibleIds };
-      }
-
-      const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
-      const [calls, total] = await Promise.all([
-        LeadCall.find(query)
-          .populate('leadId', 'contactPerson companyName leadNumber')
-          .sort({ createdAt: -1 })
-          .skip(skip)
-          .limit(parseInt(limit, 10))
-          .lean(),
-        LeadCall.countDocuments(query)
-      ]);
-
-      res.json({
-        success: true,
-        calls,
-        pagination: { total, page: parseInt(page, 10), limit: parseInt(limit, 10), pages: Math.ceil(total / parseInt(limit, 10)) }
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
-
   // GET /api/telecrm/leads/:id/activity
   // One lead with its calls and follow-ups, for the lead pop-up card.
   // Same visibility as the lead list: executives see leads assigned to or created by them;
@@ -604,14 +492,16 @@ class LeadController {
 
       const [calls, followups] = await Promise.all([
         LeadCall.find({ leadId: lead._id })
-          .select('callerName callStatus businessDisposition durationSeconds talkDuration remarks interested needMeeting needQuotation recordingUrl startTime callStartTime createdAt')
+          .select('callerName callStatus businessDisposition durationSeconds timeSource direction callerId recordingKey recordingUrl recordingState remarks interested needMeeting needQuotation startTime callStartTime createdAt')
           .sort({ createdAt: -1 }).limit(20).lean(),
         LeadFollowup.find({ leadId: lead._id })
           .select('userName followupDate followupTime scheduledAt remarks status type completedAt createdAt')
           .sort({ scheduledAt: -1, createdAt: -1 }).limit(20).lean(),
       ]);
 
-      res.json({ success: true, data: { lead, calls, followups } });
+      const canHear = await callScope(req.user);
+      const shown = calls.map(({ recordingKey, recordingUrl, ...c }) => ({ ...c, hasRecording: Boolean((recordingKey || recordingUrl) && (!canHear || canHear.includes(String(c.callerId)))) }));
+      res.json({ success: true, data: { lead, calls: shown, followups } });
     } catch (err) {
       next(err);
     }
@@ -707,8 +597,7 @@ class LeadController {
   async getReports(req, res, next) {
     try {
       const { type } = req.params;
-      const accessibleIds = await getAccessibleUserIds(req.user);
-      const matchScope = accessibleIds ? { callerId: { $in: accessibleIds.map(id => new (require('mongoose').Types.ObjectId)(String(id))) } } : {};
+      const matchScope = { ...(await whoseCalls(req.user)), ...MADE };
 
       if (type === 'source') {
         const data = await Lead.aggregate([
@@ -721,7 +610,7 @@ class LeadController {
       if (type === 'performance') {
         const data = await LeadCall.aggregate([
           { $match: matchScope },
-          { $group: { _id: '$callerId', callerName: { $first: '$callerName' }, totalCalls: { $sum: 1 }, connected: { $sum: { $cond: [{ $eq: ['$callStatus', 'Connected'] }, 1, 0] } }, avgTalkTime: { $avg: '$durationSeconds' } } }
+          { $group: { _id: '$callerId', callerName: { $first: '$callerName' }, totalCalls: { $sum: 1 }, connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } }, avgTalkTime: { $avg: { $cond: [{ $and: [CONNECTED_IF, { $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] }] }, '$durationSeconds', null] } } } }
         ]);
         return res.json({ success: true, data });
       }
@@ -834,11 +723,13 @@ class LeadController {
   async submitQaScore(req, res, next) {
     try {
       const { callId } = req.params;
+      const reviewed = mongoose.isValidObjectId(callId) && await LeadCall.findById(callId).select('callerId').lean();
+      if (!managesCalls(req.user) || !reviewed || String(reviewed.callerId) === String(req.user._id) || !await inScope(req.user, reviewed.callerId)) return res.status(404).json({ success: false, message: 'This call was not found.' });
       const data = await qaService.submitReview({
+        scores: req.body?.scores || {}, coachingNotes: req.body?.coachingNotes, actionItems: req.body?.actionItems,
         callId,
         reviewerId: req.user._id,
         reviewerName: req.user.name,
-        ...req.body
       });
       res.json({ success: true, data, message: 'QA review submitted.' });
     } catch (err) { next(err); }
@@ -847,6 +738,7 @@ class LeadController {
   async listQaReviews(req, res, next) {
     try {
       const { executiveId } = req.query;
+      if (executiveId && !await inScope(req.user, executiveId)) return res.status(403).json({ success: false, message: 'You can see your own team only.' });
       const data = await qaService.getReviewsForExecutive(executiveId || req.user._id);
       res.json({ success: true, data });
     } catch (err) { next(err); }
@@ -855,7 +747,7 @@ class LeadController {
   async getEodAnalytics(req, res, next) {
     try {
       const { date, format } = req.query;
-      const report = await reportingService.generateEodReport(date);
+      const report = await reportingService.generateEodReport(date, await callScope(req.user));
       if (format === 'csv') {
         const csv = reportingService.generateCsv(report.data);
         res.setHeader('Content-Type', 'text/csv');
@@ -868,6 +760,7 @@ class LeadController {
 
   async getAuditTrail(req, res, next) {
     try {
+      if (!seesAll(req.user)) return res.status(403).json({ success: false, message: 'Only the owner and admin can open this.' });
       const data = await auditService.getLogs(req.query);
       res.json({ success: true, data });
     } catch (err) { next(err); }
@@ -875,7 +768,7 @@ class LeadController {
 
   async listFraudAlerts(req, res, next) {
     try {
-      const data = await fraudDetectionService.getOpenAlerts();
+      const data = await fraudDetectionService.getOpenAlerts(managesCalls(req.user) ? await callScope(req.user) : []);
       res.json({ success: true, data });
     } catch (err) { next(err); }
   }
@@ -890,6 +783,7 @@ class LeadController {
       }
       const data = await analyticsService.getSimplifiedExecutiveReport({
         ...req.query,
+        allowed: await callScope(req.user),
         requestorRole: req.user.role,
         requestorId: req.user._id
       });
@@ -901,6 +795,7 @@ class LeadController {
 
   async getCeoFunnel(req, res, next) {
     try {
+      if (await callScope(req.user)) return res.status(403).json({ success: false, message: 'Only the owner and admin can open this.' });
       const data = await analyticsService.getCeoAndManagerAnalytics();
       res.json({ success: true, data });
     } catch (err) { next(err); }
@@ -909,6 +804,7 @@ class LeadController {
   async getExecutiveScorecard(req, res, next) {
     try {
       const targetId = req.query.executiveId || req.user._id;
+      if (!await inScope(req.user, targetId)) return res.status(403).json({ success: false, message: 'You can see your own team only.' });
       const data = await analyticsService.getExecutiveMetrics(targetId);
       res.json({ success: true, data });
     } catch (err) { next(err); }

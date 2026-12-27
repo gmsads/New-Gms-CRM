@@ -1,6 +1,7 @@
 // Confirmed jobs that are not this team's turn yet. Everything can be read, nothing can be done:
 // production waits for design, service waits for printing.
 import { useState } from 'react';
+import { dial } from '../../modules/calls/openCall';
 import { Lock, Palette, Printer, Wrench, Check, ChevronDown, Phone, MapPin, UserRound, Search } from 'lucide-react';
 
 const STEPS = [
@@ -71,7 +72,7 @@ function Row({ job, desk }) {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">{facts.map(([k, v]) => <div key={k}><dt className="text-xs text-paper-500">{k}</dt><dd className="text-ink-900">{v}</dd></div>)}</dl>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             {job.client?.name && <span className="inline-flex items-center gap-1.5 text-ink-900"><UserRound className="h-3.5 w-3.5 text-paper-400" aria-hidden="true" />{job.client.name}</span>}
-            {job.client?.phone && <a href={`tel:${job.client.phone}`} className="inline-flex items-center gap-1.5 text-ink-700 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden="true" />{job.client.phone}</a>}
+            {job.client?.phone && <a href={`tel:${job.client.phone}`} onClick={dial} className="inline-flex items-center gap-1.5 text-ink-700 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden="true" />{job.client.phone}</a>}
             {job.site && <span className="inline-flex items-start gap-1.5 text-ink-900"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-paper-400" aria-hidden="true" />{job.site}</span>}
           </div>
           {job.brief && <p className="whitespace-pre-line rounded-xl bg-white px-3 py-2 text-ink-900 ring-1 ring-paper-200">{job.brief}</p>}

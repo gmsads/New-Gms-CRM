@@ -16,6 +16,7 @@ const { madeBetween, visitDay } = require('../domains/field/visits/visitRules');
 const Quotation = require('../domains/sales/quotations/quotation.model');
 const Followup = require('../domains/sales/followups/followup.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
+const { MADE, connected: isConnected, talk: talkOf } = require('../domains/telecrm/services/callRules');
 const { PERFORMANCE_MANAGER_ROLES } = require('../utils/performanceScope');
 const { getTeamPerformance, cleanScope, visibleIds } = require('./dashboardSummary.service');
 const { activityRows } = require('./salesDailyReport.service');
@@ -42,7 +43,7 @@ async function latestWork(ids, start, until, now, canOrders) {
   const win = { $gte: start, $lt: end };
   const who = { $in: ids };
   const [calls, followups, quotes, orders, pays, prospects, met, visits] = await Promise.all([
-    LeadCall.find({ ...LIVE, callerId: who, startTime: win }).select('startTime durationSeconds callerId leadId').sort({ startTime: -1 }).limit(LATEST).populate('leadId', 'contactPerson companyName').lean(),
+    LeadCall.find({ ...LIVE, ...MADE, callerId: who, startTime: win }).select('startTime durationSeconds callStatus timeSource contactName companyName nameHidden callerId leadId').sort({ startTime: -1 }).limit(LATEST).populate('leadId', 'contactPerson companyName').lean(),
     Followup.find({ ...LIVE, status: 'Completed', completedAt: win, performedBy: who }).select('completedAt type outcome performedBy prospect').sort({ completedAt: -1 }).limit(LATEST).populate('prospect', 'name company').lean(),
     Quotation.find({ ...LIVE, executive: who, createdAt: win }).select('quotationId totalAmount createdAt executive prospect').sort({ createdAt: -1 }).limit(LATEST).populate('prospect', 'name company').lean(),
     !canOrders ? [] : Order.find({ ...LIVE, salesExec: who, status: { $nin: CANCELLED }, createdAt: win }).select('orderNumber grandTotal createdAt clientSnapshot salesExec').sort({ createdAt: -1 }).limit(LATEST).lean(),
@@ -60,7 +61,7 @@ async function latestWork(ids, start, until, now, canOrders) {
     Visit.find({ assignedTo: who, ...madeBetween(start, end) }).select('businessName clientName location status checkIn checkOut scheduledDate assignedTo').sort({ scheduledDate: -1 }).limit(LATEST).lean(),
   ]);
   return [
-    ...calls.map((c) => ({ at: c.startTime, kind: 'call', by: c.callerId, title: `Called ${c.leadId?.companyName || c.leadId?.contactPerson || 'a lead'}`, detail: c.durationSeconds ? `${Math.max(1, Math.round(c.durationSeconds / 60))} min` : 'Not connected' })),
+    ...calls.map((c) => ({ at: c.startTime, kind: 'call', by: c.callerId, title: `Called ${(!c.nameHidden && (c.leadId?.companyName || c.leadId?.contactPerson || c.companyName || c.contactName)) || 'a client'}`, detail: talkOf(c) ? `${Math.max(1, Math.round(talkOf(c) / 60))} min` : isConnected(c) ? 'Connected' : 'Not connected' })),
     ...followups.map((f) => ({ at: f.completedAt, kind: 'followup', by: f.performedBy, title: `Followed up with ${prospectOf(f.prospect)}`, detail: [f.type, f.outcome].filter(Boolean).join(', ') })),
     ...quotes.map((q) => ({ at: q.createdAt, kind: 'quotation', by: q.executive, title: `Quotation for ${prospectOf(q.prospect)}`, detail: q.quotationId || '', amount: canOrders ? q.totalAmount || 0 : null })),
     ...orders.map((o) => ({ at: o.createdAt, kind: 'order', by: o.salesExec, title: `Order from ${clientOf(o)}`, detail: o.orderNumber || '', amount: o.grandTotal || 0 })),

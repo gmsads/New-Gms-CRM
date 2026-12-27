@@ -128,8 +128,8 @@ export default function Integrations() {
         <CustomDialog key={preset ? `new-${preset.preset}` : current.provider} item={current} preset={preset} phone={user?.phone || ''} {...shared} onDelete={() => { setItems((all) => all.filter((i) => i.provider !== open)); close(); }}
           onChange={(d) => { change(d); setOpen(d.provider); }} />
       )}
-      {current && ['razorpay', 'ai', 'outpero'].includes(current.kind) && <AppDialog key={current.provider} item={current} {...shared} />}
-      {current && !['razorpay', 'ai', 'outpero', 'custom', 'elsewhere'].includes(current.kind) && <SourceDialog key={current.provider} item={current} {...shared} />}
+      {current && ['razorpay', 'ai', 'exotel', 'outpero'].includes(current.kind) && <AppDialog key={current.provider} item={current} {...shared} />}
+      {current && !['razorpay', 'ai', 'exotel', 'outpero', 'custom', 'elsewhere'].includes(current.kind) && <SourceDialog key={current.provider} item={current} {...shared} />}
     </div>
   );
 }

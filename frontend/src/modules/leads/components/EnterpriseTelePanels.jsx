@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { PhoneCall, Play, Pause, Star, CheckCircle, Clock, AlertTriangle, ShieldCheck, Download, Settings, RefreshCw, BarChart2, Users } from 'lucide-react';
+import { PhoneCall, Pause, Star, CheckCircle, Clock, AlertTriangle, ShieldCheck, Settings, RefreshCw, BarChart2, Users } from 'lucide-react';
 import leadApi from '../../../services/lead.api';
-import { assetUrl } from '../../../utils/assetUrl';
 
 export const LiveSessionBar = ({ token, onStatusChange }) => {
   // null until the saved status arrives; a person who hasn't started today is shown as Offline.
@@ -111,21 +110,10 @@ export const QaReviewModal = ({ isOpen, onClose, call, token }) => {
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h3 className="text-lg font-bold">QA Call Review Scoring</h3>
-            <p className="text-xs text-muted-foreground">Executive: {call.callerName} | Callee: {call.calleePhone}</p>
+            <p className="text-xs text-muted-foreground">Staff: {call.callerName}, client: {call.calleePhone}</p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600">✕</button>
         </div>
-
-        {call.recordingUrl && (
-          <div className="my-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-              <Play className="w-4 h-4 text-emerald-500 fill-current" /> Call Audio ({call.talkDuration || call.durationSeconds}s)
-            </span>
-            <a href={assetUrl(call.recordingUrl)} target="_blank" rel="noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1">
-              <Download className="w-3.5 h-3.5" /> Download Audio
-            </a>
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
           {Object.entries(scores).map(([key, val]) => (

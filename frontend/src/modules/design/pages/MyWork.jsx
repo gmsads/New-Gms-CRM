@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { dial } from '../../../modules/calls/openCall';
 import { useSearchParams, Link } from 'react-router-dom';
 import { RefreshCw, FileText, Clock, CheckSquare, Search, Download, Phone, MessageCircle, ChevronRight, CalendarClock, MessageSquarePlus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
@@ -285,7 +286,7 @@ const MyWork = () => {
               )}
               <div className="flex gap-2 border-t border-paper-100 p-3">
                 <button type="button" onClick={() => setRemarkKey(`${srv.orderId}-${srv.itemIndex}`)} aria-label="Add a remark" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-700 ring-1 ring-paper-200"><MessageSquarePlus className="h-4 w-4" /></button>
-                {hasPhone(srv.clientPhone) && <a href={`tel:${srv.clientPhone}`} aria-label="Call client" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-700 ring-1 ring-paper-200"><Phone className="h-4 w-4" /></a>}
+                {hasPhone(srv.clientPhone) && <a href={`tel:${srv.clientPhone}`} onClick={dial} aria-label="Call client" className="flex h-10 w-10 items-center justify-center rounded-xl text-ink-700 ring-1 ring-paper-200"><Phone className="h-4 w-4" /></a>}
                 {hasPhone(srv.clientPhone) && <a href={`https://wa.me/${(srv.clientPhone || '').replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp client" className="flex h-10 w-10 items-center justify-center rounded-xl text-go-700 ring-1 ring-paper-200"><MessageCircle className="h-4 w-4" /></a>}
                 <Link to={`/design/services/${srv.orderId}/${srv.itemIndex}`} className="flex h-10 flex-1 items-center justify-center rounded-xl bg-ink-700 text-sm font-semibold text-white">
                   {activeTab === 'assigned' ? 'Open and start' : 'Open job'}
@@ -337,7 +338,7 @@ const MyWork = () => {
                       <p className="text-xs text-slate-500">{srv.companyName}</p>
                       {hasPhone(srv.clientPhone) && (
                         <div className="mt-1.5 flex gap-1.5">
-                          <a href={`tel:${srv.clientPhone}`} title="Call client" aria-label="Call client" className="flex h-7 w-7 items-center justify-center rounded-full bg-ink-50 text-ink-700 hover:bg-ink-100"><Phone className="h-3.5 w-3.5" /></a>
+                          <a href={`tel:${srv.clientPhone}`} onClick={dial} title="Call client" aria-label="Call client" className="flex h-7 w-7 items-center justify-center rounded-full bg-ink-50 text-ink-700 hover:bg-ink-100"><Phone className="h-3.5 w-3.5" /></a>
                           <a href={`https://wa.me/${(srv.clientPhone || '').replace(/\D/g, '')}`} target="_blank" rel="noreferrer" title="WhatsApp client" aria-label="WhatsApp client" className="flex h-7 w-7 items-center justify-center rounded-full bg-go-50 text-go-700 hover:bg-go-100"><MessageCircle className="h-3.5 w-3.5" /></a>
                         </div>
                       )}

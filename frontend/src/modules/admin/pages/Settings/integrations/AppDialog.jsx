@@ -1,4 +1,4 @@
-// Setting up Razorpay, Outpero, Claude and ChatGPT.
+// Setting up Razorpay, Exotel, Outpero, Claude and ChatGPT.
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../../../../services/api';
@@ -9,12 +9,14 @@ import { Badge, CopyBox, Dialog, Field, Note, RecentLog, Section, Spin, Steps, S
 const startOf = (item) => {
   const c = item.config;
   if (item.kind === 'razorpay') return { keyId: c.keyId, keySecret: '', options: c.options };
+  if (item.kind === 'exotel') return { sid: c.sid, apiKey: '', apiToken: '', region: c.region, number: c.number, options: c.options };
   if (item.kind === 'ai') return { key: '', model: c.model, use: c.chosen };
   return { leadUrl: c.leadUrl, leadSecret: '', signSecret: '', noSigning: false, options: c.options };
 };
 const REMOVE = {
   razorpay: 'New payment links cannot be made, and payments on links already sent will not be added by themselves.',
   outpero: 'The AI will stop calling your leads, and results will not come back.',
+  exotel: 'Staff will call from their own phones, without recording or talk time. Saved recordings stay.',
   ai: 'The saved key is deleted. If it is answering on WhatsApp now, automatic replies stop.',
 };
 const HOURS = Array.from({ length: 25 }, (_, h) => [h, h === 0 || h === 24 ? 'Midnight' : h === 12 ? '12 noon' : h < 12 ? `${h} am` : `${h - 12} pm`]);
@@ -131,7 +133,43 @@ function Outpero({ item, form, set, opt, on, sources }) {
   );
 }
 
-const PART = { razorpay: Razorpay, ai: Ai, outpero: Outpero };
+function Exotel({ item, form, set, opt, on }) {
+  const c = item.config; const o = form.options;
+  const add = (id) => id && opt({ backup: [...o.backup.filter((x) => x !== id), id].slice(0, 5) });
+  return (
+    <>
+      <Section title="Your Exotel account" hint="In Exotel, open Settings, then API Settings. Your own staff phone numbers come from their CRM profiles.">
+        <Field label="Account SID" value={form.sid} onChange={(e) => set({ sid: e.target.value })} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="API key" secret saved={c.apiKeySet} value={form.apiKey} onChange={(e) => set({ apiKey: e.target.value })} />
+          <Field label="API token" secret saved={c.apiTokenSet} value={form.apiToken} onChange={(e) => set({ apiToken: e.target.value })} />
+          <Field label="Company number (ExoPhone)" inputMode="tel" value={form.number} onChange={(e) => set({ number: e.target.value })} hint="Clients see this number" />
+          <label className="block text-sm font-medium text-slate-700">Account is in
+            <select value={form.region} onChange={(e) => set({ region: e.target.value })} className={`mt-1 ${input}`}><option value="mumbai">Mumbai</option><option value="singapore">Singapore</option></select>
+          </label>
+        </div>
+      </Section>
+      <Section title="Recording">
+        <Switch label="Record calls" hint="Admin hears every call, managers their own team, staff their own." on={o.record} onChange={(v) => opt({ record: v })} />
+        <Switch label="Say “This call is being recorded” first" hint="Both sides hear it when the call connects" on={o.announce} onChange={(v) => opt({ announce: v })} />
+        {o.record && !o.announce && <Tip>Without the message, clients do not know they are recorded. Ask your legal adviser before you turn it off.</Tip>}
+      </Section>
+      <Section title="When a client calls the company number" hint="It rings the staff member who last called that client. If there is nobody, it rings these people.">
+        {o.backup.length > 0 && <ul className="flex flex-wrap gap-2">{o.backup.map((id) => <li key={id}><button type="button" onClick={() => opt({ backup: o.backup.filter((x) => x !== id) })} className={`${quiet} !rounded-full`} aria-label={`Remove ${c.staff.find((s) => s.id === id)?.name || 'former staff'}`}>{c.staff.find((s) => s.id === id)?.name || 'Former staff'} <span aria-hidden="true">×</span></button></li>)}</ul>}
+        {o.backup.length < 5 && <select aria-label="Add a person" value="" onChange={(e) => add(e.target.value)} className={input}><option value="">Add a person</option>{c.staff.filter((s) => !o.backup.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+      </Section>
+      {on && (
+        <Section title="Connect incoming calls" hint="Calling out works without this. Do it once in Exotel, under App Bazaar.">
+          <CopyBox label="Link 1: who to ring" value={`${API}${c.path}`} />
+          <CopyBox label="Link 2: how it ended" value={`${API}${c.endedPath}`} />
+          <Steps list={['Make a new app (flow) in Exotel and add the Connect applet.', 'In Connect, choose to get the numbers from a URL, and paste link 1.', 'After Connect, add a Passthru applet, both for “conversation ends” and for “nobody answers”. Paste link 2 and choose async.', 'Save the flow, then assign it to your company number (ExoPhone).']} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+const PART = { razorpay: Razorpay, ai: Ai, outpero: Outpero, exotel: Exotel };
 
 export default function AppDialog({ item, token, onChange, onRefresh, onClose }) {
   const [form, setForm] = useState(() => startOf(item));
@@ -155,7 +193,7 @@ export default function AppDialog({ item, token, onChange, onRefresh, onClose })
     } catch (e) { setNote({ bad: true, text: e.message }); }
     setBusy('');
   };
-  const save = (e) => { e.preventDefault(); send('save', 'connect', form); };
+  const save = (e) => { e.preventDefault(); send('save', 'connect', item.kind === 'exotel' ? { ...form, apiBase: new URL(API, window.location.origin).href } : form); };
   const set = (change) => { setNote(null); setForm((f) => ({ ...f, ...change })); };
   const opt = (change) => { setNote(null); setForm((f) => ({ ...f, options: { ...f.options, ...change } })); };
 
@@ -164,7 +202,7 @@ export default function AppDialog({ item, token, onChange, onRefresh, onClose })
       <Note note={note} />
       {asking ? (
         <div className="space-y-3">
-          <p className="text-sm text-slate-700">{asking === 'off' ? `Disconnect ${item.title}? ${REMOVE[item.kind]}` : `Make a new ${item.kind === 'razorpay' ? 'webhook secret' : 'results link'}? The old one stops working at once, so you must replace it in ${item.title}.`}</p>
+          <p className="text-sm text-slate-700">{asking === 'off' ? `Disconnect ${item.title}? ${REMOVE[item.kind]}` : `Make a new ${item.kind === 'razorpay' ? 'webhook secret' : item.kind === 'exotel' ? 'pair of links' : 'results link'}? The old one stops working at once, so you must replace it in ${item.title}.`}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => (asking === 'off' ? send('off', 'disconnect') : send('link', 'connect', { newLink: true }, true))} className={`${btn} bg-red-600 text-white hover:bg-red-700`}>{asking === 'off' ? 'Disconnect' : 'Make a new one'}</button>
             <button type="button" onClick={() => setAsking('')} className={quiet}>Cancel</button>
@@ -174,7 +212,7 @@ export default function AppDialog({ item, token, onChange, onRefresh, onClose })
         <div className="flex flex-wrap gap-2">
           <button type="submit" form="app-form" disabled={Boolean(busy) || (on && !dirty)} className={main}>{busy === 'save' && <Spin />}{busy === 'save' ? 'Checking…' : on ? 'Save changes' : 'Connect'}</button>
           {on && item.kind !== 'ai' && <button type="button" disabled={Boolean(busy)} onClick={() => send('toggle', 'toggle', { isActive: !item.isActive }, true)} className={quiet}>{item.isActive ? 'Turn off' : 'Turn on'}</button>}
-          {on && item.config.path && <button type="button" disabled={Boolean(busy)} onClick={() => setAsking('link')} className={quiet}>{item.kind === 'razorpay' ? 'New webhook secret' : 'New results link'}</button>}
+          {on && item.config.path && <button type="button" disabled={Boolean(busy)} onClick={() => setAsking('link')} className={quiet}>{item.kind === 'razorpay' ? 'New webhook secret' : item.kind === 'exotel' ? 'New links' : 'New results link'}</button>}
           {on && <button type="button" disabled={Boolean(busy)} onClick={() => setAsking('off')} className={danger}>Disconnect</button>}
         </div>
       )}

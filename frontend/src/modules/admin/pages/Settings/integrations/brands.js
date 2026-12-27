@@ -6,7 +6,7 @@ export const COLOURS = { blue: '#2559A7', green: '#18794D', gold: '#92520E', red
 export const BRANDS = {
   INDIAMART_LEADS: { colour: '#2E3192' }, TRADEINDIA: { colour: '#B3261E' }, JUSTDIAL: { colour: '#B34700' }, SULEKHA: { colour: '#8A5A00' },
   FACEBOOK_LEAD_ADS: { colour: '#0B5FCC' }, GOOGLE_ADS: { colour: '#1A66D6' }, WEBSITE: { colour: '#0F6F7C', icon: Globe },
-  RAZORPAY: { colour: '#0C2451' }, CLAUDE: { colour: '#B0532F' }, CHATGPT: { colour: '#0B7A5C' }, OUTPERO: { colour: '#5B3FA0', icon: PhoneCall }, WHATSAPP: { colour: '#12805C', icon: MessageCircle },
+  RAZORPAY: { colour: '#0C2451' }, CLAUDE: { colour: '#B0532F' }, CHATGPT: { colour: '#0B7A5C' }, OUTPERO: { colour: '#5B3FA0', icon: PhoneCall }, EXOTEL: { colour: '#1F5FA8', icon: PhoneCall }, WHATSAPP: { colour: '#12805C', icon: MessageCircle },
   slack: { colour: '#5A2A5C' }, googlechat: { colour: '#0B7A43', icon: MessageSquare }, zapier: { colour: '#B83A00' }, make: { colour: '#6D28C9' }, pabbly: { colour: '#167A6B' },
   calling: { colour: '#A8326E', icon: PhoneCall }, receive: { colour: '#0F6F7C', icon: Inbox }, send: { colour: '#252A3C', icon: Workflow }, blank: { colour: '#2559A7', icon: Plus },
 };
@@ -35,4 +35,4 @@ export const PRESETS = [
   { preset: 'receive', group: 'leads', title: 'Any other lead source', desc: 'Get a private link. Whatever is sent to it becomes a lead.', colour: 'teal', name: '', receive: true },
   { preset: 'blank', group: 'own', title: 'Build your own', desc: 'Connect any service that has a web address and a key. You choose the fields.', colour: 'blue', name: '', send: { fields: lead('name', 'phone') } },
 ];
-export const WORDS = { FACEBOOK_LEAD_ADS: 'facebook instagram', GOOGLE_ADS: 'youtube', CHATGPT: 'gpt openai', CLAUDE: 'anthropic', RAZORPAY: 'upi payment', OUTPERO: 'voice calling ai call phone', zapier: 'google sheets gmail excel', blank: 'api webhook custom', calling: 'exotel voice ai', receive: 'webhook custom' };
+export const WORDS = { FACEBOOK_LEAD_ADS: 'facebook instagram', GOOGLE_ADS: 'youtube', CHATGPT: 'gpt openai', CLAUDE: 'anthropic', RAZORPAY: 'upi payment', OUTPERO: 'voice calling ai call phone', EXOTEL: 'calling dialer company number recording ivr phone', zapier: 'google sheets gmail excel', blank: 'api webhook custom', calling: 'exotel voice ai', receive: 'webhook custom' };

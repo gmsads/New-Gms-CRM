@@ -1,6 +1,7 @@
 /**
  * appWebhook.controller.js
- * Messages from Razorpay (a payment link was paid) and Outpero (an AI call ended).
+ * Messages from Razorpay (a payment link was paid), Outpero (an AI call ended)
+ * and Exotel (a phone call was answered, ended, or is coming in).
  * Checked, saved, answered, and only then worked on.
  */
 const { save } = require('../../domains/integration/leadIntake.service');
@@ -37,3 +38,17 @@ exports.outpero = async (req, res) => {
   } catch (err) { if (!res.headersSent) failed(res, err); }
   return undefined;
 };
+
+// Exotel does not sign its messages, so the private part of the link is what proves them.
+const exotel = (work) => async (req, res) => {
+  try {
+    const ok = await open(res, 'EXOTEL', 'hookSecret');
+    if (!ok) return undefined;
+    if (!same(req.params.secret, ok.secret)) return res.status(404).json({ message: 'Not found.' });
+    return res.status(200).json(await work({ ...req.query, ...(req.body && typeof req.body === 'object' ? req.body : {}) }, ok.doc) || { status: 'ok' });
+  } catch (err) { return failed(res, err); }
+};
+const calls = require('../../domains/telecrm/services/calls.service');
+exports.exotelStatus = exotel((d) => calls.onStatus(d));
+exports.exotelIncoming = exotel((d, doc) => calls.onIncoming(d, doc));
+exports.exotelEnded = exotel((d) => calls.onIncomingEnded(d));

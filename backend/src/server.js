@@ -58,6 +58,8 @@ const startServer = async () => {
   try { require('./domains/integration/leadIntake.service').start(); } catch (err) { console.error('[Lead sources] Did not start:', err.message); }
   try { require('./domains/integration/outbox.service').start(); } catch (err) { console.error('[Integrations] Did not start:', err.message); }
 
+  try { require('./domains/telecrm/services/calls.service').startWorker(); } catch (err) { console.error('[Calls] Did not start:', err.message); }
+
   // 5. Output Clean Startup Summary
   const cacheFactory = require('./services/cache/cacheFactory');
   const queueFactory = require('./services/queues/queueFactory');

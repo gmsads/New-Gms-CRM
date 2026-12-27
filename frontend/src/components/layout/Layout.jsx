@@ -5,6 +5,7 @@ import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import useTableCards from './useTableCards';
 import ClientLedgerHost from '../clientLedger/ClientLedgerHost';
+import CallHost from '../../modules/calls/CallHost';
 import CheckInBar from './CheckInBar';
 
 const PageLoader = () => (
@@ -16,7 +17,7 @@ const PageLoader = () => (
 
 const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, user } = useAuth();
   const mainRef = useRef(null);
   useTableCards(mainRef);
 
@@ -48,6 +49,8 @@ const Layout = () => {
       </div>
       {/* Client ledger pop-up, opened from any list via openClientLedger() */}
       <ClientLedgerHost />
+      {/* Every Call button in the CRM, the dialpad, and what is asked after a call */}
+      {!['AGENT', 'VENDOR', 'CLIENT'].includes(user?.role) && <CallHost />}
     </div>
   );
 };

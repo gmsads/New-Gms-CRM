@@ -25,3 +25,6 @@ Thumbs.db
 backend/public/uploads/
 
 wacrm-audit-temp/
+
+# Call recordings saved on this computer (never public, never in git)
+backend/private-files/

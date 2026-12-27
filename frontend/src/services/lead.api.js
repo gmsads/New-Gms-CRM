@@ -27,7 +27,6 @@ export const leadApi = {
   // Telephony & Disposition
   initiateCall: (calleePhone, leadId, token) => api.post('/telecrm/calls/initiate', { calleePhone, leadId }, token),
   saveCallDisposition: (data, token) => api.post('/telecrm/calls/popup', data, token),
-  getCallHistory: (params, token) => api.get(`/telecrm/calls/history?${new URLSearchParams(params)}`, token),
   
   // Campaigns
   listCampaigns: (token) => api.get('/telecrm/campaigns', token),

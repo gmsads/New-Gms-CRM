@@ -24,7 +24,7 @@ const { performanceUserIds } = require('../utils/performanceScope');
 const { CANCELLED, DAY_MS } = require('./orderAttention');
 const { isLate, lateMinutes } = require('./lateness');
 // Same rule as the performance score: a call counts as connected from this many seconds.
-const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
+const { MADE, CONNECTED_IF, TALK, connected: isConnected, talk: talkOf } = require('../domains/telecrm/services/callRules');
 
 const SALES_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'TELECALLER', 'TELE_SALES', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 const INACTIVE = ['INACTIVE', 'SUSPENDED', 'TERMINATED'];
@@ -67,12 +67,12 @@ async function activityRows(ids, start, end, now = new Date()) {
   const win = { $gte: start, $lt: end };
   const [calls, meetings, quotes, orders, cash, prospects, visits, fuDone, fuMissed] = await Promise.all([
     LeadCall.aggregate([
-      { $match: { ...LIVE, callerId: { $in: ids }, startTime: win } },
+      { $match: { ...LIVE, ...MADE, callerId: { $in: ids }, startTime: win } },
       {
         $group: {
           _id: '$callerId', calls: { $sum: 1 },
-          connected: { $sum: { $cond: [{ $gte: [{ $ifNull: ['$durationSeconds', 0] }, CONNECTED_SECS] }, 1, 0] } },
-          talk: { $sum: { $ifNull: ['$durationSeconds', 0] } },
+          connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } },
+          talk: { $sum: TALK },
           interested: { $sum: { $cond: ['$interested', 1, 0] } },
           first: { $min: '$startTime' }, last: { $max: '$startTime' },
         },
@@ -223,7 +223,7 @@ exports.getSalesDailyReport = async (viewer, dateKey, employee, now = new Date()
 
 async function timelineFor(uid, win, start, end, dueBefore, att) {
   const [calls, meetings, fuDone, fuMissed, quotes, orders, pays, prospects, visits] = await Promise.all([
-    LeadCall.find({ ...LIVE, callerId: uid, startTime: win }).select('startTime callStatus durationSeconds interested needMeeting leadId').sort({ startTime: 1 }).limit(300)
+    LeadCall.find({ ...LIVE, ...MADE, callerId: uid, startTime: win }).select('startTime callStatus timeSource contactName durationSeconds interested needMeeting leadId').sort({ startTime: 1 }).limit(300)
       .populate('leadId', 'contactPerson companyName').lean(),
     Appointment.find({ ...LIVE, date: win, $or: [{ assignedTo: uid }, { assignedTo: null, createdBy: uid }, { assignedTo: { $exists: false }, createdBy: uid }] })
       .select('businessName contactPerson date time status venue meetingType remark assigneeRemark closingRemark createdAt').lean(),
@@ -253,8 +253,8 @@ async function timelineFor(uid, win, start, end, dueBefore, att) {
     const k = h.getTime();
     if (!hours.has(k)) hours.set(k, { at: c.startTime, n: 0, connected: 0, talk: 0, interested: 0, names: [] });
     const g = hours.get(k);
-    g.n += 1; g.talk += c.durationSeconds || 0;
-    if ((c.durationSeconds || 0) >= CONNECTED_SECS) g.connected += 1;
+    g.n += 1; g.talk += talkOf(c);
+    if (isConnected(c)) g.connected += 1;
     if (c.interested) { g.interested += 1; g.names.push(c.leadId?.companyName || c.leadId?.contactPerson || 'a lead'); }
   });
   hours.forEach((g) => ev.push({

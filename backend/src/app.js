@@ -82,8 +82,12 @@ const uploadsStatic = express.static(fileStore.PUBLIC_UPLOADS, {
   dotfiles: 'deny',
   setHeaders: (res, filePath) => fileStore.setSafeHeaders(res, filePath),
 });
+app.use(['/uploads', '/api/uploads'], fileStore.closePrivate); // call recordings are never public
 app.use('/uploads', uploadsStatic, fileStore.serveFromBucket);
 app.use('/api/uploads', uploadsStatic, fileStore.serveFromBucket);
+
+// The "this call is recorded" message, which Exotel plays to both sides.
+app.get('/api/audio/call-recorded.wav', (req, res) => res.sendFile(path.join(__dirname, '../assets/call-recorded.wav'), { maxAge: '1d' }));
 
 // ── Health check ────────────────────────────────────────────────────────────
 app.get('/', (req, res) => res.json({ status: 'GMS CRM API running', time: new Date() }));

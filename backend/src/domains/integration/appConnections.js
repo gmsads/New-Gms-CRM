@@ -1,6 +1,6 @@
 /**
  * appConnections.js
- * Setting up Razorpay, Outpero, Claude and ChatGPT from Settings > Integrations.
+ * Setting up Razorpay, Exotel, Outpero, Claude and ChatGPT from Settings > Integrations.
  * Each entry: view() for the page, connect() to check and save, toggle(), disconnect().
  * Details that do not work never replace details that do.
  */
@@ -8,6 +8,9 @@ const crypto = require('crypto');
 const IntegrationRegistry = require('./models/integrationRegistry.model');
 const razorpay = require('./razorpay.service');
 const outpero = require('./outpero.service');
+const exotel = require('../telecrm/services/exotel.service');
+const { tenDigits, isMobile } = require('../telecrm/services/callRules');
+const User = require('../users/user.model');
 const { APPS } = require('./leadIntake.service');
 const { LEAD_SOURCES } = require('./leadSources');
 const { FIELDS, EVENTS } = require('./crmEvents');
@@ -123,7 +126,53 @@ const OUTPERO = {
   },
 };
 
-for (const [provider, app] of Object.entries({ RAZORPAY, OUTPERO })) {
+const STAFF = { status: { $in: ['ACTIVE', 'PROBATION'] }, role: { $nin: ['AGENT', 'VENDOR', 'CLIENT'] } };
+const EXOTEL = {
+  async view() {
+    const doc = await load('EXOTEL'); const c = doc?.config || {};
+    const hook = decrypt(c.hookSecret);
+    const staff = (await User.find(STAFF).select('name role phone').sort({ name: 1 }).lean()).filter((u) => isMobile(tenDigits(u.phone))).map((u) => ({ id: String(u._id), name: u.name, role: u.role }));
+    return frame('EXOTEL', doc, Boolean(c.sid && isEncrypted(c.apiKey) && isEncrypted(c.apiToken)), {
+      group: 'calling', kind: 'exotel', title: 'Exotel', desc: 'Call clients from the company number. Calls are timed and recorded.',
+      keyUnreadable: isEncrypted(c.apiKey) && !decrypt(c.apiKey),
+      config: {
+        path: hook ? `/webhooks/apps/exotel/${hook}/incoming` : '', endedPath: hook ? `/webhooks/apps/exotel/${hook}/ended` : '',
+        sid: c.sid || '', number: c.number || '', region: c.region || 'mumbai', apiKeySet: isEncrypted(c.apiKey), apiTokenSet: isEncrypted(c.apiToken), options: exotel.options(doc), staff,
+      },
+    });
+  },
+  async connect(b) {
+    const doc = await load('EXOTEL'); const old = doc?.config || {};
+    const sid = text(b.sid, 100) || old.sid || ''; const region = text(b.region, 20) || old.region || '';
+    if (!/^[\w-]{2,100}$/.test(sid)) throw no('Enter the Account SID from Exotel. It has letters and numbers only.');
+    if (!Object.hasOwn(exotel.HOSTS, region)) throw no('Choose Mumbai or Singapore.');
+    const typed = text(b.number, 30); const number = typed ? tenDigits(typed) : old.number || '';
+    if (!number) throw no('Enter the 10-digit company number you got from Exotel (the ExoPhone).');
+    const sameAccount = sid === old.sid;
+    const apiKey = text(b.apiKey, 200) || (sameAccount ? decrypt(old.apiKey) : ''); const apiToken = text(b.apiToken, 200) || (sameAccount ? decrypt(old.apiToken) : '');
+    if (!apiKey || !apiToken) throw no('Enter the API key and the API token.');
+    const g = b.options || {}; const options = { ...exotel.options(doc) };
+    for (const k of ['record', 'announce']) if (typeof g[k] === 'boolean') options[k] = g[k];
+    if (Array.isArray(g.backup)) {
+      const ids = g.backup.filter((id) => /^[a-f\d]{24}$/i.test(id)).slice(0, 5);
+      const known = (await User.find({ ...STAFF, _id: { $in: ids } }).select('_id').lean()).map((u) => String(u._id));
+      options.backup = ids.map(String).filter((id) => known.includes(id));
+    }
+    // Exotel reports each call to this address, so it has to be reachable from the internet.
+    let apiBase = old.apiBase || '';
+    if (text(b.apiBase, 300) || !apiBase) {
+      try { const u = parseAddress(process.env.PUBLIC_API_URL || text(b.apiBase, 300)); apiBase = `${u.origin}${u.pathname.replace(/\/$/, '')}`; } catch { throw no('Exotel can only report calls to a public https address. Set this up from the live CRM.'); }
+    }
+    if (!sameAccount || region !== old.region || text(b.apiKey) || text(b.apiToken) || doc?.status !== 'CONNECTED') await exotel.checkKeys({ sid, region, apiKey, apiToken });
+    await store('EXOTEL', {
+      config: { sid, region, number, apiKey: encrypt(apiKey), apiToken: encrypt(apiToken), apiBase, hookSecret: decrypt(old.hookSecret) && b.newLink !== true ? old.hookSecret : newSecret(), options },
+      status: 'CONNECTED', 'state.lastError': '', ...(doc?.status !== 'CONNECTED' && { isActive: true }),
+    });
+    return b.newLink === true ? 'New links made. Replace both links in your Exotel flow now.' : 'Saved. Exotel accepted your details. Make one call to your own second phone to check the number.';
+  },
+};
+
+for (const [provider, app] of Object.entries({ RAZORPAY, OUTPERO, EXOTEL })) {
   app.toggle = (isActive) => store(provider, { isActive });
   app.disconnect = () => store(provider, { config: {}, state: {}, status: 'NOT_CONNECTED', isActive: false });
 }
@@ -177,6 +226,7 @@ const CARDS = {
   RAZORPAY,
   CLAUDE: aiApp('CLAUDE', 'claude', 'Claude', 'Answers your clients on WhatsApp, using your own Claude key.'),
   CHATGPT: aiApp('CHATGPT', 'openai', 'ChatGPT', 'Answers your clients on WhatsApp, using your own OpenAI key.'),
+  EXOTEL,
   OUTPERO,
 };
 const sourceNames = () => [...new Set(Object.values(LEAD_SOURCES).map((s) => s.source).concat('Instagram'))];

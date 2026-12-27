@@ -22,13 +22,14 @@ export function statusOf(item) {
   if (item.kind === 'ai') return item.isActive ? { ...GOOD, label: 'Answering on WhatsApp' } : { ...GOOD, label: 'Key saved' };
   if (!item.isActive) return { ...PLAIN, label: 'Off', Icon: PauseCircle };
   if (item.test) return { label: 'Test mode', tone: 'text-amber-800 bg-amber-50', Icon: AlertTriangle };
-  if (item.lastLeadAt || ['pull', 'razorpay', 'outpero', 'custom'].includes(item.kind)) return { ...GOOD, label: 'Connected' };
+  if (item.lastLeadAt || ['pull', 'razorpay', 'outpero', 'exotel', 'custom'].includes(item.kind)) return { ...GOOD, label: 'Connected' };
   return { label: 'Waiting for first enquiry', tone: 'text-sky-800 bg-sky-50', Icon: Circle };
 }
 export function detailOf(item) {
   if (item.keyUnreadable) return 'A saved key cannot be read. Enter it again.';
   if (item.lastError) return item.lastError;
   if (item.kind === 'razorpay') return item.lastLeadAt ? `Last payment message ${when(item.lastLeadAt)}` : '';
+  if (item.kind === 'exotel' && item.lastSentAt) return `Last call ${when(item.lastSentAt)}`;
   if (item.lastSentAt) return `Last sent ${when(item.lastSentAt)}`;
   if (item.lastLeadAt) return `Last enquiry ${when(item.lastLeadAt)}`;
   if (item.lastCheckAt) return `Last checked ${when(item.lastCheckAt)}`;

@@ -1,16 +1,16 @@
 const LeadCall = require('../models/leadCall.model');
-const Lead = require('../models/lead.model');
+const { MADE, connected: isConnected, talk: talkOf, measured } = require('./callRules');
 const WorkingSession = require('../models/workingSession.model');
 const { today: localDay } = require('./liveStatus.service');
 
 class ReportingService {
-  async generateEodReport(dateStr) {
-    const targetDate = dateStr || localDay();
-    const startOfDay = new Date(targetDate + 'T00:00:00.000Z');
-    const endOfDay = new Date(targetDate + 'T23:59:59.999Z');
+  async generateEodReport(dateStr, ids = null) {
+    const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(dateStr || '') ? dateStr : localDay();
+    const startOfDay = new Date(targetDate + 'T00:00:00.000+05:30');
+    const endOfDay = new Date(targetDate + 'T23:59:59.999+05:30');
 
-    const sessions = await WorkingSession.find({ date: targetDate }).lean();
-    const calls = await LeadCall.find({ createdAt: { $gte: startOfDay, $lte: endOfDay } }).lean();
+    const sessions = await WorkingSession.find({ date: targetDate, ...(ids && { userId: { $in: ids } }) }).lean();
+    const calls = await LeadCall.find({ ...MADE, callerId: ids ? { $in: ids } : { $ne: null }, createdAt: { $gte: startOfDay, $lte: endOfDay } }).lean();
 
     const executiveMap = {};
 
@@ -56,9 +56,9 @@ class ReportingService {
 
       const entry = executiveMap[uid];
       entry.callsAttempted++;
-      if (c.callStatus === 'Connected') {
+      if (isConnected(c)) {
         entry.connected++;
-        entry.totalTalkTime += (c.talkDuration || c.durationSeconds || 0);
+        entry.totalTalkTime += talkOf(c); if (measured(c)) entry.timedCalls = (entry.timedCalls || 0) + 1;
       } else if (c.callStatus === 'Busy') entry.busy++;
       else if (c.callStatus === 'No Answer') entry.noAnswer++;
       else if (c.callStatus === 'Wrong Number') entry.wrongNumber++;
@@ -70,7 +70,7 @@ class ReportingService {
 
     const reportRows = Object.values(executiveMap).map(r => ({
       ...r,
-      averageCallDuration: r.connected > 0 ? Math.round(r.totalTalkTime / r.connected) : 0,
+      averageCallDuration: r.timedCalls ? Math.round(r.totalTalkTime / r.timedCalls) : 0,
       workingHours: Number(r.workingHours.toFixed(1)),
       idleHours: Number(r.idleHours.toFixed(1))
     }));

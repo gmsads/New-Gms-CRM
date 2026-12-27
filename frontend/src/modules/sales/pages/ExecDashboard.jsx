@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { openCall } from '../../../modules/calls/openCall';
 import DatePicker from '../../../components/ui/DatePicker';
 import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
@@ -1238,7 +1239,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <button onClick={() => window.location.href = `tel:${apt.phone || apt.prospect?.phone}`} className="h-7 w-7 rounded border border-blue-200 bg-blue-50 flex items-center justify-center transition-colors">
+                          <button onClick={() => openCall({ phone: apt.phone || apt.prospect?.phone })} className="h-7 w-7 rounded border border-blue-200 bg-blue-50 flex items-center justify-center transition-colors">
                             <Phone className="h-3.5 w-3.5 text-blue-700" />
                           </button>
                           <button onClick={() => window.open(`https://wa.me/${(apt.phone || apt.prospect?.phone || '').replace(/\D/g, '')}`, '_blank')} className="h-7 w-7 rounded border border-emerald-200 bg-emerald-50 flex items-center justify-center">
@@ -1353,7 +1354,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
 
                     <div className="p-3 border-t border-slate-100 bg-white flex justify-between items-center">
                       <div className="flex gap-2">
-                        <button onClick={() => window.location.href = `tel:${apt.phone || apt.prospect?.phone}`} className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors">
+                        <button onClick={() => openCall({ phone: apt.phone || apt.prospect?.phone })} className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors">
                           <Phone className="h-4 w-4 text-blue-700" />
                         </button>
                         <button onClick={() => window.open(`https://wa.me/${(apt.phone || apt.prospect?.phone || '').replace(/\D/g, '')}`, '_blank')} className="h-8 w-8 rounded-full bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors">

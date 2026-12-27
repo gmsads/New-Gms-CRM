@@ -1,35 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
-// Sanitize multipart fields after parsing (see core/middlewares/upload.middleware.js).
-const upload = require('../../../core/middlewares/upload.middleware').withSanitizer(
-  multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } })
-);
-
 const ctrl = require('../controllers/lead.controller');
-const telephonyEnterpriseCtrl = require('../controllers/telephonyEnterprise.controller');
-const companionCtrl = require('../controllers/companion.controller');
-const { protect, authorize } = require('../../../guards/auth.guard');
-
-// Public Idempotent Webhook Intake for Cloud Telephony Providers (Exotel, Knowlarity, Airtel IQ, etc.)
-// Optional shared secret: when TELEPHONY_WEBHOOK_SECRET is set, callers must send it as the
-// X-Webhook-Secret header or ?token= in the callback URL. Unset keeps already configured
-// providers working (but then anyone can post fake call events, so set it in production).
-const crypto = require('crypto');
-let warnedNoSecret = false;
-const verifyTelephonyWebhook = (req, res, next) => {
-  const secret = process.env.TELEPHONY_WEBHOOK_SECRET;
-  if (!secret) {
-    if (!warnedNoSecret) { console.warn('[Telephony] TELEPHONY_WEBHOOK_SECRET is not set; webhook accepts unsigned calls.'); warnedNoSecret = true; }
-    return next();
-  }
-  const given = String(req.get('x-webhook-secret') || req.query.token || '');
-  const a = Buffer.from(given); const b = Buffer.from(secret);
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
-  return res.status(401).json({ success: false, message: 'Invalid webhook secret.' });
-};
-router.post('/webhook/:provider', verifyTelephonyWebhook, telephonyEnterpriseCtrl.handleProviderWebhook);
-router.get('/webhook/:provider', verifyTelephonyWebhook, telephonyEnterpriseCtrl.handleProviderWebhook);
+const calls = require('../controllers/calls.controller');
+const { protect } = require('../../../guards/auth.guard');
 
 // Mount JWT protect guard on all remaining telecrm routes
 router.use(protect);
@@ -64,7 +37,16 @@ router.post('/on-demand', ctrl.assignOnDemand);
 // Telephony & Disposition
 router.post('/calls/initiate', ctrl.initiateCall);
 router.post('/calls/popup', ctrl.saveCallDisposition);
-router.get('/calls/history', ctrl.getCallHistory);
+// Company-number calls (Exotel). Its messages arrive at /api/webhooks/apps/exotel.
+router.get('/calls/ready', calls.ready);
+router.get('/calls/lookup', calls.lookup);
+router.post('/calls/start', calls.start);
+router.get('/calls/history', calls.list);
+router.get('/calls/report', calls.report);
+router.get('/calls/:id', calls.one);
+router.post('/calls/:id/note', calls.note);
+router.post('/calls/:id/done', calls.dismiss);
+router.get('/calls/:id/recording', calls.recording);
 
 // Analytics
 router.get('/reports/:type', (req, res, next) => {
@@ -90,14 +72,5 @@ router.get('/ceo-funnel', ctrl.getCeoFunnel);
 router.get('/scorecard', ctrl.getExecutiveScorecard);
 router.get('/my-reports', ctrl.getMyReports);
 router.post('/bulk-actions', ctrl.runBulkActions);
-
-// Additive Enterprise Telephony Calling & Recording Endpoints
-router.get('/calls/:id/stream', telephonyEnterpriseCtrl.streamRecording);
-router.get('/calls/:id/download', telephonyEnterpriseCtrl.downloadRecording);
-router.get('/analytics/calling-kpis', telephonyEnterpriseCtrl.getCallingKpis);
-
-// Additive Android Companion Application Endpoints
-router.post('/companion/register', companionCtrl.registerDevice);
-router.post('/companion/upload', upload.single('recordingFile'), companionCtrl.uploadRecording);
 
 module.exports = router;

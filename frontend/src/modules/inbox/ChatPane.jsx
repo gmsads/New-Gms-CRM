@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { dial } from '../../modules/calls/openCall';
 import { ArrowLeft, Check, CheckCheck, Clock3, CircleAlert, FileText, Phone, Send } from 'lucide-react';
 import { inboxApi } from '../../services/api';
 import { primary, quiet } from '../vendors/bits';
@@ -92,7 +93,7 @@ function Header({ chat, orders, token, onBack, act, busy, reload }) {
           <h2 className="line-clamp-2 break-words font-semibold leading-snug text-ink-950 sm:line-clamp-1">{chat.name || `+${chat.phone}`}</h2>
           <p className="break-words text-sm text-paper-600">{chat.name ? `+${chat.phone}` : 'Not in the CRM yet'}{orders.length > 0 && `, ${orders.map((o) => o.orderNumber).slice(0, 2).join(', ')}`}</p>
         </div>
-        <a href={`tel:+${chat.phone}`} aria-label={`Call ${chat.name || chat.phone}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-ink-800 hover:bg-paper-100"><Phone className="h-5 w-5" aria-hidden="true" /></a>
+        <a href={`tel:+${chat.phone}`} onClick={dial} aria-label={`Call ${chat.name || chat.phone}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-ink-800 hover:bg-paper-100"><Phone className="h-5 w-5" aria-hidden="true" /></a>
         {chat.mode === 'person'
           ? <button type="button" onClick={() => act('done')} disabled={busy} className={`${quiet} shrink-0 px-3`}>Mark as done</button>
           : <button type="button" onClick={() => act('take')} disabled={busy} className={`${quiet} shrink-0 px-3`}>Take over</button>}

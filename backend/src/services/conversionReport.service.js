@@ -22,7 +22,7 @@ const self = require('./selfAttendance.service');
 const { performanceUserIds } = require('../utils/performanceScope');
 const { CANCELLED, DAY_MS } = require('./orderAttention');
 
-const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
+const { MADE, CONNECTED_IF } = require('../domains/telecrm/services/callRules');
 const SALES_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'TELECALLER', 'TELE_SALES', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 const LIVE = { isDeleted: { $ne: true } };
 const MEETING_HELD = ['IN_PROGRESS', 'FOLLOWUP_REQUIRED', 'SALE_CONFIRMED', 'LOST'];
@@ -178,11 +178,11 @@ async function teleFunnel(sc, start, end) {
   const leads = await Lead.find(match).select('_id currentStatus interestLevel firstCalledAt convertedToProspectId convertedAt createdAt lostReason assignedEmployee').lean();
   if (!leads.length) return { leads: 0, steps: [], unassigned: 0, lostReasons: [], medianDaysToProspect: null };
   const calls = await LeadCall.aggregate([
-    { $match: { leadId: { $in: leads.map((l) => l._id) } } },
+    { $match: { leadId: { $in: leads.map((l) => l._id) }, ...MADE } },
     { $group: {
       _id: '$leadId',
       calls: { $sum: 1 },
-      connected: { $sum: { $cond: [{ $gte: [{ $ifNull: ['$durationSeconds', 0] }, CONNECTED_SECS] }, 1, 0] } },
+      connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } },
       interested: { $max: { $cond: ['$interested', 1, 0] } },
     } },
   ]);

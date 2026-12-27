@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const LeadCall = require('../../domains/telecrm/models/leadCall.model');
+const { MADE, CONNECTED_IF } = require('../../domains/telecrm/services/callRules');
 const Visit = require('../../domains/field/visits/visit.model');
 const { madeBetween, NOT_MADE } = require('../../domains/field/visits/visitRules');
 const Payment = require('../../domains/payments/payment.model');
@@ -33,18 +34,13 @@ exports.getEnterpriseDailyWork = async (dateStr, departmentFilter = null, user =
     // 1. Sales - Calls
     LeadCall.aggregate([
       { 
-        $match: { 
-          $or: [
-            { startTime: { $gte: start, $lte: end } },
-            { callConnectTime: { $gte: start, $lte: end } }
-          ]
-        } 
+        $match: { ...MADE, startTime: { $gte: start, $lte: end } } 
       },
       { 
         $group: {
           _id: '$callerId',
           callsMade: { $sum: 1 },
-          callsConnected: { $sum: { $cond: [{ $eq: ['$callStatus', 'Connected'] }, 1, 0] } }
+          callsConnected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } }
         } 
       }
     ]),

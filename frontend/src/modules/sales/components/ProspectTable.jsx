@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { openCall } from '../../../modules/calls/openCall';
 import { yearOptions } from '../../../utils/years';
 import { servicesOf } from '../../../utils/customer';
 import { openClientLedger } from '../../../components/clientLedger/openClientLedger';
@@ -359,7 +360,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                   <td className="px-4 py-3 text-xs text-muted-foreground max-w-[200px] truncate">{p.lastInteractionNote || p.cancelReason || '-'}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
-                      <button onClick={() => window.location.href = `tel:${p.phone}`} className="h-7 w-7 rounded border border-blue-200 bg-blue-50 flex items-center justify-center transition-colors"><Phone className="h-3.5 w-3.5 text-blue-700" /></button>
+                      <button onClick={() => openCall({ phone: p.phone, name: p.name || p.company })} className="h-7 w-7 rounded border border-blue-200 bg-blue-50 flex items-center justify-center transition-colors"><Phone className="h-3.5 w-3.5 text-blue-700" /></button>
                       <button onClick={() => window.open(`https://wa.me/${p.phone?.replace(/\D/g, '')}`, '_blank')} className="h-7 w-7 rounded border border-emerald-200 bg-emerald-50 flex items-center justify-center"><MessageCircle className="h-3.5 w-3.5 text-emerald-600" /></button>
                       
                       <button 
@@ -505,7 +506,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                   {/* Actions: two even rows, each with a label, sized for a thumb */}
                   <div className="p-3 border-t border-slate-100 bg-white grid grid-cols-4 gap-2">
                     {[
-                      { label: 'Call', icon: Phone, tone: 'bg-ink-50 text-ink-700', onClick: () => { window.location.href = `tel:${p.phone}`; } },
+                      { label: 'Call', icon: Phone, tone: 'bg-ink-50 text-ink-700', onClick: () => { openCall({ phone: p.phone, name: p.name || p.company }); } },
                       { label: 'WhatsApp', icon: MessageCircle, tone: 'bg-go-50 text-go-700', onClick: () => window.open(`https://wa.me/${p.phone?.replace(/\D/g, '')}`, '_blank') },
                       { label: 'Brochure', icon: p.whatsappActions?.some(a => a.action === 'Brochure') ? CheckCircle : FileText, tone: p.whatsappActions?.some(a => a.action === 'Brochure') ? 'bg-go-50 text-go-700' : 'bg-paper-50 text-ink-900', onClick: () => navigate(`/brochures?phone=${p.phone}&name=${encodeURIComponent(p.name)}&prospectId=${p._id || p.id}`) },
                       { label: 'Quote', icon: IndianRupee, tone: 'bg-paper-50 text-ink-900', onClick: () => onQuotation && onQuotation(p) },

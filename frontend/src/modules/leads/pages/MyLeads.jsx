@@ -4,14 +4,14 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
 import LeadTable from '../components/LeadTable';
-import CallOutcomeModal from '../components/CallOutcomeModal';
+import { CALL_DONE_EVENT, openCall, openCallList } from '../../calls/openCall';
 import RemarkModal from '../components/RemarkModal';
 import FollowupModal from '../components/FollowupModal';
 import CreateLeadModal from '../components/CreateLeadModal';
 import LeadPopup from '../components/LeadPopup';
 import ImportLeadsModal from '../components/ImportLeadsModal';
 import { LiveSessionBar } from '../components/EnterpriseTelePanels';
-import { PhoneCall, Flame, Clock, CheckCircle2, Search, Filter, RefreshCw, Zap, Plus, X, SlidersHorizontal, Users, UserCheck, UploadCloud } from 'lucide-react';
+import { PhoneCall, Flame, Clock, Search, Filter, RefreshCw, Zap, Plus, X, SlidersHorizontal, Users, UserCheck, UploadCloud } from 'lucide-react';
 
 /**
  * MyLeads.jsx — Executive "My Leads Desk"
@@ -52,8 +52,6 @@ function MyLeadsWorkspace() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showFilterSheet, setShowFilterSheet] = useState(false);
-  const [activeCallLead, setActiveCallLead] = useState(null);
-  const [showPostModal, setShowPostModal] = useState(false);
   const [selectedDrawerLead, setSelectedDrawerLead] = useState(null);
   const [sheet, setSheet] = useState(null); // { kind: 'remark' | 'followup', lead }
   const [toast, setToast] = useState('');
@@ -177,88 +175,14 @@ function MyLeadsWorkspace() {
     return () => { if (currentSentinel) observer.unobserve(currentSentinel); };
   }, [loading, fetchingPage, leads.length, displayLimit, page, totalPages]);
 
-  // Socket.IO real-time listener for automated post-call disposition popup
+  // A call or its result changes the list. The search and the scroll position stay.
+  const reload = useRef(null);
+  useEffect(() => { reload.current = () => fetchMyLeads(1); });
   useEffect(() => {
-    if (!user?.token) return;
-
-    let socket = null;
-    const initRealtime = () => {
-      if (typeof window !== 'undefined' && window.io) {
-        // Strip only a trailing /api: the host itself may start with "api." (api.example.com).
-        const socketUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '') || window.location.origin;
-        socket = window.io(socketUrl, {
-          auth: { token: user.token },
-          transports: ['polling', 'websocket']
-        });
-
-        socket.on('connect', () => {
-          console.log('[MyLeads] Connected to real-time calling server');
-        });
-
-        socket.on('CALL_COMPLETED', (data) => {
-          console.log('[MyLeads] CALL_COMPLETED event received:', data);
-          const targetLead = leads.find(l => l._id === data.leadId || l.phone?.includes(data.calleePhone?.slice(-10))) || activeCallLead || {
-            _id: data.leadId,
-            phone: data.calleePhone,
-            companyName: 'Customer'
-          };
-          
-          if (targetLead) {
-            setActiveCallLead({
-              ...targetLead,
-              callId: data.callId,
-              talkDuration: data.talkDuration,
-              durationSeconds: data.talkDuration,
-              recordingUrl: data.recordingUrl,
-              status: data.status
-            });
-            setShowPostModal(true);
-          }
-        });
-
-        socket.on('CALL_FAILED', (data) => {
-          console.warn('[MyLeads] CALL_FAILED event received:', data);
-        });
-      }
-    };
-
-    if (typeof window !== 'undefined' && !window.io) {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.socket.io/4.7.5/socket.io.min.js';
-      script.onload = initRealtime;
-      document.head.appendChild(script);
-    } else {
-      initRealtime();
-    }
-
-    return () => {
-      if (socket) socket.disconnect();
-    };
-  }, [user, leads, activeCallLead]);
-
-  // Auto-display post-call disposition popup when user returns from phone dialer
-  useEffect(() => {
-    const handleReturnFromCall = () => {
-      if (activeCallLead && !showPostModal && activeCallLead.callStartTime) {
-        if (Date.now() - activeCallLead.callStartTime > 2500) {
-          setShowPostModal(true);
-        }
-      }
-    };
-
-    window.addEventListener('focus', handleReturnFromCall);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        handleReturnFromCall();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    return () => {
-      window.removeEventListener('focus', handleReturnFromCall);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [activeCallLead, showPostModal]);
+    const onDone = () => reload.current();
+    window.addEventListener(CALL_DONE_EVENT, onDone);
+    return () => window.removeEventListener(CALL_DONE_EVENT, onDone);
+  }, []);
 
   // Create Lead Save Handler
   const handleCreateSave = async (formData, callImmediately) => {
@@ -282,39 +206,10 @@ function MyLeadsWorkspace() {
     }
   };
 
-  // Telephony Click To Call & Native Device Dialer
+  // The call box in Layout rings, waits, and asks how it went
   const handleInitiateCall = (ld) => {
-    if (!ld || !ld.phone) return alert('No valid phone number found for this lead');
-    const cleanPhone = ld.phone.replace(/\D/g, '');
-    const dialPhone = cleanPhone.length === 10 ? `+91${cleanPhone}` : (cleanPhone || ld.phone);
-
-    // 1. Trigger native phone dialer immediately so the call goes to another person
-    try {
-      const telLink = document.createElement('a');
-      telLink.href = `tel:${dialPhone}`;
-      telLink.style.display = 'none';
-      document.body.appendChild(telLink);
-      telLink.click();
-      setTimeout(() => {
-        if (telLink.parentNode) telLink.parentNode.removeChild(telLink);
-      }, 500);
-    } catch (e) {
-      console.warn('Native dialer click fallback:', e);
-      window.location.href = `tel:${dialPhone}`;
-    }
-
-    // 2. Log call initiation in backend and set active call state
-    leadApi.initiateCall(ld.phone, ld._id, user.token)
-      .then(res => {
-        setActiveCallLead({
-          ...ld,
-          callId: res.data?._id || res.call?._id || res.data?.callId,
-          callStartTime: Date.now()
-        });
-      })
-      .catch(err => {
-        alert(err.message || 'Call initiation logging failed');
-      });
+    if (!ld?.phone) return alert('No valid phone number found for this lead');
+    openCall({ phone: ld.phone, name: ld.contactPerson || ld.companyName, lead: ld });
   };
 
   // WhatsApp Chat Launcher
@@ -322,21 +217,6 @@ function MyLeadsWorkspace() {
     const cleanNum = (ld.phone || '').replace(/\D/g, '');
     const fullNum = cleanNum.length === 10 ? `91${cleanNum}` : cleanNum;
     window.open(`https://wa.me/${fullNum}?text=Hello%20${encodeURIComponent(ld.contactPerson || '')},%20reaching%20out%20from%20Global%20Marketing%20Solutions...`, '_blank');
-  };
-
-  const handleSaveDisposition = (dispData) => {
-    const payload = {
-      ...dispData,
-      callId: activeCallLead?.callId || dispData.callId
-    };
-    // Errors go back to the pop-up, which shows them next to the Save button.
-    return leadApi.saveCallDisposition(payload, user.token)
-      .then(() => {
-        setShowPostModal(false);
-        setActiveCallLead(null);
-        showToast('Call outcome saved.');
-        fetchMyLeads(); // In-place refresh preserving scroll & search
-      });
   };
 
   const handleConvertLead = (id) => {
@@ -366,6 +246,13 @@ function MyLeadsWorkspace() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <button
+            onClick={() => openCallList(leads.filter((l) => l.phone))}
+            disabled={!leads.length}
+            className="btn-icon-sm w-full sm:w-auto px-5 py-2.5 bg-go-600 text-white font-extrabold rounded-xl shadow-sm hover:bg-go-700 active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50"
+          >
+            <PhoneCall className="h-4 w-4" /> Call one by one
+          </button>
           <button
             onClick={() => setShowImportModal(true)}
             className="btn-icon-sm w-full sm:w-auto px-5 py-2.5 bg-card border border-primary/20 text-primary font-extrabold rounded-xl shadow-sm hover:bg-muted active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 shrink-0"
@@ -522,41 +409,6 @@ function MyLeadsWorkspace() {
   setOwnerTab('created');
   setWorkflowTab('all');
 }}
-      />
-
-      {/* ── ACTIVE CALL LIVE IN-PROGRESS BANNER ────────────────────── */}
-      {activeCallLead && !showPostModal && (
-        <div className="fixed bottom-6 right-6 z-50 bg-card border-2 border-primary/50 shadow-2xl rounded-2xl p-4 flex items-center justify-between gap-4 animate-in fade-in slide-in-from-bottom-5 max-w-md w-[calc(100%-3rem)]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-3 w-3 rounded-full bg-emerald-500 animate-ping shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-emerald-500 uppercase tracking-wider flex items-center gap-1">
-                <PhoneCall className="h-3 w-3 animate-pulse" /> Call Connected
-              </div>
-              <div className="font-extrabold text-foreground truncate text-sm">
-                {activeCallLead.contactPerson || activeCallLead.companyName || activeCallLead.phone}
-              </div>
-              <div className="text-[11px] text-muted-foreground truncate font-mono">
-                {activeCallLead.phone}
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={() => setShowPostModal(true)}
-            className="px-4 py-2 bg-destructive text-destructive-foreground font-extrabold rounded-xl shadow-lg hover:opacity-90 active:scale-95 transition-all text-xs flex items-center gap-1.5 shrink-0"
-            title="End Call & Dispose"
-          >
-            <CheckCircle2 className="h-4 w-4" /> End & Dispose
-          </button>
-        </div>
-      )}
-
-      {/* ── AFTER CALL POST-DISPOSITION POPUP ──────────────────────── */}
-      <CallOutcomeModal
-        isOpen={showPostModal}
-        lead={activeCallLead}
-        onClose={() => { setShowPostModal(false); setActiveCallLead(null); }}
-        onSave={handleSaveDisposition}
       />
 
       {/* ── REMARK & FOLLOW-UP POP-UPS ─────────────────────────────── */}

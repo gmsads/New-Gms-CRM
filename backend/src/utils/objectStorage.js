@@ -64,6 +64,71 @@ async function saveBuffer(key, buffer) {
   return `/uploads/${k}`;
 }
 
+// ── Private files (call recordings) ──────────────────────────────────────────
+// Never reachable by address: on disk they are outside the public folder, and in the bucket
+// they sit under private/, which the /uploads route refuses. Only sendPrivate() hands them out,
+// after the caller has checked who is asking.
+const PRIVATE_ROOT = path.join(__dirname, '../../private-files');
+const PRIVATE_KEY = /^(private|recordings)(\/|$)/i;
+
+async function savePrivate(name, buffer) {
+  const k = cleanKey(name);
+  if (!k) throw new Error('Invalid file name');
+  if (useR2()) {
+    const { PutObjectCommand } = require('@aws-sdk/client-s3');
+    await s3().send(new PutObjectCommand({ Bucket: bucket(), Key: `private/${k}`, Body: buffer }));
+  } else {
+    const target = path.join(PRIVATE_ROOT, k);
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.writeFile(target, buffer);
+  }
+  return `private/${k}`;
+}
+
+/** Sends a private file, with Range support for the audio player. Answers 404 when it is gone. */
+async function sendPrivate(req, res, key, { type = 'application/octet-stream', downloadAs } = {}) {
+  const k = cleanKey(key);
+  if (!k || !PRIVATE_KEY.test(k)) return res.status(404).json({ success: false, message: 'File not found.' });
+  const head = () => {
+    res.setHeader('Content-Type', type);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (downloadAs) res.setHeader('Content-Disposition', `attachment; filename="${downloadAs}"`);
+  };
+  // Older recordings were saved in the public folder; that address is closed now.
+  const local = k.startsWith('private/') ? path.join(PRIVATE_ROOT, k.slice(8)) : path.join(PUBLIC_UPLOADS, k);
+  if (fs.existsSync(local)) {
+    head();
+    return res.sendFile(path.basename(local), { root: path.dirname(local), cacheControl: false, lastModified: false }, (err) => { if (err && !res.headersSent) res.status(err.statusCode || 404).json({ success: false, message: 'File not found.' }); });
+  }
+  if (!useR2()) return res.status(404).json({ success: false, message: 'File not found.' });
+  try {
+    const { GetObjectCommand } = require('@aws-sdk/client-s3');
+    const range = /^bytes=\d*-\d*$/.test(req.headers.range || '') ? req.headers.range : undefined;
+    const out = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: k, Range: range }));
+    head();
+    res.setHeader('Accept-Ranges', 'bytes');
+    if (out.ContentLength != null) res.setHeader('Content-Length', String(out.ContentLength));
+    if (out.ContentRange) { res.status(206); res.setHeader('Content-Range', out.ContentRange); }
+    out.Body.on('error', () => res.destroy());
+    return out.Body.pipe(res);
+  } catch (err) {
+    const code = err?.$metadata?.httpStatusCode;
+    if (code === 404 || err?.name === 'NoSuchKey') return res.status(404).json({ success: false, message: 'File not found.' });
+    if (code === 416) return res.status(416).end();
+    console.error('[objectStorage] private read failed:', err?.name, code || '');
+    return res.status(502).json({ success: false, message: 'File storage is not reachable right now.' });
+  }
+}
+
+/** Mounted in front of /uploads: private files have no public address. */
+function closePrivate(req, res, next) {
+  let p;
+  try { p = decodeURIComponent(req.path); } catch { return res.status(400).end(); }
+  const k = path.posix.normalize(p.replace(/\\/g, '/')).replace(/^\/+/, '');
+  return PRIVATE_KEY.test(k) ? res.status(404).json({ message: 'Not found.' }) : next();
+}
+
 /** Copy a file already written under UPLOAD_ROOT to R2 (streams, so large design files are fine). */
 async function persistFile(filePath) {
   if (!useR2()) return;
@@ -131,7 +196,7 @@ async function serveFromBucket(req, res, next) {
   if (!useR2() || !['GET', 'HEAD'].includes(req.method)) return next();
   let k;
   try { k = cleanKey(decodeURIComponent(req.path)); } catch { k = null; }
-  if (!k) return next();
+  if (!k || PRIVATE_KEY.test(k)) return next();
   try {
     const { GetObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
     const range = typeof req.headers.range === 'string' && /^bytes=\d*-\d*$/.test(req.headers.range) ? req.headers.range : undefined;
@@ -181,4 +246,5 @@ async function checkBucket() {
 module.exports = {
   useR2, UPLOAD_ROOT, PUBLIC_UPLOADS, checkBucket,
   saveBuffer, persistFile, persistRequestFiles, removeByUrl, serveFromBucket, setSafeHeaders,
+  savePrivate, sendPrivate, closePrivate,
 };

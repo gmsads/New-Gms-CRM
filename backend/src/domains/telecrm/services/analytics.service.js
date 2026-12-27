@@ -6,14 +6,18 @@ const LeadFollowup = require('../models/leadFollowup.model');
 const LeadActivity = require('../models/leadActivity.model');
 const Order = require('../../orders/order.model');
 const mongoose = require('mongoose');
+const { MADE, CONNECTED_IF, TALK, connected: isConnected, talk: talkOf, measured } = require('./callRules');
+
+// Average over the calls somebody measured. The others would only pull it down.
+const averageTalk = (calls) => { const t = calls.filter((c) => measured(c) && isConnected(c)); return t.length ? Math.round(t.reduce((s, c) => s + talkOf(c), 0) / t.length) : 0; };
 
 class AnalyticsService {
   async getExecutiveMetrics(userId) {
     const todayStr = localDay();
-    const todayStart = new Date(todayStr);
+    const todayStart = new Date(`${todayStr}T00:00:00+05:30`);
 
     const assignedCount = await Lead.countDocuments({ assignedEmployee: userId });
-    const callsToday = await LeadCall.find({ callerId: userId, createdAt: { $gte: todayStart } }).lean();
+    const callsToday = await LeadCall.find({ ...MADE, callerId: userId, createdAt: { $gte: todayStart } }).lean();
 
     let attempts = callsToday.length;
     let connected = 0;
@@ -25,9 +29,9 @@ class AnalyticsService {
     let converted = 0;
 
     callsToday.forEach(c => {
-      if (c.callStatus === 'Connected') {
+      if (isConnected(c)) {
         connected++;
-        totalTalkTime += (c.talkDuration || c.durationSeconds || 0);
+        totalTalkTime += talkOf(c);
       } else if (c.callStatus === 'Busy') busy++;
       else if (c.callStatus === 'No Answer') noAnswer++;
 
@@ -36,7 +40,7 @@ class AnalyticsService {
       if (c.convertedToProspect) converted++;
     });
 
-    const avgTalkTime = connected > 0 ? Math.round(totalTalkTime / connected) : 0;
+    const avgTalkTime = averageTalk(callsToday);
     const connectionRate = attempts > 0 ? Math.round((connected / attempts) * 100) : 0;
     const conversionRate = connected > 0 ? Math.round((converted / connected) * 100) : 0;
 
@@ -96,7 +100,7 @@ class AnalyticsService {
     const endStr = localDay(end);
 
     // 1 & 2 & 4. Calls & Dispositions
-    const calls = await LeadCall.find({ callerId: userId, createdAt: { $gte: start, $lte: end } }).lean();
+    const calls = await LeadCall.find({ ...MADE, callerId: userId, createdAt: { $gte: start, $lte: end } }).lean();
     let totalCalls = calls.length;
     let connectedCalls = 0;
     let totalCallTime = 0;
@@ -106,14 +110,14 @@ class AnalyticsService {
     let convertedLeads = 0;
 
     calls.forEach(c => {
-      const dur = c.talkDuration || c.durationSeconds || 0;
-      if (c.callStatus === 'Connected') {
+      const dur = talkOf(c);
+      if (isConnected(c)) {
         connectedCalls++;
         totalCallTime += dur;
       }
       if (c.remarks || c.businessDisposition || c.callLifecycleStage === 'Disposed') {
         totalDispositions++;
-        if (c.callStatus === 'Connected') connectedDispositions++;
+        if (isConnected(c)) connectedDispositions++;
         else notConnectedDispositions++;
       }
       if (c.convertedToProspect || (c.businessDisposition && c.businessDisposition.toLowerCase().includes('prospect'))) {
@@ -122,7 +126,7 @@ class AnalyticsService {
     });
 
     const unconnectedCalls = totalCalls - connectedCalls;
-    const avgCallDuration = connectedCalls > 0 ? Math.round(totalCallTime / connectedCalls) : 0;
+    const avgCallDuration = averageTalk(calls);
     const connectedRatio = totalCalls > 0 ? Math.round((connectedCalls / totalCalls) * 100) : 0;
 
     const callOverview = {
@@ -142,8 +146,8 @@ class AnalyticsService {
       return `${s}s`;
     };
 
-    const longestDuration = calls.reduce((max, c) => Math.max(max, c.talkDuration || c.durationSeconds || 0), 0);
-    const positiveDurations = calls.map(c => c.talkDuration || c.durationSeconds || 0).filter(d => d > 0);
+    const longestDuration = calls.reduce((max, c) => Math.max(max, talkOf(c)), 0);
+    const positiveDurations = calls.map(talkOf).filter(d => d > 0);
     const shortestDuration = positiveDurations.length > 0 ? Math.min(...positiveDurations) : 0;
 
     const outgoingCalls = {
@@ -300,8 +304,8 @@ class AnalyticsService {
 
   async getCeoAndManagerAnalytics() {
     const totalLeads = await Lead.countDocuments();
-    const totalCalls = await LeadCall.countDocuments();
-    const connectedCalls = await LeadCall.countDocuments({ callStatus: 'Connected' });
+    const totalCalls = await LeadCall.countDocuments(MADE);
+    const connectedCalls = await LeadCall.countDocuments({ ...MADE, $expr: CONNECTED_IF });
     const convertedLeads = await Lead.countDocuments({ currentStatus: 'Converted' });
 
     // Funnel
@@ -330,7 +334,7 @@ class AnalyticsService {
   }
 
   async getSimplifiedExecutiveReport(params) {
-    const { filter = 'today', startDate, endDate, executiveId, requestorRole, requestorId, page = 1, limit = 50 } = params;
+    const { filter = 'today', startDate, endDate, executiveId, requestorRole, requestorId, allowed = null, page = 1, limit = 50 } = params;
 
     let start = new Date();
     let end = new Date();
@@ -366,10 +370,11 @@ class AnalyticsService {
     let targetUserIds = [];
     if (isManagement) {
       if (executiveId && executiveId !== 'all') {
+        if (!mongoose.isValidObjectId(executiveId) || (allowed && !allowed.includes(String(executiveId)))) throw Object.assign(new Error('You can see your own team only.'), { statusCode: 403 });
         targetUserIds = [new mongoose.Types.ObjectId(executiveId)];
       } else {
-        // null targetUserIds means 'all'
-        targetUserIds = null;
+        // null means everyone; a manager's list is their own team
+        targetUserIds = allowed ? allowed.map((id) => new mongoose.Types.ObjectId(id)) : null;
       }
     } else {
       targetUserIds = [new mongoose.Types.ObjectId(requestorId)];
@@ -413,7 +418,7 @@ class AnalyticsService {
     });
     
     // For calls, we look at LeadCall model
-    const callsPromise = LeadCall.find({ callerId: matchUser, createdAt: { $gte: start, $lte: end } }).lean();
+    const callsPromise = LeadCall.find({ ...MADE, callerId: matchUser, createdAt: { $gte: start, $lte: end } }).lean();
     
     const followupsPromise = LeadFollowup.countDocuments({ userId: matchUser, createdAt: { $gte: start, $lte: end } });
     
@@ -433,14 +438,14 @@ class AnalyticsService {
     let totalCallingTime = 0;
 
     calls.forEach(c => {
-      const dur = c.talkDuration || c.durationSeconds || 0;
-      if (c.callStatus === 'Connected') {
+      const dur = talkOf(c);
+      if (isConnected(c)) {
         connected++;
         totalCallingTime += dur;
       }
     });
 
-    const averageCallDuration = connected > 0 ? Math.round(totalCallingTime / connected) : 0;
+    const averageCallDuration = averageTalk(calls);
     
     // Productivity Formula: min(100, (Calls * 0.5) + (Followups * 2) + (Prospects * 10))
     // A balanced combination based on activity.
@@ -486,7 +491,7 @@ class AnalyticsService {
 
     // Use aggregation to paginate Call Activities efficiently
     const callActivitiesAggregation = [
-      { $match: { callerId: matchUser, createdAt: { $gte: start, $lte: end } } },
+      { $match: { ...MADE, callerId: matchUser, createdAt: { $gte: start, $lte: end } } },
       { $sort: { callStartTime: -1, createdAt: -1 } },
       { $skip: skip },
       { $limit: limitNum },
@@ -503,12 +508,12 @@ class AnalyticsService {
         $project: {
           _id: 1,
           executiveName: { $ifNull: ['$callerName', 'Unknown'] },
-          businessName: { $ifNull: ['$companyName', { $ifNull: ['$leadInfo.companyName', 'N/A'] }] },
-          clientName: { $ifNull: ['$leadInfo.contactPerson', 'N/A'] },
+          businessName: { $ifNull: [{ $cond: ['$nameHidden', null, '$companyName'] }, { $ifNull: ['$leadInfo.companyName', 'N/A'] }] },
+          clientName: { $ifNull: [{ $cond: ['$nameHidden', null, '$leadInfo.contactPerson'] }, { $ifNull: [{ $cond: ['$nameHidden', null, '$contactName'] }, 'N/A'] }] },
           mobileNumber: { $ifNull: ['$calleePhone', { $ifNull: ['$leadInfo.phone', 'N/A'] }] },
           callStartTime: { $ifNull: ['$callStartTime', '$createdAt'] },
           callEndTime: { $ifNull: ['$endTime', '$createdAt'] },
-          duration: { $ifNull: ['$durationSeconds', { $ifNull: ['$talkDuration', 0] }] },
+          duration: TALK,
           disposition: { $ifNull: ['$businessDisposition', { $ifNull: ['$callStatus', 'Unknown'] }] },
           remarks: { $ifNull: ['$remarks', ''] }
         }

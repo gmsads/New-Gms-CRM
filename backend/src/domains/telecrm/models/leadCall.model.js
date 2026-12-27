@@ -2,8 +2,9 @@ const mongoose = require('mongoose');
 
 const leadCallSchema = new mongoose.Schema(
   {
-    leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', required: true },
-    callerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead' },
+    // Empty only for a client's call that nobody picked up.
+    callerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     callerName: { type: String },
     
     calleePhone: { type: String, required: true },
@@ -11,8 +12,8 @@ const leadCallSchema = new mongoose.Schema(
     
     provider: {
       type: String,
-      enum: ['Exotel', 'Knowlarity', 'MyOperator', 'Ozonetel', 'Airtel IQ', 'Twilio', 'Android Companion', 'Mock Provider'],
-      default: 'Mock Provider'
+      enum: ['Exotel', 'Knowlarity', 'MyOperator', 'Ozonetel', 'Airtel IQ', 'Twilio', 'Android Companion', 'Mock Provider', 'Own phone'],
+      default: 'Own phone'
     },
     providerCallId: { type: String },
     
@@ -21,9 +22,11 @@ const leadCallSchema = new mongoose.Schema(
       enum: [
         'Connected', 'Busy', 'Call Waiting', 'No Answer', 
         'Not Reachable', 'Switched Off', 'Wrong Number', 
-        'Rejected', 'Failed', 'Missed', 'Voicemail'
+        'Rejected', 'Failed', 'Missed', 'Voicemail',
+        'Dialled',    // started, and the result is not known yet
+        'Not Placed'  // our own phone was not answered, or the calling company refused: the client was not called
       ],
-      default: 'Connected'
+      default: 'Dialled'
     },
     
     durationSeconds: { type: Number, default: 0 },
@@ -86,7 +89,35 @@ const leadCallSchema = new mongoose.Schema(
     recordingSize: { type: Number, default: 0 },
     recordingFormat: { type: String, default: 'mp3' },
     storageProvider: { type: String, default: 'LOCAL' },
-    checksum: { type: String }
+    checksum: { type: String },
+
+    // See services/callRules.js for what timeSource means.
+    timeSource: { type: String, enum: ['provider', 'phone', 'none'] },
+    phone10: { type: String },
+    contactName: { type: String },
+    nameHidden: { type: Boolean, default: false }, // the caller may not see whose number this is
+    prospectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Prospect' },
+    orderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+    note: { type: String, trim: true },
+    problem: { type: String },
+    leadStatusBefore: { type: String },
+
+    live: { type: Boolean },          // going on now
+    settledAt: { type: Date },        // the final result is known
+    checkedAt: { type: Date },        // last time the calling company was asked about it
+
+    // A client's call: who it rang, and whether a missed one was answered later.
+    offeredTo: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+    needsCallback: { type: Boolean },
+    calledBackAt: { type: Date },
+    calledBackBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
+    // The recording is copied from the calling company into our own private storage.
+    recordingKey: { type: String },
+    recordingState: { type: String, enum: ['waiting', 'saved', 'gone'] },
+    recordingSource: { type: String, select: false },
+    recordingTries: { type: Number },
+    recordingNextAt: { type: Date }
   },
   { timestamps: true }
 );
@@ -96,5 +127,12 @@ leadCallSchema.index({ callerId: 1, createdAt: -1 });
 leadCallSchema.index({ callStatus: 1 });
 leadCallSchema.index({ callLifecycleStage: 1 });
 leadCallSchema.index({ providerCallId: 1 });
+leadCallSchema.index({ startTime: -1 });
+leadCallSchema.index({ phone10: 1, startTime: -1 });
+leadCallSchema.index({ needsCallback: 1, startTime: -1 }, { partialFilterExpression: { needsCallback: true } });
+leadCallSchema.index({ recordingNextAt: 1 }, { partialFilterExpression: { recordingState: 'waiting' } });
+// One call at a time for each person, and one record for each call at Exotel.
+leadCallSchema.index({ callerId: 1 }, { name: 'one_live_call', unique: true, partialFilterExpression: { live: true, direction: 'Outbound' } });
+leadCallSchema.index({ provider: 1, providerCallId: 1 }, { name: 'one_exotel_call', unique: true, partialFilterExpression: { provider: 'Exotel', providerCallId: { $type: 'string' } } });
 
 module.exports = mongoose.models.LeadCall || mongoose.model('LeadCall', leadCallSchema);

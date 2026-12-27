@@ -74,7 +74,7 @@ const LeadPool = React.lazy(() => import('./modules/leads/pages/LeadPool'));
 const LeadImport = React.lazy(() => import('./modules/leads/pages/LeadImport'));
 const CampaignManagement = React.lazy(() => import('./modules/leads/pages/CampaignManagement'));
 const MyLeads = React.lazy(() => import('./modules/leads/pages/MyLeads'));
-const CallHistory = React.lazy(() => import('./modules/leads/pages/CallHistory'));
+const CallsPage = React.lazy(() => import('./modules/calls/CallsPage'));
 const LeadReports = React.lazy(() => import('./modules/leads/pages/LeadReports'));
 const MyReports = React.lazy(() => import('./modules/leads/pages/MyReports'));
 
@@ -204,10 +204,11 @@ const AppRoutes = () => {
             <Route path="campaigns" element={<CampaignManagement />} />
             <Route path="my-leads" element={<MyLeads />} />
             <Route path="my-reports" element={<MyReports />} />
-            <Route path="call-history" element={<CallHistory />} />
+            <Route path="call-history" element={<Navigate to="/calls" replace />} />
             <Route path="reports" element={<LeadReports />} />
           </Route>
 
+          <Route path="calls" element={<ErrorBoundary><CallsPage /></ErrorBoundary>} />
           <Route path="hr/*"        element={<HR />} />
           <Route path="field"       element={<Field />} />
           <Route path="visits/:id" element={<ErrorBoundary><VisitDetails /></ErrorBoundary>} />

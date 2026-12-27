@@ -1,5 +1,6 @@
 // One design job: client, brief, files, history, status, and (for managers) who is designing it.
 import { useEffect, useState } from 'react';
+import { dial } from '../../../modules/calls/openCall';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, Phone, MessageCircle, Mail, CalendarClock, Flag, UserRound, FileText, Image as ImageIcon,
@@ -330,7 +331,7 @@ export default function ServiceDetails() {
             {job.client.phone && <p className="mt-1 text-sm text-paper-600">{job.client.phone}</p>}
             {job.salesExec?.name && <p className="mt-2 text-xs text-paper-500">Sold by {job.salesExec.name}</p>}
             <div className="mt-4 flex gap-2">
-              {job.client.phone && <a href={`tel:${job.client.phone}`} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50"><Phone className="h-4 w-4" aria-hidden="true" />Call</a>}
+              {job.client.phone && <a href={`tel:${job.client.phone}`} onClick={dial} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50"><Phone className="h-4 w-4" aria-hidden="true" />Call</a>}
               {job.client.phone && <a href={`https://wa.me/${waNumber(job.client.phone)}`} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-go-600 text-sm font-semibold text-white hover:bg-go-700"><MessageCircle className="h-4 w-4" aria-hidden="true" />WhatsApp</a>}
               {job.client.email && <a href={`mailto:${job.client.email}`} aria-label="Email the client" className="flex h-11 w-11 items-center justify-center rounded-xl text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50"><Mail className="h-4 w-4" /></a>}
             </div>

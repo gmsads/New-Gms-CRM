@@ -15,6 +15,7 @@ const Order = require('../orders/order.model');
 const Payment = require('../payments/payment.model');
 const Lead = require('../telecrm/models/lead.model');
 const LeadCall = require('../telecrm/models/leadCall.model');
+const { connected: isConnected, talk: talkOf, tenDigits } = require('../telecrm/services/callRules');
 const LeadFollowup = require('../telecrm/models/leadFollowup.model');
 const { getAccessibleUserIds } = require('../../utils/team.helper');
 
@@ -54,7 +55,7 @@ async function getClientHistory(rawPhone, user) {
     Appointment.find({ ...LIVE, prospect: { $in: prospectIds } }).populate('assignedTo', 'name').populate('createdBy', 'name').lean(),
     Quotation.find({ ...LIVE, prospect: { $in: prospectIds } }).populate('executive', 'name').lean(),
     Followup.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate('performedBy', 'name').lean(),
-    LeadCall.find({ leadId: { $in: leadIds } }).lean(),
+    LeadCall.find({ $or: [{ leadId: { $in: leadIds } }, { prospectId: { $in: prospectIds } }, ...(tenDigits(phone) ? [{ phone10: tenDigits(phone) }] : [])] }).lean(),
     LeadFollowup.find({ leadId: { $in: leadIds } }).lean(),
   ]);
 
@@ -130,13 +131,14 @@ async function getClientHistory(rawPhone, user) {
     (l.timeline || []).filter((t) => t.type === 'REMARK').forEach((t) => add({ kind: 'remark', at: t.timestamp, title: 'Remark', note: t.description, by: t.performedByName }));
   });
   calls.forEach((c) => {
-    const talked = num(c.talkDuration || c.durationSeconds);
-    const connected = c.callStatus === 'Connected' && talked > 0;
+    const talked = talkOf(c);
+    const connected = isConnected(c);
+    const incoming = c.direction === 'Inbound';
     // A dialled call whose outcome was never saved: don't label it "Connected".
-    const noOutcome = !c.businessDisposition && !talked && !c.remarks;
+    const noOutcome = c.callStatus === 'Dialled' && !c.businessDisposition && !c.remarks;
     add({ kind: connected ? 'call' : 'missed', at: c.callStartTime || c.startTime || c.createdAt,
-      title: noOutcome ? 'Call dialled' : `Call · ${c.businessDisposition || c.callStatus || 'Called'}`,
-      detail: noOutcome ? 'No outcome saved' : connected ? `Talked ${Math.floor(talked / 60)}m ${talked % 60}s` : 'Not connected', note: c.remarks, by: c.callerName });
+      title: noOutcome ? 'Call dialled' : incoming ? (connected ? 'Client called us' : 'Missed call from the client') : `Call · ${c.businessDisposition || c.callStatus || 'Called'}`,
+      detail: noOutcome ? 'No outcome saved' : connected ? (talked ? `Talked ${Math.floor(talked / 60)}m ${talked % 60}s` : 'Connected') : 'Not connected', note: c.note || c.remarks, by: c.callerName });
   });
   leadFollowups.forEach((f) => add({ kind: 'followup', at: f.scheduledAt, title: `${f.type && f.type !== 'Call' ? f.type : 'Follow-up'} · ${f.status || 'Pending'}`, note: f.remarks, by: f.userName, upcoming: f.status === 'Pending' && new Date(f.scheduledAt) > new Date() }));
   prospects.forEach((p) => add({ kind: 'prospect', at: p.createdDate || p.createdAt, title: 'Became a prospect', detail: [p.source, p.stage && `stage ${p.stage}`].filter(Boolean).join(' · '), note: p.remarks, by: nameOf(p.createdBy) }));

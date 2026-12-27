@@ -1,4 +1,5 @@
 import DateInput from '../../../components/ui/DateInput';
+import { dial } from '../../../modules/calls/openCall';
 import { yearOptions } from '../../../utils/years';
 import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { inDateRange } from '../../../components/ui/dateRange';
@@ -531,7 +532,7 @@ const OperationsDashboard = () => {
                         <p className="text-xs font-bold text-slate-500">{visit.phone || visit.clientPhone || 'No Phone'}</p>
                         {(visit.phone || visit.clientPhone) && (
                           <div className="flex items-center gap-1.5">
-                            <a href={`tel:${visit.phone || visit.clientPhone}`} className="h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 hover:bg-blue-100 hover:text-blue-700 transition-colors shadow-sm" title="Call">
+                            <a href={`tel:${visit.phone || visit.clientPhone}`} onClick={dial} className="h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 hover:bg-blue-100 hover:text-blue-700 transition-colors shadow-sm" title="Call">
                               <PhoneIcon className="h-3 w-3" />
                             </a>
                             <a href={waLink(visit.phone || visit.clientPhone)} target="_blank" rel="noopener noreferrer" className="h-6 w-6 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition-colors shadow-sm" title="WhatsApp">
@@ -595,7 +596,7 @@ const OperationsDashboard = () => {
               ? <Link role="menuitem" to={prospectPath(user, menu.visit.prospect.phone, menu.visit.prospect.assignedTo)}><User className="h-4 w-4" /> Open prospect</Link>
               : menu.visit.made && <button type="button" role="menuitem" onClick={() => setMaking(fromRow(menu.visit))}><User className="h-4 w-4" /> Make prospect</button>}
             {!menu.visit.made && !/^cancel/i.test(menu.visit.status || '') && <Link role="menuitem" to={`/field?record=${menu.visit._id}`}><Camera className="h-4 w-4" /> Record this visit</Link>}
-            {menu.visit.phone && <a role="menuitem" href={`tel:${menu.visit.phone}`}><PhoneIcon className="h-4 w-4" /> Call</a>}
+            {menu.visit.phone && <a role="menuitem" href={`tel:${menu.visit.phone}`} onClick={dial}><PhoneIcon className="h-4 w-4" /> Call</a>}
             {menu.visit.phone && <a role="menuitem" href={waLink(menu.visit.phone)} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
           </div>
         </>

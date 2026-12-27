@@ -82,35 +82,8 @@ if (queueFactory._isBullMQ()) {
     // Export logic would go here
   });
 
-  const telephonyWorker = queueFactory.createWorker('telephonyQueue', async job => {
-    console.log(`[Queue] Processing telephony webhook job ${job.id}`);
-    const { provider, payload } = job.data;
-    const telephonyAdapters = require('../../domains/telecrm/services/telephonyAdapters.service');
-    const callLifecycle = require('../../domains/telecrm/services/callLifecycle.service');
-    const LeadCall = require('../../domains/telecrm/models/leadCall.model');
-
-    const normalized = telephonyAdapters.normalizeWebhook(provider, payload);
-    let call = null;
-    if (normalized.providerCallId) {
-      call = await LeadCall.findOne({ providerCallId: normalized.providerCallId });
-    }
-    if (!call && normalized.calleePhone) {
-      const cleanPhone = String(normalized.calleePhone).replace(/\D/g, '').slice(-10);
-      // Full 10-digit number, matched at the end: an empty or short value used to match any call.
-      if (cleanPhone.length === 10) call = await LeadCall.findOne({ calleePhone: { $regex: cleanPhone + '$' } }).sort({ createdAt: -1 });
-    }
-    if (call) {
-      await callLifecycle.transitionStage({
-        callId: call._id,
-        newStage: normalized.status || 'Completed',
-        timestamp: new Date(),
-        metadata: {
-          recordingUrl: normalized.recordingUrl,
-          durationSeconds: normalized.durationSeconds,
-          talkDuration: normalized.durationSeconds
-        }
-      });
-    }
+  const telephonyWorker = queueFactory.createWorker('telephonyQueue', async () => {
+    // Calls are handled as they arrive, in domains/telecrm/services/calls.service.js.
   });
 
   const recordingWorker = queueFactory.createWorker('recordingQueue', async job => {
@@ -143,35 +116,6 @@ if (queueFactory._isBullMQ()) {
     name,
     add: async (jobName, data = {}) => {
       console.log(`[MockQueue:${name}] Processing job ${jobName} in memory.`);
-      if (name === 'telephonyQueue') {
-        try {
-          const telephonyAdapters = require('../../domains/telecrm/services/telephonyAdapters.service');
-          const callLifecycle = require('../../domains/telecrm/services/callLifecycle.service');
-          const LeadCall = require('../../domains/telecrm/models/leadCall.model');
-          const normalized = telephonyAdapters.normalizeWebhook(data.provider, data.payload);
-          let call = null;
-          if (normalized.providerCallId) call = await LeadCall.findOne({ providerCallId: normalized.providerCallId });
-          if (!call && normalized.calleePhone) {
-            const cleanPhone = String(normalized.calleePhone).replace(/\D/g, '').slice(-10);
-            // Full 10-digit number, matched at the end: an empty or short value used to match any call.
-      if (cleanPhone.length === 10) call = await LeadCall.findOne({ calleePhone: { $regex: cleanPhone + '$' } }).sort({ createdAt: -1 });
-          }
-          if (call) {
-            await callLifecycle.transitionStage({
-              callId: call._id,
-              newStage: normalized.status || 'Completed',
-              timestamp: new Date(),
-              metadata: {
-                recordingUrl: normalized.recordingUrl,
-                durationSeconds: normalized.durationSeconds,
-                talkDuration: normalized.durationSeconds
-              }
-            });
-          }
-        } catch (err) {
-          console.error(`[MockQueue:${name}] Error:`, err.message);
-        }
-      }
       return { id: `mock-${Date.now()}` };
     }
   });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Menu, LogOut, Camera } from 'lucide-react';
 import NotificationBell from './NotificationBell';
+import DialpadButton from '../../modules/calls/DialpadButton';
 import UserAvatar from '../common/UserAvatar';
 import ProfilePhotoDialog from '../profile/ProfilePhotoDialog';
 import { useAuth } from '../../context/AuthContext';
@@ -69,6 +70,7 @@ const Navbar = ({ onMenuClick }) => {
 
       {/* Right */}
       <div ref={profileArea} className="flex items-center gap-1 sm:gap-3 md:gap-4 relative shrink-0">
+        {!['AGENT', 'VENDOR', 'CLIENT'].includes(user.role) && <DialpadButton />}
         <NotificationBell />
 
         <div className="w-[1px] h-5 bg-border hidden xl:block shrink-0" />

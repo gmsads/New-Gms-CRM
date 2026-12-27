@@ -1,0 +1,40 @@
+/**
+ * callRules.js
+ * One meaning of "call made", "connected" and "talk time", used by every report.
+ *
+ * timeSource says where the talk time came from:
+ *   provider  the calling company measured it
+ *   phone     the staff member's phone app measured it
+ *   none      called from the person's own phone, so nobody measured it. The person marks the result.
+ *   (absent)  saved before this existed. Their seconds were guessed, so they never count as talk time.
+ */
+const MEASURED = ['provider', 'phone'];
+const OLD_CONNECTED_SECONDS = 30;
+
+/** Outgoing calls that really went to the client. Leaves out ones where our own phone was not answered. */
+const MADE = { direction: { $ne: 'Inbound' }, callStatus: { $ne: 'Not Placed' } };
+
+const CONNECTED_IF = { $and: [
+  { $eq: ['$callStatus', 'Connected'] },
+  { $or: [{ $in: [{ $ifNull: ['$timeSource', ''] }, [...MEASURED, 'none']] }, { $gte: [{ $ifNull: ['$durationSeconds', 0] }, OLD_CONNECTED_SECONDS] }] },
+] };
+const TALK = { $cond: [{ $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] }, { $ifNull: ['$durationSeconds', 0] }, 0] };
+
+const measured = (c) => MEASURED.includes(c.timeSource);
+const connected = (c) => c.callStatus === 'Connected' && (measured(c) || c.timeSource === 'none' || (c.durationSeconds || 0) >= OLD_CONNECTED_SECONDS);
+const talk = (c) => (measured(c) ? c.durationSeconds || 0 : 0);
+
+/** The last ten digits of an Indian number, or '' when it is not one. */
+function tenDigits(v) {
+  const first = String(v ?? '').slice(0, 60).split(/[,/;]/)[0];
+  let d = first.replace(/\D/g, '');
+  if (/^\s*\+/.test(first) && !d.startsWith('91')) return '';
+  if (d.startsWith('0091')) d = d.slice(4);
+  else if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 13 && d.startsWith('910')) d = d.slice(3);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return /^[1-9]\d{9}$/.test(d) ? d : '';
+}
+const isMobile = (d) => /^[6-9]\d{9}$/.test(d);
+
+module.exports = { MEASURED, MADE, CONNECTED_IF, TALK, measured, connected, talk, tenDigits, isMobile };

@@ -1,5 +1,6 @@
 // Clients the designer is working for: who is waiting on whom, and one tap to call or message them.
 import { useMemo, useState } from 'react';
+import { dial } from '../../../modules/calls/openCall';
 import { Link } from 'react-router-dom';
 import { Phone, MessageCircle, Mail, Search, ChevronDown, Users, Hourglass, RotateCcw, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
@@ -59,7 +60,7 @@ function ClientCard({ c, me, now }) {
         </div>
         <div className="flex items-center gap-2 sm:shrink-0">
           {c.client.phone && (
-            <a href={`tel:${c.client.phone}`} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50 sm:flex-none" aria-label={`Call ${title}`}>
+            <a href={`tel:${c.client.phone}`} onClick={dial} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50 sm:flex-none" aria-label={`Call ${title}`}>
               <Phone className="h-4 w-4" aria-hidden="true" /> Call
             </a>
           )}

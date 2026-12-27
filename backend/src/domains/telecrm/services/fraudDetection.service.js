@@ -1,5 +1,6 @@
 const FraudAlert = require('../models/fraudAlert.model');
 const LeadCall = require('../models/leadCall.model');
+const { measured } = require('./callRules');
 
 class FraudDetectionService {
   async inspectCompletedCall(call, user) {
@@ -8,8 +9,11 @@ class FraudDetectionService {
     const executiveId = user._id || call.callerId;
     const executiveName = user.name || call.callerName || 'Executive';
 
+    // Only calls the calling company timed can be judged by their length.
+    const timed = measured(call); const talk = call.durationSeconds || 0;
+
     // 1. Check for Short Call Burst (< 3 seconds marked as Connected)
-    if (call.callStatus === 'Connected' && (call.talkDuration || call.durationSeconds || 0) < 3) {
+    if (timed && call.callStatus === 'Connected' && talk < 3) {
       await FraudAlert.create({
         executiveId,
         executiveName,
@@ -22,7 +26,7 @@ class FraudDetectionService {
     }
 
     // 2. Check for Connected Call without Recording
-    if (call.callStatus === 'Connected' && (call.talkDuration || 0) > 10 && !call.recordingUrl) {
+    if (timed && call.callStatus === 'Connected' && talk > 10 && !call.recordingKey && !call.recordingState && !call.recordingUrl) {
       await FraudAlert.create({
         executiveId,
         executiveName,
@@ -35,7 +39,7 @@ class FraudDetectionService {
     }
 
     // 3. Check for Fake Disposition (e.g., marked Interested or Meeting Scheduled on a < 5s call)
-    if ((call.interested || call.needMeeting) && (call.talkDuration || 0) < 5 && call.callStatus === 'Connected') {
+    if ((call.interested || call.needMeeting) && timed && talk < 5 && call.callStatus === 'Connected') {
       await FraudAlert.create({
         executiveId,
         executiveName,
@@ -69,8 +73,8 @@ class FraudDetectionService {
     }
   }
 
-  async getOpenAlerts() {
-    return await FraudAlert.find({ status: 'OPEN' }).sort({ createdAt: -1 }).limit(50).lean();
+  async getOpenAlerts(ids = null) {
+    return await FraudAlert.find({ status: 'OPEN', ...(ids && { executiveId: { $in: ids } }) }).sort({ createdAt: -1 }).limit(50).lean();
   }
 }
 

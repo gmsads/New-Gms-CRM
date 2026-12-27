@@ -17,6 +17,7 @@ const Attendance = require('../domains/hr/attendance.model');
 const Target = require('../domains/targets/target.model');
 const Lead = require('../domains/telecrm/models/lead.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
+const { MADE, CONNECTED_IF, TALK } = require('../domains/telecrm/services/callRules');
 
 // ── Rules: change these to tune how performance is scored ─────────────────────────
 const RULES = {
@@ -30,7 +31,6 @@ const RULES = {
   },
   lateDayCredit: 0.5,            // a day checked in after branch start + grace counts as half
   callsPerDay: 30,               // daily calling goal
-  connectedCallSeconds: 30,      // a call this long or longer counts as a real conversation
   // Only these order types count toward the sales target (as in the old performance
   // report: New and Retail). Orders with no type count too. Others are shown separately.
   targetOrderTypes: ['new', 'retail', ''],
@@ -179,8 +179,8 @@ async function collect(userId, win) {
     Target.find({ employee: id, startDate: { $lt: win.end }, endDate: { $gte: win.start } }).select('title targetType period startDate endDate targetValue').lean(),
     Lead.find({ assignedEmployee: id, $or: [{ assignedDate: inMonth }, { assignedDate: null, createdAt: inMonth }] }).select('_id').lean(),
     LeadCall.aggregate([
-      { $match: { callerId: id, startTime: inMonth } },
-      { $group: { _id: null, total: { $sum: 1 }, connected: { $sum: { $cond: [{ $gte: ['$durationSeconds', RULES.connectedCallSeconds] }, 1, 0] } }, seconds: { $sum: { $ifNull: ['$durationSeconds', 0] } }, leads: { $addToSet: '$leadId' }, prospects: { $sum: { $cond: ['$convertedToProspect', 1, 0] } } } },
+      { $match: { callerId: id, startTime: inMonth, ...MADE } },
+      { $group: { _id: null, total: { $sum: 1 }, connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } }, seconds: { $sum: TALK }, leads: { $addToSet: '$leadId' }, prospects: { $sum: { $cond: ['$convertedToProspect', 1, 0] } } } },
     ]),
   ]);
   return { orders, payments, prospects: prospects[0], appts, followups, quotes, attendance, targets, leadsAssigned, calls: calls[0] };
@@ -258,7 +258,7 @@ function build(raw, win, tz) {
   const assigned = raw.leadsAssigned.length;
   const assignedIds = new Set(raw.leadsAssigned.map((l) => String(l._id)));
   const contacted = (calls.leads || []).filter((l) => assignedIds.has(String(l))).length;
-  const leads = { assigned, contacted, uncontacted: Math.max(0, assigned - contacted), touched: (calls.leads || []).length };
+  const leads = { assigned, contacted, uncontacted: Math.max(0, assigned - contacted), touched: (calls.leads || []).filter(Boolean).length };
 
   // Pipeline
   const p = raw.prospects || {};

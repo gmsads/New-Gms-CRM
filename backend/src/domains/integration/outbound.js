@@ -84,6 +84,36 @@ function call(address, { method = 'GET', headers = {}, body = null } = {}) {
   });
 }
 
+/**
+ * Downloads a file, under the same rules. Follows up to three redirects, each one checked again.
+ * headersFor(host) gives the headers for that host only, so a key is never sent to another company.
+ */
+function download(address, { max = 60 * 1024 * 1024, time = 90000, headersFor = () => ({}) } = {}, hops = 0) {
+  return new Promise((resolve, reject) => {
+    const url = parseAddress(address);
+    const req = https.request(url, { method: 'GET', lookup: safeLookup, agent: false, headers: { 'User-Agent': 'GMS-CRM', ...headersFor(url.hostname) } });
+    const clock = setTimeout(() => req.destroy(problem('The download took too long.')), time);
+    const fail = (err) => { clearTimeout(clock); reject(err); };
+    req.on('error', fail);
+    req.on('response', (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        clearTimeout(clock); res.destroy();
+        if (hops >= 3) { reject(problem('Too many redirects.')); return; }
+        let next;
+        try { next = new URL(res.headers.location, url).href; } catch { reject(problem('The download address is not valid.')); return; }
+        download(next, { max, time, headersFor }, hops + 1).then(resolve, reject);
+        return;
+      }
+      const parts = []; let size = 0;
+      res.on('data', (d) => { size += d.length; if (size > max) { fail(problem('The file is too large.')); res.destroy(); return; } parts.push(d); });
+      res.on('end', () => { clearTimeout(clock); resolve({ status: res.statusCode, body: Buffer.concat(parts) }); });
+      res.on('aborted', () => fail(problem('The download was cut off.')));
+      res.on('error', fail);
+    });
+    req.end();
+  });
+}
+
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
-module.exports = { call, parse, parseAddress, isPublic };
+module.exports = { call, download, parse, parseAddress, isPublic };

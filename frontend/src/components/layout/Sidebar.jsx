@@ -54,7 +54,7 @@ const menuConfig = [
       { title: 'Lead Pool Master', path: '/telecrm/pool', icon: Users },
       { title: 'Campaign Engine', path: '/telecrm/campaigns', icon: Megaphone },
       { title: 'Bulk Import', path: '/telecrm/import', icon: FileText },
-      { title: 'Call Logs QA', path: '/telecrm/call-history', icon: Clock },
+      { title: 'Calls', path: '/calls', icon: PhoneCall },
       { title: 'KPI Dashboard', path: '/telecrm/dashboard', icon: LayoutDashboard },
       { title: 'Reports Deck', path: '/telecrm/reports', icon: PieChart }
     ]
@@ -183,7 +183,7 @@ const adminMenuConfig = [
       { title: 'Lead Pool Master', path: '/telecrm/pool', icon: Users },
       { title: 'Campaign Engine', path: '/telecrm/campaigns', icon: Megaphone },
       { title: 'Bulk Import', path: '/telecrm/import', icon: FileText },
-      { title: 'Call Logs QA', path: '/telecrm/call-history', icon: Clock },
+      { title: 'Calls', path: '/calls', icon: PhoneCall },
       { title: 'KPI Dashboard', path: '/telecrm/dashboard', icon: LayoutDashboard },
       { title: 'Reports', path: '/telecrm/my-reports', icon: BarChart2 },
       { title: 'Reports Deck', path: '/telecrm/reports', icon: PieChart }
@@ -576,6 +576,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
       path: '/telecrm/my-leads', 
       subItems: [
         { title: 'My Leads Desk', path: '/telecrm/my-leads', icon: Zap },
+        { title: 'My Calls', path: '/calls', icon: PhoneCall },
         { title: 'My Reports', path: '/telecrm/my-reports', icon: BarChart2 }
       ]
     }] : []),
@@ -819,7 +820,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
         { title: 'Lead Pool Master', path: '/telecrm/pool', icon: Users },
         { title: 'Campaign Engine', path: '/telecrm/campaigns', icon: Megaphone },
         { title: 'Bulk Import', path: '/telecrm/import', icon: FileText },
-        { title: 'Call Logs QA', path: '/telecrm/call-history', icon: Clock },
+        { title: 'Calls', path: '/calls', icon: PhoneCall },
         { title: 'KPI Dashboard', path: '/telecrm/dashboard', icon: LayoutDashboard },
         { title: 'Reports Deck', path: '/telecrm/reports', icon: PieChart }
       ]
@@ -874,7 +875,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Team Targets',    icon: Target,        path: '/manager/team-targets' },
     { title: 'Assign Targets',  icon: Target,        path: '/operations/targets' },
     { title: 'Escalations',     icon: Eye,           path: '/manager/escalations' },
-    { title: 'Team Tele CRM Logs', icon: PhoneCall, path: '/telecrm/call-history' },
+    { title: 'Team Calls', icon: PhoneCall, path: '/calls' },
     { title: 'Lead Allocation', icon: UserPlus,      path: '/manager/lead-allocation' },
   ];
 

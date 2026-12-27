@@ -28,7 +28,7 @@ const { CANCELLED, LATE_MATCH, DAY_MS } = require('./orderAttention');
 const { isLate, lateMinutes } = require('./lateness');
 const { getDepartments } = require('./departmentDailyReport.service');
 // Same rule as the performance score: a call counts as connected from this many seconds.
-const CONNECTED_SECS = require('./performanceReport.service').RULES.connectedCallSeconds;
+const { MADE, CONNECTED_IF, TALK } = require('../domains/telecrm/services/callRules');
 
 const TZ = 'Asia/Kolkata';
 const LIVE = { isDeleted: { $ne: true } };
@@ -137,13 +137,13 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     ]),
     Lead.countDocuments({ createdAt: win(start, end) }),
     LeadCall.aggregate([
-      { $match: { ...LIVE, startTime: win(start, end) } },
+      { $match: { ...LIVE, ...MADE, startTime: win(start, end) } },
       {
         $group: {
           _id: null,
           total: { $sum: 1 },
-          connected: { $sum: { $cond: [{ $gte: [{ $ifNull: ['$durationSeconds', 0] }, CONNECTED_SECS] }, 1, 0] } },
-          talkSeconds: { $sum: { $ifNull: ['$durationSeconds', 0] } },
+          connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } },
+          talkSeconds: { $sum: TALK },
           interested: { $sum: { $cond: ['$interested', 1, 0] } },
         },
       },
@@ -235,8 +235,8 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
       { $group: { _id: '$paymentRecords.receivedBy', amount: { $sum: '$paymentRecords.amount' } } },
     ]),
     LeadCall.aggregate([
-      { $match: { ...LIVE, startTime: win(start, end), callerId: { $in: teamIds } } },
-      { $group: { _id: '$callerId', calls: { $sum: 1 }, connected: { $sum: { $cond: [{ $gte: [{ $ifNull: ['$durationSeconds', 0] }, CONNECTED_SECS] }, 1, 0] } } } },
+      { $match: { ...LIVE, ...MADE, startTime: win(start, end), callerId: { $in: teamIds } } },
+      { $group: { _id: '$callerId', calls: { $sum: 1 }, connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } } } },
     ]),
     Appointment.aggregate([
       { $match: LIVE },

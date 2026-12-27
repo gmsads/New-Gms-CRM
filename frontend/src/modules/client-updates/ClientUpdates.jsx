@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { dial } from '../../modules/calls/openCall';
 import { Send, Phone, CalendarCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { clientUpdatesApi } from '../../services/api';
@@ -45,7 +46,7 @@ function LateOrder({ row, onDecide }) {
         </button>
         <button type="button" onClick={() => decide('dismiss')} disabled={busy} className={quiet}>Don't tell the client</button>
       </div>
-      {row.phone && <a href={`tel:${row.phone}`} className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-ink-700 underline-offset-2 hover:underline"><Phone className="h-4 w-4" aria-hidden="true" />Call {row.phone}</a>}
+      {row.phone && <a href={`tel:${row.phone}`} onClick={dial} className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-ink-700 underline-offset-2 hover:underline"><Phone className="h-4 w-4" aria-hidden="true" />Call {row.phone}</a>}
     </li>
   );
 }

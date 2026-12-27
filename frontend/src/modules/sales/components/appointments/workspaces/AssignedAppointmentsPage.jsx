@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { dial } from '../../../../../modules/calls/openCall';
 import { RefreshCw, PhoneCall, Map, CheckCircle2 } from 'lucide-react';
 import { SharedAppointmentCard } from '../ui/SharedAppointmentCard';
 import { AppointmentEmptyState } from '../ui/AppointmentEmptyState';
@@ -40,7 +41,7 @@ export const AssignedAppointmentsPage = ({ appointments, loading, onUpdateRemark
   const renderActions = (apt) => (
     <div className="grid grid-cols-2 gap-2 w-full mt-2">
       <a 
-        href={`tel:${apt.phone || apt.prospect?.phone || ''}`}
+        href={`tel:${apt.phone || apt.prospect?.phone || ''}`} onClick={dial}
         className="flex items-center justify-center gap-2 bg-slate-100 text-slate-700 py-2.5 rounded-xl text-xs font-bold hover:bg-slate-200 transition-colors"
       >
         <PhoneCall className="h-4 w-4" /> Call

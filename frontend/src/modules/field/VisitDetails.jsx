@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { dial } from '../../modules/calls/openCall';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Camera, CalendarClock, CheckCircle2, MapPin, MessageCircle, Navigation, Phone, UserPlus, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -64,7 +65,7 @@ export default function VisitDetails() {
           {v.canRecord && <Link to={`/field?record=${v.id}`} className={`${BTN} bg-ink-700 text-white hover:bg-ink-800`}><Camera className="h-4 w-4" aria-hidden />Record this visit</Link>}
           {v.canConvert && !(p && !p.open) && <button type="button" onClick={() => setMaking(true)} className={`${BTN} bg-ink-700 text-white hover:bg-ink-800`}><UserPlus className="h-4 w-4" aria-hidden />{p ? 'Add to prospect' : 'Make prospect'}</button>}
           {p?.open && <Link to={prospectPath(user, p.phone, p.ownerId)} className={LINE}><UserRound className="h-4 w-4" aria-hidden />Open prospect</Link>}
-          {phone.length === 10 && <a href={`tel:${phone}`} className={LINE}><Phone className="h-4 w-4" aria-hidden />Call</a>}
+          {phone.length === 10 && <a href={`tel:${phone}`} onClick={dial} className={LINE}><Phone className="h-4 w-4" aria-hidden />Call</a>}
           {phone.length === 10 && <a href={waLink(phone)} target="_blank" rel="noopener noreferrer" className={LINE}><MessageCircle className="h-4 w-4" aria-hidden />WhatsApp</a>}
           {(v.lat != null || v.place) && <a href={directionsLink(v)} target="_blank" rel="noopener noreferrer" className={LINE}><Navigation className="h-4 w-4" aria-hidden />Directions</a>}
         </div>

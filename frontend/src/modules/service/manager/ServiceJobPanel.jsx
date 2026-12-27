@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { dial } from '../../../modules/calls/openCall';
 import { X, ArrowRightLeft, Camera, AlertTriangle, Check, Clock3, Phone, MapPin, Truck, Users, UserRound, Wrench, PenLine, CalendarClock, Loader2, Building2 } from 'lucide-react';
 import { serviceApi } from '../../../services/api';
 import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, PHOTO_TYPES, when, visitText, nextStep, money, canTransfer } from './svcFormat';
@@ -291,7 +292,7 @@ export default function ServiceJobPanel({ job: summary, token, res, me, role = '
               {job.site ? (
                 <a href={mapUrl} target="_blank" rel="noreferrer" className="flex items-start gap-2 text-ink-900 hover:underline"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-paper-400" aria-hidden="true" /><span>{job.site}<span className="block text-xs font-semibold text-ink-700">Open in maps</span></span></a>
               ) : <p className="flex items-start gap-2 text-paper-500"><MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />No site address. Add it when you book the visit.</p>}
-              {job.client?.phone && <a href={`tel:${job.client.phone}`} className="flex min-h-[2.75rem] items-center gap-2 rounded-xl px-3 font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-paper-50"><Phone className="h-4 w-4" aria-hidden="true" />Call {job.client.name || 'client'}: {job.client.phone}</a>}
+              {job.client?.phone && <a href={`tel:${job.client.phone}`} onClick={dial} className="flex min-h-[2.75rem] items-center gap-2 rounded-xl px-3 font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-paper-50"><Phone className="h-4 w-4" aria-hidden="true" />Call {job.client.name || 'client'}: {job.client.phone}</a>}
             </div>
           </Section>
 

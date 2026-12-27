@@ -3,6 +3,7 @@ import {
   PhoneCall, Flame, FileText, Handshake, PhoneForwarded, ThumbsDown,
   PhoneMissed, PhoneOff, Ban, SignalLow, UserX, Timer,
 } from 'lucide-react';
+import { talkText } from '../../calls/callFormat';
 import { LeadSheet, Section, Chips, WhenPicker, SaveBar } from './LeadSheet';
 import { NEEDS, LOST_REASONS, WHEN_NEEDED, fieldCls, isPast } from './leadSheetUtils';
 
@@ -60,16 +61,13 @@ function Tile({ o, tone, outcome, pick }) {
 }
 
 
-const fmtDur = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
-export default function CallOutcomeModal({ isOpen, lead, onClose, onSave }) {
+/** measured: { connected, seconds, status } when the calling company timed the call; null for a call from the person's own phone. */
+export default function CallOutcomeModal({ isOpen, lead, measured = null, onClose, onSave }) {
   if (!isOpen || !lead) return null;
-  return <CallOutcomeForm key={lead._id + (lead.callId || '')} lead={lead} onClose={onClose} onSave={onSave} />;
+  return <CallOutcomeForm key={lead._id + (lead.callId || '')} lead={lead} measured={measured} onClose={onClose} onSave={onSave} />;
 }
 
-function CallOutcomeForm({ lead, onClose, onSave }) {
-  const [startedAt] = useState(() => lead.callStartTime || null);
-  const [seconds] = useState(() => (lead.callStartTime ? Math.max(0, Math.round((Date.now() - lead.callStartTime) / 1000)) : Number(lead.talkDuration || lead.durationSeconds) || 0));
+function CallOutcomeForm({ lead, measured, onClose, onSave }) {
   const [outcome, setOutcome] = useState('');
   const [note, setNote] = useState('');
   const [when, setWhen] = useState({ date: '', time: '' });
@@ -109,7 +107,6 @@ function CallOutcomeForm({ lead, onClose, onSave }) {
         outcome,
         callStatus: connected ? 'Connected' : outcome === 'No Answer' ? 'No Answer' : outcome,
         businessDisposition: label,
-        durationSeconds: seconds || (connected ? 30 : 0),
         remarks: note.trim() || (connected ? '' : `${label}`),
         followupDate: when.date || '',
         followupTime: when.time || '',
@@ -135,21 +132,21 @@ function CallOutcomeForm({ lead, onClose, onSave }) {
       onClose={onClose}
       onSubmit={submit}
       size="max-w-2xl"
-      meta={(startedAt || seconds > 0) && (
-        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs text-ink-100 tabular-nums" title="Time since the call started">
-          <Timer className="h-3.5 w-3.5" aria-hidden="true" /> {fmtDur(seconds)}
+      meta={measured?.connected && (
+        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs text-ink-100 tabular-nums" title="Talk time">
+          <Timer className="h-3.5 w-3.5" aria-hidden="true" /> {talkText(measured.seconds)}
         </span>
       )}
       footer={<SaveBar error={error} onCancel={onClose} saving={saving} disabled={!outcome} label="Save outcome" hint={outcome ? missing || 'Ready to save.' : 'Pick what happened first.'} />}
     >
-      <Section label="They picked up">
+      {(!measured || measured.connected) && <Section label="They picked up">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="They picked up">
           {PICKED_UP.map((o) => <Tile key={o.id} o={o} tone="go" outcome={outcome} pick={pick} />)}
         </div>
-      </Section>
-      <Section label="They didn't pick up">
+      </Section>}
+      <Section label={measured?.connected ? 'Or' : "They didn't pick up"} hint={measured && !measured.connected && measured.status !== 'No Answer' ? measured.status : ''}>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="They didn't pick up">
-          {NO_PICKUP.map((o) => <Tile key={o.id} o={o} tone="paper" outcome={outcome} pick={pick} />)}
+          {NO_PICKUP.filter((o) => !measured?.connected || o.id === 'Wrong Number').map((o) => <Tile key={o.id} o={o} tone="paper" outcome={outcome} pick={pick} />)}
         </div>
       </Section>
 
