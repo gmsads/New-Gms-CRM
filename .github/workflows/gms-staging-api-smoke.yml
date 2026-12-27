@@ -1,0 +1,48 @@
+name: Isolated CRM API smoke and security regression
+on:
+  push:
+    branches: [staging]
+    paths: ['.github/workflows/gms-staging-api-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gms-crm-staging-smoke
+  cancel-in-progress: true
+jobs:
+  isolated-api:
+    if: github.repository == 'gmsads/New-Gms-CRM' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies with no production files
+        run: |
+          find . -maxdepth 1 -type f -name '.env*' -delete
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund mongodb-memory-server@10
+      - name: Prepare local MongoDB binary (no CRM code run)
+        env:
+          MONGOMS_VERSION: '7.0.24'
+          MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/gms-mongo-binary
+        run: |
+          node -e 'const {MongoMemoryServer}=require("mongodb-memory-server"); MongoMemoryServer.create({instance:{ip:"127.0.0.1"}}).then(async m=>{await m.stop();}).catch(e=>{console.error(e.message);process.exit(1);});'
+      - name: Run synthetic API tests in network namespace with loopback only
+        env:
+          MONGOMS_VERSION: '7.0.24'
+          MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/gms-mongo-binary
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'gmsads/New-Gms-CRM'
+          test "$GITHUB_REF" = 'refs/heads/staging'
+          sudo unshare --net bash -ceu '
+            ip link set lo up
+            exec runuser -u "$1" -- env -i HOME="$2" PATH="$3" CI=true GITHUB_REF=refs/heads/staging GITHUB_REPOSITORY=gmsads/New-Gms-CRM GMS_CI_NETWORK_ISOLATED=1 MONGOMS_VERSION=7.0.24 MONGOMS_DOWNLOAD_DIR="$4" timeout 420s "$5" scripts/staging-ci-smoke.cjs
+          ' -- "$USER" "$HOME" "$PATH" "$MONGOMS_DOWNLOAD_DIR" "$(command -v node)"
