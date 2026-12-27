@@ -42,21 +42,25 @@ const startServer = async () => {
   const notificationWorkflow = require('./services/workflows/notificationWorkflow.service');
   notificationWorkflow.setSocketIo(io);
 
-  // 4. Initialize Enterprise Communication Center Workers
-  let eccStatus = 'enabled';
-  try {
-    const { startEventBusWorker } = require('./services/workers/eventBusWorker');
-    const { startCommunicationWorker } = require('./services/workers/communicationWorker');
-    startEventBusWorker();
-    startCommunicationWorker();
-    require('./domains/whatsapp/autoReply.service').start();
-  } catch (workerErr) {
-    eccStatus = 'disabled';
+  // Do not start outbound communication, lead intake or outbox workers in isolated staging.
+  let eccStatus = 'disabled (staging)';
+  if (process.env.GMS_STAGING !== '1') {
+    // 4. Initialize Enterprise Communication Center Workers
+    eccStatus = 'enabled';
+    try {
+      const { startEventBusWorker } = require('./services/workers/eventBusWorker');
+      const { startCommunicationWorker } = require('./services/workers/communicationWorker');
+      startEventBusWorker();
+      startCommunicationWorker();
+      require('./domains/whatsapp/autoReply.service').start();
+    } catch (workerErr) {
+      eccStatus = 'disabled';
+    }
+  
+    // On its own, so trouble in a worker above cannot stop enquiries from being picked up.
+    try { require('./domains/integration/leadIntake.service').start(); } catch (err) { console.error('[Lead sources] Did not start:', err.message); }
+    try { require('./domains/integration/outbox.service').start(); } catch (err) { console.error('[Integrations] Did not start:', err.message); }
   }
-
-  // On its own, so trouble in a worker above cannot stop enquiries from being picked up.
-  try { require('./domains/integration/leadIntake.service').start(); } catch (err) { console.error('[Lead sources] Did not start:', err.message); }
-  try { require('./domains/integration/outbox.service').start(); } catch (err) { console.error('[Integrations] Did not start:', err.message); }
 
   // 5. Output Clean Startup Summary
   const cacheFactory = require('./services/cache/cacheFactory');
