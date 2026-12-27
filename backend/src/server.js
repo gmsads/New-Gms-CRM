@@ -15,7 +15,7 @@ if (fs.existsSync(envPath)) {
 
 const mongoose = require('mongoose');
 mongoose.plugin(require('./core/plugins/softDelete.plugin'));
-const app       = require('./app');
+const app       = process.env.GMS_RAILWAY_STAGING === '1' ? require('./railway-staging-app') : require('./app');
 const connectDB = require('./config/db');
 
 const PORT = process.env.PORT || 5000;

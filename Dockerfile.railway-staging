@@ -1,0 +1,24 @@
+# Only configured on a new Railway staging service; do not use in production.
+FROM node:22-bookworm-slim AS webbuild
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/index.html frontend/vite.config.js frontend/postcss.config.js frontend/tailwind.config.js ./
+COPY frontend/src ./src
+COPY frontend/public ./public
+COPY frontend/scripts/verify-railway-staging.mjs ./scripts/verify-railway-staging.mjs
+ARG RAILWAY_GIT_BRANCH
+ARG RAILWAY_ENVIRONMENT_NAME
+ARG RAILWAY_PUBLIC_DOMAIN
+RUN export VITE_API_URL="https://${RAILWAY_PUBLIC_DOMAIN}/api" && node scripts/verify-railway-staging.mjs && npm run build
+
+FROM node:22-bookworm-slim AS backend
+WORKDIR /app/backend
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev
+COPY backend/src ./src
+COPY --from=webbuild /build/frontend/dist /app/frontend-dist
+RUN mkdir -p public/uploads && chown -R node:node public
+ENV NODE_ENV=production
+USER node
+CMD ["node", "src/railway-staging-server.js"]
