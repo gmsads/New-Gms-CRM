@@ -61,7 +61,7 @@ async function main(){
     next();
   });
   app.use(express.static(dist,{dotfiles:'deny',index:'index.html'}));
-  app.get(/.*/,(req,res)=>res.sendFile(path.join(dist,'index.html')));
+  app.get(/.*/,(req,res)=>res.sendFile('index.html',{root:dist,dotfiles:'deny'}));
   await new Promise((resolve,reject)=>{server=app.listen(5050,'127.0.0.1',resolve);server.on('error',reject)});
   if(mode==='codespaces'){
     relay=net.createServer(client=>{

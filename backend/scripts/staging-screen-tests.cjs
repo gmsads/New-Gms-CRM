@@ -12,6 +12,7 @@ const out=r=>{rows.push(r);console.log('UI_RESULT '+JSON.stringify(r));};
 async function main(){
  const setup=await fetch(base+'/api/auth/setup',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
  assert.equal(setup.status,403,'Unattended bootstrap must be blocked');
+ const loginHtml=await fetch(base+'/login');assert.equal(loginHtml.status,200,'SPA deep link /login must return HTML');assert.match(await loginHtml.text(),/<div id="root"><\/div>/,'SPA root missing');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   for(const [name,paths] of Object.entries(inventory)){
