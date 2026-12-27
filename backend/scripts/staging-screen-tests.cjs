@@ -54,7 +54,7 @@ async function main(){
      else if(serverErrors.length)kind='FAIL_API_5XX';
      else if(/page not found|something went wrong|unexpected error|failed to render/i.test(content.slice(0,500)))kind='FAIL_RENDER';
      else if(!content||/^loading(?: module)?[.\s]*$/i.test(content))kind='FAIL_EMPTY';
-     else if(/coming soon|under development|currently being developed|^leaves module$/i.test(content.slice(0,500)))kind='PLACEHOLDER';
+     else if(/coming soon|under development|currently being developed|currently building this module|available in an upcoming update|^leaves module$/i.test(content.slice(0,500)))kind='PLACEHOLDER';
      else if(/access denied|access restricted|not authorized|don't have permission|unauthorized/i.test(content.slice(0,500)))kind='REVIEW_PERMISSION';
      else if(target.pathname!==expected.pathname||target.search!==expected.search)kind='REVIEW_REDIRECT';
      else if(missing.length)kind='REVIEW_API_404';
