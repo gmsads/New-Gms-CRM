@@ -177,7 +177,12 @@ async function record(link, payment, doc) {
   }
   const o = options(doc);
   let verified = done.status === 'Verified';
-  if (o.autoVerify && o.autoVerifyBy && done.status === 'Pending') { await verifyPayment(done._id, { _id: o.autoVerifyBy, name: 'Razorpay', role: 'ADMIN' }); verified = true; }
+  if (o.autoVerify && o.autoVerifyBy && done.status === 'Pending') {
+    await verifyPayment(done._id, { _id: o.autoVerifyBy, name: 'Razorpay', role: 'ADMIN' });
+    verified = true;
+    const order = await Order.findById(link.order).select('orderNumber').lean();
+    await require('../../guards/audit.helper').createAuditLog({ action: 'PAYMENT_AUTO_VERIFIED', performedBy: { _id: o.autoVerifyBy }, newValue: { orderNumber: order?.orderNumber, paymentNumber: done.paymentNumber, amount } });
+  }
   return { fresh, verified, amount };
 }
 

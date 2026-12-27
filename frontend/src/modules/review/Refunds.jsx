@@ -11,7 +11,7 @@ import { day, rs, useFilters } from './reviewUtils';
 
 const ASKERS = ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'MD'];
 const DECIDERS = ['ADMIN', 'MD_CEO', 'CEO', 'MD'];
-const STATUS = { PENDING: ['gold', 'Waiting for Admin'], APPROVED: ['go', 'Approved'], REJECTED: ['stop', 'Rejected'] };
+const STATUS = { PENDING: ['gold', 'Waiting for Admin'], APPROVED: ['go', 'Approved'], REJECTED: ['stop', 'Rejected'], WITHDRAWN: ['plain', 'Taken back'] };
 const keyOf = (r) => `${r.orderId}${r.receiptId}`;
 
 function AskModal({ onClose, onDone, token }) {
@@ -101,14 +101,20 @@ export default function Refunds() {
   const [asking, setAsking] = useState(false);
   const [deciding, setDeciding] = useState(null);
   const [done, setDone] = useState('');
-  const finish = (msg) => { setAsking(false); setDeciding(null); setDone(msg); list.refetch(); };
+  const [failed, setFailed] = useState('');
+  const finish = (msg) => { setFailed(''); setAsking(false); setDeciding(null); setDone(msg); list.refetch(); };
   const mine = (r) => String(r.requestedBy?._id) === String(user?._id || user?.id);
+  const takeBack = async (r) => {
+    if (!window.confirm(`Take back this refund request of ${rs(r.amountPaise / 100)}?`)) return;
+    try { await api.patch(`/finance-review/refunds/${r._id}`, { decision: 'WITHDRAWN' }, user?.token); finish('Request taken back.'); } catch (x) { setDone(''); setFailed(x.message || 'It was not saved.'); }
+  };
   const decides = DECIDERS.includes(user?.role);
   return (
     <Page icon={Undo2} title="Refunds" text="Accounts asks, Admin decides" onRefresh={list.refetch}
       action={ASKERS.includes(user?.role) && <button type="button" className={`${btnPrimary} h-11`} onClick={() => { setDone(''); setAsking(true); }}><Plus className="h-4 w-4" />Ask for a refund</button>}>
       <p className="flex gap-2 rounded-2xl bg-ink-50 px-4 py-3 text-sm text-ink-800"><Info className="mt-0.5 h-4 w-4 shrink-0" />This page records the request and the decision only. It does not send money, and it does not change the order balance or the cash book.</p>
       {done && <p role="status" className="rounded-2xl bg-go-50 px-4 py-3 text-sm text-go-800">{done}</p>}
+      <FormError>{failed}</FormError>
       <Loaded api={list}>
         <List rows={list.data?.rows || []} rowKey={(r) => r._id} page={f.page} total={list.data?.total || 0} onPage={(page) => set({ page })} empty="No refunds have been asked for."
           cols={[
@@ -116,8 +122,8 @@ export default function Refunds() {
             ['Amount', (r) => <><b className="text-ink-950">{rs(r.amountPaise / 100)}</b>{r.amountPaise < r.receiptAmountPaise && <div className="text-xs text-paper-600">of {rs(r.receiptAmountPaise / 100)}</div>}</>, { right: true, head: true }],
             ['Reason', (r) => r.reason],
             ['Status', (r) => <Chip tone={STATUS[r.status][0]}>{STATUS[r.status][1]}</Chip>],
-            ['Decision', (r) => (r.status !== 'PENDING' ? `${r.decidedBy?.name || ''}: ${r.decisionNote || ''}`
-              : !decides ? '—' : mine(r) ? <span className="text-paper-600">Another Admin must decide</span> : (
+            ['Decision', (r) => (r.status === 'WITHDRAWN' ? '—' : r.status !== 'PENDING' ? `${r.decidedBy?.name || ''}: ${r.decisionNote || ''}`
+              : mine(r) ? <button type="button" className={btnQuiet} onClick={() => takeBack(r)}>Take back</button> : !decides ? '—' : (
                 <span className="flex justify-end gap-2 md:justify-start">
                   <button type="button" className={btnPrimary} onClick={() => setDeciding({ row: r, yes: true })}>Approve</button>
                   <button type="button" className={btnQuiet} onClick={() => setDeciding({ row: r, yes: false })}>Reject</button>

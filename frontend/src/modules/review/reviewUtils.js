@@ -21,10 +21,13 @@ const ACTIONS = {
   EMPLOYEE_CREATED: 'Employee added', EMPLOYEE_DEACTIVATED: 'Employee made inactive', EMPLOYEE_SUSPENDED: 'Employee suspended', EMPLOYEE_REACTIVATED: 'Employee made active again',
   APPROVAL_GRANTED: 'Low advance approved', APPROVAL_REJECTED: 'Low advance rejected', ADVANCE_EXCEPTION_APPROVED: 'Low advance approved',
   LEAVE_HR_APPROVED: 'Leave approved by HR', LEAVE_HR_REJECTED: 'Leave rejected by HR', LEAVE_ADMIN_APPROVED: 'Leave approved by Admin', LEAVE_ADMIN_REJECTED: 'Leave rejected by Admin',
-  LEAVE_SUBMITTED: 'Leave asked for', SALARY_DECIDED: 'Salary change decided', ADVANCE_DECIDED: 'Salary advance decided',
+  LEAVE_SUBMITTED: 'Leave asked for', SALARY_DECIDED: 'Salary change decided', ADVANCE_DECIDED: 'Salary advance decided', SALARY_APPROVED: 'Salary change approved', SALARY_REJECTED: 'Salary change rejected',
+  ADVANCE_APPROVED: 'Salary advance approved', ADVANCE_REJECTED: 'Salary advance rejected', PAYMENT_AUTO_VERIFIED: 'Online payment verified automatically', REFUND_WITHDRAWN: 'Refund request taken back',
   DELAY_APPROVED: 'New delivery date approved', DELAY_DISMISSED: 'Late order: client not told',
 };
 export const actionName = (a) => ACTIONS[a] || sentence(a);
+/** "SALARY_DECIDED" with its decision becomes "SALARY_APPROVED". */
+export const actionOf = (r) => (r.decision ? r.action.replace('DECIDED', r.decision) : r.action);
 export const actionTone = (a) => (/REJECT|DECLIN|DEACTIV|SUSPEND|DELETE/.test(a) ? 'stop' : /APPROV|VERIFIED|REACTIV/.test(a) ? 'go' : 'plain');
 
 const FIELDS = { panNumber: 'PAN', aadhaarNumber: 'Aadhaar', currentSalary: 'Salary', gstNumber: 'GST number', salesExec: 'Sales person', lineItems: 'Items', clientSnapshot: 'Client details', timeline: 'History', grandTotal: 'Total' };

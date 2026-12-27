@@ -2,7 +2,7 @@ const router = require('express').Router();
 const Order = require('../../domains/orders/order.model');
 const Payment = require('../../domains/payments/payment.model');
 const RefundCase = require('../../domains/finance/refundCase.model');
-const { protect, authorize, adminOnly, requirePermission } = require('../../guards/auth.guard');
+const { protect, authorize, requirePermission } = require('../../guards/auth.guard');
 const { logActivity } = require('../../utils/audit.logger');
 const { bad, pagination, dateRange, searchRegex } = require('../../utils/reviewQuery');
 // Transactions, refunds, revenue and order stages for the office. Nothing here moves money or changes a balance.
@@ -96,9 +96,21 @@ router.post('/refunds', requestFinance, safe(async (req, res) => {
   await logActivity({ action: 'REFUND_REQUESTED', performedBy: req.user._id, performedByRole: req.user.role, targetModel: 'RefundCase', targetId: row._id, newValue: { orderNumber: row.orderNumber, amount: requested / 100 }, req });
   res.status(201).json({ id: row._id, status: row.status });
 }));
-router.patch('/refunds/:id', adminOnly, safe(async (req, res) => {
+// Admin decides. The person who asked can only take their own request back.
+router.patch('/refunds/:id', requestFinance, safe(async (req, res) => {
   if (!/^[a-f0-9]{24}$/i.test(req.params.id)) bad('Invalid request ID.');
   const { decision, decisionNote } = req.body || {};
+  if (decision === 'WITHDRAWN') {
+    const gone = await RefundCase.findOneAndUpdate(
+      { _id: req.params.id, status: 'PENDING', requestedBy: req.user._id },
+      { $set: { status: 'WITHDRAWN', decidedBy: req.user._id, decidedAt: new Date() }, $unset: { receiptKey: 1 } },
+      { returnDocument: 'after' }
+    );
+    if (!gone) return res.status(409).json({ message: 'You can take back only your own request, before it is decided.' });
+    await logActivity({ action: 'REFUND_WITHDRAWN', performedBy: req.user._id, performedByRole: req.user.role, targetModel: 'RefundCase', targetId: gone._id, newValue: { orderNumber: gone.orderNumber, amount: gone.amountPaise / 100 }, req });
+    return res.json({ id: gone._id, status: gone.status });
+  }
+  if (req.user.role === 'ACCOUNTS') return res.status(403).json({ message: 'Only Admin can decide a refund.' });
   if (!['APPROVED', 'REJECTED'].includes(decision)) bad('Choose approve or reject.');
   const reason = note(decisionNote, 'Decision note');
   const row = await RefundCase.findById(req.params.id);

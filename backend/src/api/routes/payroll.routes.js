@@ -16,7 +16,7 @@ const send = (fn, action) => async (req, res) => {
   try {
     const data = await fn(req);
     // The audit log is widely readable in the CRM, so it records who did what and never an amount.
-    if (action) await createAuditLog({ action, performedBy: req.user, targetEmployee: data?.employee || undefined, newValue: { month: req.params.month }, req });
+    if (action) await createAuditLog({ action, performedBy: req.user, targetEmployee: data?.employee || undefined, newValue: { month: req.params.month, ...(action.endsWith('_DECIDED') && { decision: data?.status }) }, req });
     res.json({ success: true, data });
   } catch (e) {
     if (e.name === 'CastError') return res.status(404).json({ success: false, message: 'Not found.' });

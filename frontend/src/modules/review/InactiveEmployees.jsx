@@ -47,7 +47,7 @@ export default function InactiveEmployees() {
       {person && (
         <Modal open onClose={() => setPerson(null)} title="Make active again?" size="sm">
           <div className="space-y-4">
-            <p className="text-sm text-paper-800"><b>{person.name}</b> will be able to sign in again with the same role, {roleName(person.role).toLowerCase()}. The saved reason for leaving is cleared.</p>
+            <p className="text-sm text-paper-800"><b>{person.name}</b> will be able to sign in again with the same role, {roleName(person.role).toLowerCase()}. The saved leaving date and reason are cleared.</p>
             <FormError>{error}</FormError>
             <div className="flex justify-end gap-2"><button type="button" className={btnQuiet} onClick={() => setPerson(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={busy} onClick={activate}>{busy ? 'Saving…' : 'Make active'}</button></div>
           </div>

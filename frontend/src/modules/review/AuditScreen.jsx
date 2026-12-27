@@ -1,7 +1,7 @@
 import { Clock, LogIn, Pencil, ShieldCheck } from 'lucide-react';
 import useApi from '../../hooks/useApi';
 import { Chip, Filters, List, Loaded, Page } from './parts';
-import { actionName, actionTone, day, deviceName, fieldNames, roleName, time, useFilters } from './reviewUtils';
+import { actionName, actionOf, actionTone, day, deviceName, fieldNames, roleName, time, useFilters } from './reviewUtils';
 
 const VIEWS = {
   activity: { icon: Clock, title: 'Activity logs', text: 'What people did in the CRM, newest first', search: 'Person, order or action', empty: 'Nothing found.' },
@@ -9,14 +9,14 @@ const VIEWS = {
   logins: { icon: LogIn, title: 'Login history', text: 'Every successful sign-in. Wrong passwords are not recorded.', search: 'Person', empty: 'No sign-ins found.' },
   approvals: { icon: ShieldCheck, title: 'Approval history', text: 'Payments, orders, advances, refunds, leave, payroll, vendors and vehicles', search: 'Person, order or action', empty: 'No approvals found.' },
 };
-const what = ['What', (r) => <Chip tone={actionTone(r.action)}>{actionName(r.action)}</Chip>, { head: true }];
+const what = ['What', (r) => <Chip tone={actionTone(actionOf(r))}>{actionName(actionOf(r))}</Chip>, { head: true }];
 const who = ['Who', (r) => <><span className="font-semibold text-ink-950">{r.performedBy?.name || 'System'}</span><div className="text-xs text-paper-600">{roleName(r.performedByRole || r.performedBy?.role)}</div></>];
 const when = ['When', (r) => <>{day(r.createdAt)}<div className="text-xs text-paper-600">{time(r.createdAt)}</div></>];
 const about = ['About', (r) => r.about || '—'];
 const COLS = {
   activity: [what, who, about, when],
   changes: [what, who, about, ['Changed', (r) => fieldNames(r.changedFields) || '—'], when],
-  logins: [[who[0], who[1], { head: true }], ['Device', (r) => deviceName(r.userAgent) || '—'], ['Internet address', (r) => r.ipAddress || '—'], when],
+  logins: [[who[0], who[1], { head: true }], ['Device', (r) => deviceName(r.userAgent) || '—'], when],
   approvals: [what, who, about, when],
 };
 

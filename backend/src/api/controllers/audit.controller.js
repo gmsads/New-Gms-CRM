@@ -104,14 +104,15 @@ exports.getScreenAuditLogs = async (req, res) => {
       filters.push({ $or: [{ action }, { performedBy: { $in: ids } }, { targetEmployee: { $in: ids } }, ...LABELS.map((k) => ({ [`newValue.${k}`]: search }))] });
     }
     const filter = { $and: filters };
-    const logins = req.params.view === 'logins' ? ' ipAddress userAgent' : '';
+    const logins = req.params.view === 'logins' ? ' userAgent' : '';
     const [rows, total] = await Promise.all([
       AuditLog.find(filter)
-        .select(`action performedBy performedByRole targetEmployee targetModel changedFields createdAt ${LABELS.flatMap((k) => [`newValue.${k}`, `previousValue.${k}`]).join(' ')}${logins}`)
+        .select(`action performedBy performedByRole targetEmployee targetModel changedFields createdAt newValue.decision ${LABELS.flatMap((k) => [`newValue.${k}`, `previousValue.${k}`]).join(' ')}${logins}`)
         .populate('performedBy targetEmployee', 'name role').sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
       AuditLog.countDocuments(filter),
     ]);
-    const logs = rows.map(({ newValue, previousValue, ...log }) => ({ ...log, about: log.targetEmployee?.name || labelOf({ newValue, previousValue }) }));
+    const logs = rows.map(({ newValue, previousValue, ...log }) => ({ ...log, about: log.targetEmployee?.name || labelOf({ newValue, previousValue }),
+      ...(['APPROVED', 'REJECTED'].includes(newValue?.decision) && { decision: newValue.decision }) }));
     res.json({ logs, total, page, pages: Math.ceil(total / limit) });
   } catch (err) {
     if (!err.status) console.error('[Audit screen]', err.message);

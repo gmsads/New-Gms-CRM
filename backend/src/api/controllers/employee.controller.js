@@ -328,6 +328,11 @@ exports.changeStatus = async (req, res) => {
       employee.resignationDate = undefined;
       employee.inactiveRemark = undefined;
     }
+    // Payroll stops paying from the leaving date, so someone who is back must not keep the old one.
+    if (status === 'ACTIVE' || status === 'PROBATION') {
+      employee.exitDate = undefined;
+      employee.exitReason = undefined;
+    }
 
     employee.lastModifiedBy = req.user._id;
     await employee.save();
