@@ -13,7 +13,7 @@ const PICKED = [['Interested', 'Interested'], ['Quotation', 'Wants a quote'], ['
 const MISSED = [['No Answer', 'No answer'], ['Busy', 'Busy'], ['Switched Off', 'Switched off'], ['Not Reachable', 'Not reachable']];
 const WRONG = [['Wrong Number', 'Wrong number']];
 
-function Result({ call, token, name, sales, followUp, onDone }) {
+function Result({ call, token, name, sales, followUp, wait, onDone }) {
   const [result, setResult] = useState('');
   const [note, setNote] = useState('');
   const [when, setWhen] = useState({ date: '', time: '' });
@@ -33,6 +33,7 @@ function Result({ call, token, name, sales, followUp, onDone }) {
   const title = own ? `How did the call with ${name} go?` : call.connected ? `Talked ${talkText(call.seconds)} with ${name}` : `${name} did not pick up`;
   return (
     <Box icon={call.connected || own ? PhoneCall : PhoneOff} tone={call.connected ? 'go' : 'ink'} title={title} text={own || call.connected ? '' : call.status} onClose={onDone}>
+      {wait}
       <form onSubmit={save} className="mt-3 space-y-3">
         {groups.length > 0 && (
           <div role="radiogroup" aria-label="Result" className="space-y-2">
@@ -57,15 +58,35 @@ function Result({ call, token, name, sales, followUp, onDone }) {
 }
 
 /** Asks the right thing after a call: a new number is saved as a lead first; a known one only needs its result. */
-export default function AfterCall({ call, lead: given, phone, name, token, onDone }) {
+export default function AfterCall({ call, lead: given, phone, name, token, wait, onDone }) {
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [plan, setPlan] = useState(given ? { ask: 'lead', lead: given } : null);
   useEffect(() => {
     if (plan) return undefined;
     let on = true;
-    api.get(`/telecrm/calls/${call.id}/after`, token).then((r) => { if (on) setPlan(r.data); }, () => { if (on) setPlan({ ask: 'short' }); });
+    api.get(`/telecrm/calls/${call.id}/after`, token).then((r) => { if (on) setPlan(r.data); }, (e) => { if (!on) return; if (e.status === 404) setPlan({ ask: 'short' }); else setFailed(true); });
     return () => { on = false; };
-  }, [plan, call.id, token]);
+  }, [plan, call.id, token, tries]);
 
+  // The network often drops while the phone's own call screen is open. Ask again when the person is back.
+  const again = () => { setFailed(false); setTries((n) => n + 1); };
+  useEffect(() => {
+    if (!failed) return undefined;
+    const back = () => { if (document.visibilityState === 'visible') again(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('online', back);
+    return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('online', back); };
+  }, [failed]);
+
+  if (!plan && failed) {
+    return (
+      <Box icon={PhoneOff} tone="stop" title={name} text="No connection. The call result is not saved yet." onClose={onDone}>
+        {wait}
+        <button type="button" onClick={again} className={`${main} mt-3 w-full bg-ink-700 text-white hover:bg-ink-800`}>Try again</button>
+      </Box>
+    );
+  }
   if (!plan) return <Box icon={PhoneCall} title={name} text="One moment…" />;
   // Added by someone else meanwhile: plan is asked for again, and it is a known number now.
   if (plan.ask === 'new') return <NewLeadForm call={call} phone={phone} token={token} onSaved={(lead) => setPlan(lead ? { ask: 'lead', lead } : null)} onSkip={() => setPlan({ ask: 'client' })} />;
@@ -75,5 +96,5 @@ export default function AfterCall({ call, lead: given, phone, name, token, onDon
         onSave={(d) => leadApi.saveCallDisposition({ ...d, callId: call.id }, token).then(onDone)} />
     );
   }
-  return <Result call={call} token={token} name={name} sales={plan.ask === 'client'} followUp={plan.followUp} onDone={onDone} />;
+  return <Result call={call} token={token} name={name} sales={plan.ask === 'client'} followUp={plan.followUp} wait={wait} onDone={onDone} />;
 }

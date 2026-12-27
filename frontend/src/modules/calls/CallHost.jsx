@@ -19,7 +19,7 @@ export default function CallHost() {
   const token = user?.token;
   const [ready, setReady] = useState(null);
   const [pad, setPad] = useState(false);
-  // stage: starting | choose | live | after | failed
+  // stage: starting | choose | live | unsaved | after | failed
   const [now, setNow] = useState(null);
   const [list, setList] = useState(null); // { leads, at }
   const [secs, setSecs] = useState(0);
@@ -39,14 +39,16 @@ export default function CallHost() {
   }, [token, refresh]);
 
   // Own phone: its call screen opens, and the CRM keeps the fact that a call was made.
-  const callOwnPhone = useCallback(async ({ phone, name, lead }, app) => {
-    openPhone(tenDigits(phone) || phone, app);
+  // `again`: the phone was opened before, only the saving failed.
+  const callOwnPhone = useCallback(async ({ phone, name, lead }, app, again = false) => {
+    busy.current = true;
+    if (!again) openPhone(tenDigits(phone) || phone, app);
     setNow({ stage: 'starting', phone, name, lead }); // a second tap must not log a second call
     try {
       const { data } = await leadApi.initiateCall(phone, lead?._id, token);
       keep({ id: data.callId, lead: lead?._id, own: true });
       setNow({ stage: 'after', phone, name, lead, call: { id: data.callId, seconds: null, connected: false } });
-    } catch (e) { busy.current = false; setNow({ stage: 'failed', phone, name, lead, error: e.message }); }
+    } catch (e) { setNow({ stage: 'unsaved', phone, name, lead, error: e.message }); }
   }, [token]);
 
   const begin = useCallback(async ({ phone, name, lead }) => {
@@ -66,7 +68,8 @@ export default function CallHost() {
         if (e.code !== 'NOT_CONNECTED') { fail(e.message); return; }
       }
     }
-    if (canPickApp()) { setNow({ stage: 'choose', phone, name, lead }); return; }
+    // Nothing is called yet, so dialling another number may still replace this one.
+    if (canPickApp()) { busy.current = false; setNow({ stage: 'choose', phone, name, lead }); return; }
     await callOwnPhone({ phone, name, lead });
   }, [refresh, token, callOwnPhone]);
 
@@ -147,7 +150,7 @@ export default function CallHost() {
 
       {now?.stage === 'starting' && <Box icon={Phone} title={`Calling ${name}`} text="Getting ready…" />}
       {now?.stage === 'choose' && (
-        <Box icon={Phone} title={`Call ${name}`} text="Call with" onClose={() => { busy.current = false; setNow(null); }}>
+        <Box icon={Phone} title={`Call ${name}`} text="Call with" onClose={() => setNow(null)}>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => callOwnPhone(now, 'phone')} className={`${main} bg-go-600 text-white hover:bg-go-700`}>Phone</button>
             <button type="button" onClick={() => callOwnPhone(now, 'truecaller')} className={`${main} bg-ink-600 text-white hover:bg-ink-700`}>Truecaller</button>
@@ -165,7 +168,13 @@ export default function CallHost() {
           <div className="mt-3 flex gap-2"><button type="button" onClick={() => openCall({ phone: now.phone, name: now.name, lead: now.lead })} className={`${main} bg-go-600 text-white hover:bg-go-700`}><Phone className="h-4 w-4" aria-hidden="true" />Call again</button></div>
         </Box>
       )}
-      {now?.stage === 'after' && <AfterCall key={now.call.id} call={now.call} lead={now.lead} phone={tenDigits(now.phone) || now.phone} token={token} name={name} onDone={done} />}
+      {now?.stage === 'unsaved' && (
+        <Box icon={PhoneOff} tone="stop" title={`The call to ${name} is not saved yet`} text={now.error} onClose={() => { busy.current = false; setNow(null); }}>
+          {wait}
+          <div className="mt-3 flex gap-2"><button type="button" onClick={() => callOwnPhone(now, '', true)} className={`${main} bg-ink-700 text-white hover:bg-ink-800`}>Try again</button></div>
+        </Box>
+      )}
+      {now?.stage === 'after' && <AfterCall wait={wait} key={now.call.id} call={now.call} lead={now.lead} phone={tenDigits(now.phone) || now.phone} token={token} name={name} onDone={done} />}
 
       {!now && next && (
         <Box icon={Phone} title={next.companyName || next.contactPerson || next.phone} text={`${next.contactPerson && next.companyName ? `${next.contactPerson}, ` : ''}${next.phone}. Client ${list.at + 1} of ${list.leads.length}.`} onClose={() => setList(null)}>
