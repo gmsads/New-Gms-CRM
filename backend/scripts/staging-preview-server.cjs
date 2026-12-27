@@ -54,6 +54,8 @@ async function main(){
     res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
     res.setHeader('X-GMS-Environment','staging-preview');
     res.setHeader('Referrer-Policy','no-referrer');
+    // Codespaces rewrites same-origin requests to its loopback proxy. Preserve cross-origin rejection.
+    if(mode==="codespaces"&&req.get("host")==="localhost:5050"&&req.get("origin")==="http://localhost:5050"&&req.get("sec-fetch-site")==="same-origin")req.headers.origin=origin;
     if(req.get('origin')&&req.get('origin')!==origin)return res.status(403).json({message:'Staging origin denied'});
     if(/^\/api\/(?:webhooks|auth\/setup)(?:\/|$)/i.test(req.path))return res.status(403).json({message:'Disabled in staging'});
     if(req.path==='/health'||/^\/(?:api|uploads|socket\.io)(?:\/|$)/.test(req.path))return api(req,res,next);
