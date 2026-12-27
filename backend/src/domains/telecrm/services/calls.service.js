@@ -115,7 +115,7 @@ async function start(user, body) {
   let row;
   try {
     row = await LeadCall.create({
-      callerId: user._id, callerName: me.name, calleePhone: to, phone10: to, provider: 'Exotel', direction: 'Outbound', live: true, callStatus: 'Dialled', timeSource: 'provider',
+      callerId: user._id, callerName: me.name, calleePhone: to, phone10: to, provider: 'Exotel', direction: 'Outbound', live: true, callStatus: 'Dialled', timeSource: 'provider', recordingExpected: exotel.options(doc).record,
       leadId: who.lead?._id, prospectId: who.prospect?._id, orderId: who.order?._id, contactName: who.name, companyName: who.company, nameHidden: !seen, leadStatusBefore: who.lead?.currentStatus,
       startTime: new Date(), callStartTime: new Date(), device: 'Company number',
     });
@@ -290,7 +290,7 @@ async function onIncoming(d, doc) {
     await LeadCall.init();
     await LeadCall.updateOne({ provider: 'Exotel', providerCallId: sid }, {
       $setOnInsert: {
-        direction: 'Inbound', live: true, callStatus: 'Dialled', timeSource: 'provider', calleePhone: ten || 'Hidden number', phone10: ten || undefined, startTime: new Date(), callStartTime: new Date(), device: 'Company number',
+        direction: 'Inbound', live: true, callStatus: 'Dialled', timeSource: 'provider', recordingExpected: exotel.options(doc).record, calleePhone: ten || 'Hidden number', phone10: ten || undefined, startTime: new Date(), callStartTime: new Date(), device: 'Company number',
         leadId: who?.lead?._id, prospectId: who?.prospect?._id, orderId: who?.order?._id, contactName: who?.name || '', companyName: who?.company || '', nameHidden: Boolean(who?.known && ring.length && !await maySee(ring[0], who)),
       },
       $set: { offeredTo: ring.map((u) => u._id) },

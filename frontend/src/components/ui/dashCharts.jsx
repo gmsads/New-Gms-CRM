@@ -140,12 +140,12 @@ export function ColumnsCard({ title, subtitle, rows, format = (v) => v, valueNam
                 ))}
               </defs>
               <CartesianGrid vertical={false} stroke="#EEF0F6" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#6B7280' }} interval={0} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#6B7280' }} interval="preserveStartEnd" minTickGap={10} />
               <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#9CA3AF' }} tickFormatter={(v) => (v === 0 ? '0' : format(v))} width={60} />
               <Tooltip {...TIP} formatter={(v, _n, item) => [`${format(v)}${item.payload.sub ? ` · ${item.payload.sub}` : ''}`, valueName]} />
               <Bar dataKey="value" radius={[10, 10, 4, 4]} maxBarSize={46} onClick={(d) => d?.onClick?.()} className="cursor-pointer">
                 {data.map((r) => <Cell key={r.key} fill={`url(#col-${r.key.replace(/\W/g, '')})`} />)}
-                <LabelList dataKey="value" content={({ x, y, width, value }) => <text x={x + width / 2} y={y - 6} textAnchor="middle" fontSize={11} fontWeight={700} fill="#2A2470">{format(value)}</text>} />
+                <LabelList dataKey="value" content={({ x, y, width, value }) => width >= 16 && <text x={x + width / 2} y={y - 6} textAnchor="middle" fontSize={11} fontWeight={700} fill="#2A2470">{format(value)}</text>} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>

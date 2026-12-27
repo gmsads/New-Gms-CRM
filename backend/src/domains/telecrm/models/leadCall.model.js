@@ -114,6 +114,7 @@ const leadCallSchema = new mongoose.Schema(
 
     // The recording is copied from the calling company into our own private storage.
     recordingKey: { type: String },
+    recordingExpected: { type: Boolean }, // recording was on when the call started
     recordingState: { type: String, enum: ['waiting', 'saved', 'gone'] },
     recordingSource: { type: String, select: false },
     recordingTries: { type: Number },

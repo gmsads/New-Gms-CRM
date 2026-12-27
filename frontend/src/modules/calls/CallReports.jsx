@@ -1,5 +1,6 @@
 import { ChartCard, RankedBars } from '../../components/ui/viz';
 import { ColumnsCard } from '../../components/ui/dashCharts';
+import { SERIES } from '../../components/ui/vizTokens';
 import { openClientLedger } from '../../components/clientLedger/openClientLedger';
 import { openCall } from './openCall';
 import { nameOf, showPhone, talkText, when } from './callFormat';
@@ -32,7 +33,7 @@ function Totals({ title, subtitle, rows, rank }) {
             ))}
           </ol>
           <div className="hidden overflow-x-auto md:block">
-            <table data-plain className="w-full text-sm">
+            <table data-keep-table className="w-full text-sm">
               <thead><tr className="text-left text-paper-600">{rank && <th className="py-2 pr-3 font-medium">Place</th>}<th className="py-2 pr-3 font-medium">Name</th>{cols.map(([l]) => <th key={l} className="px-3 py-2 text-right font-medium">{l}</th>)}</tr></thead>
               <tbody>{rows.map((r, i) => (
                 <tr key={r.id} className="border-t border-paper-100">{rank && <td className="py-2.5 pr-3 tabular-nums text-paper-600">{i + 1}</td>}<td className="py-2.5 pr-3 font-semibold text-ink-950">{r.name}</td>{cols.map(([l, f]) => <td key={l} className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-950">{f(r)}</td>)}</tr>
@@ -45,9 +46,9 @@ function Totals({ title, subtitle, rows, rank }) {
   );
 }
 
-function Clients({ title, subtitle, rows, empty, line }) {
+function Clients({ title, subtitle, rows, empty, line, className }) {
   return (
-    <ChartCard title={title} subtitle={subtitle}>
+    <ChartCard title={title} subtitle={subtitle} className={className}>
       {!rows.length ? <p className="py-6 text-center text-sm text-paper-600">{empty}</p> : (
         <ul className="max-h-96 divide-y divide-paper-100 overflow-y-auto">
           {rows.map((c, i) => (
@@ -57,7 +58,7 @@ function Clients({ title, subtitle, rows, empty, line }) {
                 <p className="truncate text-sm tabular-nums text-paper-600">{showPhone(c.phone)}</p>
                 <p className="text-sm text-paper-600">{line(c)}</p>
               </div>
-              {/^\d{10}$/.test(c.phone || '') && <button type="button" onClick={() => openCall({ phone: c.phone, name: c.hidden ? '' : c.name || c.company })} aria-label={`Call ${nameOf(c)}`} className="h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-go-800 ring-1 ring-go-200 hover:bg-go-50">Call</button>}
+              {/^\d{10}$/.test(c.phone || '') && <button type="button" onClick={() => openCall({ phone: c.phone, name: c.hidden ? '' : c.name || c.company })} aria-label={`Call ${nameOf(c)}`} className="h-11 shrink-0 rounded-xl px-4 text-sm font-semibold border border-go-200 text-go-800 hover:bg-go-50">Call</button>}
             </li>
           ))}
         </ul>
@@ -82,13 +83,13 @@ export default function CallReports({ data }) {
       {data.people.length > 1 || data.teams.length ? <Totals rank title="People" subtitle="Most talk time first" rows={data.people} /> : null}
       {data.teams.length > 0 && <Totals title="Teams" subtitle="A person in two teams counts in both" rows={data.teams} />}
       <div className="grid gap-4 lg:grid-cols-2">
-        <ColumnsCard title="Calls each day" subtitle="Calls made by us" rows={data.days.map((d) => ({ key: d.day, label: dayText(d.day), value: d.made }))} valueName="Calls" empty="No calls in this period." />
+        <ColumnsCard title="Calls each day" subtitle="Calls made by us" rows={data.days.map((d) => ({ key: d.day, label: dayText(d.day), value: d.made, color: SERIES[0] }))} valueName="Calls" empty="No calls in this period." />
         <ChartCard title="Best hours to call" subtitle={best ? `Clients pick up most around ${hourText(best.hour)}` : 'Shows the best hour once there are enough calls'}>
           <RankedBars rows={data.hours.map((h) => ({ key: h.hour, label: hourText(h.hour), value: share(h.reached, h.made), display: `${share(h.reached, h.made)}%`, sub: `${h.reached} of ${h.made}` }))} empty="Nobody has picked up in this period." />
         </ChartCard>
         <Clients title="Missed, not called back" subtitle={data.waiting.total > data.waiting.calls.length ? `Latest ${data.waiting.calls.length} of ${data.waiting.total}` : 'All dates'} rows={data.waiting.calls} empty="Every missed call was called back." line={(c) => `Called us ${when(c.at)}`} />
         <Clients title="Never picked up" subtitle="Called in this period, not once answered" rows={data.neverPicked} empty="Nobody. Every client called has picked up at least once." line={(c) => `${c.calls} ${c.calls === 1 ? 'call' : 'calls'}, last ${when(c.last)}`} />
-        <Clients title="Talk time by client" subtitle="Up to 50 clients, most talk time first" rows={data.clients} empty="No calls in this period." line={(c) => `${talkText(c.talk)} in ${c.calls} ${c.calls === 1 ? 'call' : 'calls'}, last by ${c.lastBy || 'nobody'}`} />
+        <Clients className="lg:col-span-2" title="Talk time by client" subtitle="Up to 50 clients, most talk time first" rows={data.clients} empty="No calls in this period." line={(c) => `${talkText(c.talk)} in ${c.calls} ${c.calls === 1 ? 'call' : 'calls'}, last by ${c.lastBy || 'nobody'}`} />
       </div>
     </div>
   );
