@@ -50,10 +50,21 @@ describe('Enterprise Communication Registry', () => {
     
     expect(updatedRule.version).toBe(2);
     expect(updatedRule.channels).toContain('EMAIL');
+    expect(updatedRule._id.toString()).not.toBe(originalRule._id.toString());
+    expect(updatedRule.isActive).toBe(true);
+    expect(updatedRule.effectiveTo).toBeNull();
     
     // Verify old rule was deactivated
     const oldRule = await CommunicationRegistry.findById(originalRule._id);
     expect(oldRule.isActive).toBe(false);
+  });
+
+  it('rejects a version update that conflicts with another active rule', async () => {
+    const first = await registryService.createRule({eventName:'SOURCE_EVENT',channels:['WHATSAPP']});
+    const second = await registryService.createRule({eventName:'ACTIVE_TARGET',channels:['EMAIL']});
+    await expect(registryService.updateRule(first._id,{eventName:'ACTIVE_TARGET'})).rejects.toThrow(/An active rule already exists/);
+    expect((await CommunicationRegistry.findById(first._id)).isActive).toBe(true);
+    expect((await CommunicationRegistry.findById(second._id)).isActive).toBe(true);
   });
 
   it('should deactivate a rule', async () => {

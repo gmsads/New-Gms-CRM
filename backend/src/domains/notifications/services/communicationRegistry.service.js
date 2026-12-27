@@ -82,7 +82,7 @@ class CommunicationRegistryService {
     return await CommunicationRegistry.find(filter).sort({ eventName: 1, version: -1 }).lean();
   }
 
-  async validateRule(payload) {
+  async validateRule(payload, excludeRuleId = null) {
     const validChannels = ['WHATSAPP', 'EMAIL', 'SMS', 'PUSH', 'SLACK', 'TEAMS'];
     const validPriorities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
     
@@ -102,14 +102,17 @@ class CommunicationRegistryService {
 
     // Duplicate check for active rules (same event, tenant, branch)
     if (mongoose.connection.readyState === 1) {
-      const existingActive = await CommunicationRegistry.findOne({
+      const query = {
         eventName: payload.eventName.toUpperCase(),
         tenantId: payload.tenantId || null,
         branchId: payload.branchId || null,
-        isActive: true
-      });
+        isActive: true,
+      };
+      // Only an existing rule loaded by update/activate may be exempted, never a caller-supplied id.
+      if (excludeRuleId) query._id = { $ne: excludeRuleId };
+      const existingActive = await CommunicationRegistry.findOne(query);
 
-      if (existingActive && (!payload._id || existingActive._id.toString() !== payload._id.toString())) {
+      if (existingActive) {
         throw new Error(`An active rule already exists for event ${payload.eventName} with this tenant/branch combination. Deactivate it or create a new version.`);
       }
     }
@@ -140,11 +143,14 @@ class CommunicationRegistryService {
       _id: undefined, // Let mongo generate new ID
       version: existingRule.version + 1,
       isActive: true,
+      effectiveFrom: new Date(),
+      effectiveTo: null,
       createdAt: undefined,
       updatedAt: undefined
     };
 
-    await this.validateRule(newPayload);
+    // Validate the new version against other active rules, not the version it replaces.
+    await this.validateRule(newPayload, existingRule._id);
 
     // Deactivate old rule
     existingRule.isActive = false;
@@ -175,7 +181,7 @@ class CommunicationRegistryService {
 
     // Must validate first to ensure no conflicts with existing active rules
     const validatePayload = { ...rule.toObject(), isActive: true };
-    await this.validateRule(validatePayload);
+    await this.validateRule(validatePayload, rule._id);
 
     rule.isActive = true;
     rule.effectiveTo = null;

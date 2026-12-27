@@ -2,7 +2,7 @@ name: Isolated CRM staging code checks
 on:
   push:
     branches: [staging]
-    paths: ['.github/workflows/gms-staging-code-checks.yml']
+    paths: ['.github/workflows/gms-staging-code-checks.yml', 'backend/src/domains/notifications/services/communicationRegistry.service.js', 'backend/src/domains/notifications/tests/communicationRegistry.test.js']
 permissions:
   contents: read
 concurrency:
