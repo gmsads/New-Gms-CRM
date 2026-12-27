@@ -1,0 +1,70 @@
+# Staging only. Never choose the production render.yaml for staging.
+# Apply only once a separate Atlas cluster and database user have been verified.
+services:
+  - type: web
+    runtime: node
+    name: gms-crm-staging-api
+    branch: staging
+    plan: free
+    region: singapore
+    rootDir: backend
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/staging-server.js
+    healthCheckPath: /health
+    envVars:
+      - key: GMS_STAGING
+        value: '1'
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: TZ
+        value: Asia/Kolkata
+      - key: MONGO_URI
+        sync: false
+      - key: STAGING_MONGO_HOST
+        sync: false
+      - key: BACKEND_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INTEGRATION_ENCRYPTION_KEY
+        generateValue: true
+      - key: TELEPHONY_WEBHOOK_SECRET
+        generateValue: true
+      - key: STORAGE_PROVIDER
+        value: LOCAL
+      - key: CACHE_PROVIDER
+        value: memory
+      - key: QUEUE_PROVIDER
+        value: fallback
+      - key: TELEPHONY_PROVIDER
+        value: Mock Provider
+      - key: ENABLE_WHATSAPP_NOTIFICATIONS
+        value: 'false'
+      - key: ENABLE_ECC_PHASE_5A
+        value: 'false'
+  - type: web
+    runtime: static
+    name: gms-crm-staging-web
+    branch: staging
+    rootDir: frontend
+    autoDeployTrigger: 'off'
+    buildCommand: node scripts/verify-staging.mjs && npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
