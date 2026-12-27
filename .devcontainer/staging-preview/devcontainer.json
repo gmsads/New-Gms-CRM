@@ -1,0 +1,23 @@
+{
+  "name": "GMS CRM private staging preview (free quota)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "runArgs": [
+    "--cap-add=SYS_ADMIN",
+    "--cap-add=NET_ADMIN",
+    "--security-opt=seccomp=unconfined"
+  ],
+  "forwardPorts": [
+    5050
+  ],
+  "portsAttributes": {
+    "5050": {
+      "label": "GMS CRM staging (keep private)",
+      "onAutoForward": "notify"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  },
+  "postCreateCommand": "bash scripts/staging-preview/setup.sh",
+  "postStartCommand": "bash scripts/staging-preview/start.sh"
+}
