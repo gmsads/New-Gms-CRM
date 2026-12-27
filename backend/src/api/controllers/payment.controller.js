@@ -1,6 +1,12 @@
 const Payment = require('../../domains/payments/payment.model');
 const { recordPayment, verifyPayment, rejectPayment } = require('../../workflows/payment.workflow');
 const { getAccessibleUserIds } = require('../../utils/team.helper');
+const { createAuditLog } = require('../../guards/audit.helper');
+
+const logDecision = (action, payment, order, req) => createAuditLog({
+  action, performedBy: req.user, req,
+  newValue: { orderNumber: order?.orderNumber, paymentNumber: payment.paymentNumber, amount: payment.amount },
+});
 
 // ── GET /api/payments ─────────────────────────────────────────────────────────
 exports.list = async (req, res) => {
@@ -51,6 +57,7 @@ exports.create = async (req, res) => {
 exports.verify = async (req, res) => {
   try {
     const { payment, order } = await verifyPayment(req.params.id, req.user);
+    await logDecision('PAYMENT_VERIFIED', payment, order, req);
     res.json({
       success: true,
       message: `Payment ${payment.paymentNumber} verified successfully.`,
@@ -70,6 +77,7 @@ exports.reject = async (req, res) => {
   try {
     const { rejectionNote } = req.body;
     const { payment, order } = await rejectPayment(req.params.id, rejectionNote, req.user);
+    await logDecision('PAYMENT_REJECTED', payment, order, req);
     res.json({
       success: true,
       message: `Payment ${payment.paymentNumber} rejected.`,

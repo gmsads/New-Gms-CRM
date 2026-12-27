@@ -158,6 +158,10 @@ exports.reject = async (req, res) => {
       }
     }
 
+    if (approval.status !== 'Pending') {
+      return res.status(400).json({ success: false, message: `Request is already ${approval.status}` });
+    }
+
     approval.status = 'Rejected';
     approval.approvedBy = req.user._id;
     approval.approvedAt = new Date();
@@ -175,6 +179,8 @@ exports.reject = async (req, res) => {
       );
       await order.save();
     }
+
+    await createAuditLog({ action: 'APPROVAL_REJECTED', performedBy: req.user, newValue: { approvalId: approval._id, orderNumber: approval.orderNumber }, req });
 
     res.json({ success: true, data: approval });
   } catch (err) {

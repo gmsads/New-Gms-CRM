@@ -7,6 +7,7 @@ const Vendor = require('../../domains/vendors/vendor.model');
 const VendorCategory = require('../../domains/vendors/vendorCategory.model');
 const Vehicle = require('../../domains/service/models/vehicle.model');
 const { APPROVER_ROLES, APPROVED_ONLY } = require('../../domains/vendors/approval');
+const { createAuditLog } = require('../../guards/audit.helper');
 const { VENDOR_TYPES, VEHICLE_STATUS, readVendor, readVehicle, readDriver } = require('../../domains/vendors/vendorTypes');
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -206,6 +207,8 @@ exports.decide = wrap(async (req, res) => {
     { new: true },
   );
   if (!done) throw httpError(409, 'Someone else has already decided this one.');
+
+  await createAuditLog({ action: `${kind === 'vendors' ? 'VENDOR' : 'VEHICLE'}_${approvalStatus.toUpperCase()}`, performedBy: req.user, newValue: { title: KINDS[kind].title(done) }, req });
 
   const User = require('../../domains/users/user.model');
   const asker = done.createdBy && await User.findById(done.createdBy).select('role').lean();

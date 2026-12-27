@@ -33,6 +33,8 @@ const isSafeLink = (url) => typeof url === 'string' && (/^https?:\/\//i.test(url
  */
 const recordPayment = async (data, user, session = null) => {
   const { orderId, method, proofUrl, proofType, reference, paymentType, notes } = data;
+  // Verifying a refund here would add it to the money received, so it goes through the Refunds screen.
+  if (paymentType === 'Refund') throw Object.assign(new Error('Use the Refunds screen to ask for a refund.'), { statusCode: 400 });
   // A payment is a positive, finite amount. Negative or text amounts used to be stored as-is.
   const amount = Number(data.amount);
   if (!Number.isFinite(amount) || amount <= 0) {

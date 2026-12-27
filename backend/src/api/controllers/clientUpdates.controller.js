@@ -14,6 +14,7 @@ const { getManagedUserIds } = require('../../utils/team.helper');
 const { readTrackToken, trackUrl } = require('../../services/trackingLink.service');
 const { getTracking } = require('../../services/orderTracking.service');
 const delays = require('../../services/delayMessages.service');
+const { createAuditLog } = require('../../guards/audit.helper');
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const wrap = (fn) => async (req, res) => {
@@ -119,6 +120,7 @@ exports.decideDelay = wrap(async (req, res) => {
     if (err.code === 11000) throw httpError(409, 'Someone else already decided this one. The list is refreshed.');
     throw err;
   }
+  await createAuditLog({ action: action === 'approve' ? 'DELAY_APPROVED' : 'DELAY_DISMISSED', performedBy: req.user, newValue: { orderNumber: row.order.orderNumber }, req });
   if (decision.messaged) {
     const { lineItems, ...order } = row.order;
     await eventBus.publish(events.ORDER_DELAYED, { ...order, newDate, decisionId: decision._id });

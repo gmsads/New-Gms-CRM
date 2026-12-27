@@ -5,6 +5,7 @@ const { protect, adminOnly } = require('../../guards/auth.guard');
 
 router.use(protect, adminOnly);
 router.get('/', c.getAuditLogs);
+router.get('/screen/:view', c.getScreenAuditLogs);
 router.get('/hr-activity', c.getHRActivityLogs);
 
 module.exports = router;

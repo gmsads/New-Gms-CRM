@@ -623,6 +623,7 @@ exports.verifyOrder = async (req, res) => {
     }
 
     await order.save();
+    await createAuditLog({ action: 'ORDER_VERIFIED', performedBy: req.user, newValue: { orderNumber: order.orderNumber }, req });
 
     res.json({ success: true, data: order });
   } catch (err) {

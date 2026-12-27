@@ -80,6 +80,7 @@ const menuConfig = [
     subItems: [
       { title: 'Dashboard',   path: '/hr/dashboard',   icon: LayoutDashboard },
       { title: 'Employees',   path: '/hr/employees',   icon: Users },
+      { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Documents',   path: '/hr/documents',   icon: FileText },
       { title: 'Payroll',     path: '/payroll',        icon: Wallet },
@@ -255,6 +256,7 @@ const adminMenuConfig = [
     path: '/hr',
     subItems: [
       { title: 'Employees', path: '/hr/employees', icon: Users },
+      { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Attendance', path: '/attendance', icon: Clock },
       { title: 'Branches', path: '/attendance/branches', icon: MapPin },
@@ -617,6 +619,9 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Vendor Payments', icon: Truck,       path: '/vendors/payments', badge: null },
     { title: 'Bank Accounts', icon: Landmark,      path: '/finance/banks', badge: null },
     { title: 'Cash Book',     icon: BookOpen,      path: '/finance/cash-book', badge: null },
+    { title: 'Transactions',  icon: IndianRupee,   path: '/finance/transactions', badge: null },
+    { title: 'Refunds',       icon: IndianRupee,   path: '/finance/refunds', badge: null },
+    { title: 'Revenue Reports', icon: BarChart2,   path: '/analytics/revenue', badge: null },
     { title: 'Salaries',      icon: Wallet,        path: '/payroll', badge: null },
     { title: 'Tasks',         icon: CheckSquare,     path: '/tasks',      badge: null },
     { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null },
@@ -796,6 +801,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const dynamicHRMenu = [
     { title: 'Dashboard', path: '/hr/dashboard', icon: LayoutDashboard },
     { title: 'Employees', path: '/hr/employees', icon: Users },
+    { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
     { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
     { title: 'Documents', path: '/hr/documents', icon: FileText },
     { title: 'Payroll', path: '/payroll', icon: Wallet },
