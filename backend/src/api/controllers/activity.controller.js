@@ -1,30 +1,27 @@
 const escapeRegex = require('../../utils/escapeRegex');
 const AuditLog = require('../../domains/hr/auditLog.model');
 
+const ADMINS = ['ADMIN', 'MD_CEO'];
+
 // ── GET /api/activities ───────────────────────────────────────────────────────────
 exports.getFeed = async (req, res, next) => {
   try {
-    const { targetModel, action, limit = 50, page = 1 } = req.query;
-    const filter = {};
+    const { targetModel, action } = req.query;
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
 
-    // Role-based visibility
-    if (req.user.role === 'SALES_EXEC' || req.user.role === 'SR_SALES_EXEC' || req.user.role === 'FIELD_EXEC') {
-      filter.performedBy = req.user._id;
-    } else if (req.user.role === 'SALES_MANAGER' || req.user.role === 'SR_SALES_MANAGER') {
-      // In a full implementation, you'd find all users managed by this manager.
-      // For now, we allow managers to see actions performed by anyone or we can filter later.
-    }
+    // Admin sees everyone. Everybody else sees only what they did themselves.
+    const filter = ADMINS.includes(req.user.role) ? {} : { performedBy: req.user._id };
+    if (typeof targetModel === 'string' && targetModel) filter.targetModel = targetModel;
+    if (typeof action === 'string' && action) filter.action = new RegExp(escapeRegex(action), 'i');
 
-    if (targetModel) filter.targetModel = targetModel;
-    if (action) filter.action = new RegExp(escapeRegex(action), 'i');
-
-    const skip = (page - 1) * limit;
-
+    // The feed says what happened. Old and new values stay in the admin audit log.
     const activities = await AuditLog.find(filter)
+      .select('action performedBy performedByRole targetModel targetId changedFields createdAt')
       .populate('performedBy', 'name role')
       .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit))
+      .skip((page - 1) * limit)
+      .limit(limit)
       .lean();
 
     const total = await AuditLog.countDocuments(filter);
@@ -35,8 +32,8 @@ exports.getFeed = async (req, res, next) => {
       data: activities,
       meta: {
         total,
-        page: parseInt(page),
-        limit: parseInt(limit)
+        page,
+        limit
       },
       errors: null
     });

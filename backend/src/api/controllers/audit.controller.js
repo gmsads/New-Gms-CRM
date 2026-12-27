@@ -1,4 +1,5 @@
 const AuditLog = require('../../domains/hr/auditLog.model');
+const { safeLog } = require('../../utils/hidePrivate');
 
 // GET /api/audit-logs — Admin/MD only, full trail
 exports.getAuditLogs = async (req, res) => {
@@ -19,10 +20,10 @@ exports.getAuditLogs = async (req, res) => {
         .populate('performedBy', 'name role')
         .populate('targetEmployee', 'name role department')
         .sort({ createdAt: -1 })
-        .skip(skip).limit(Number(limit)),
+        .skip(skip).limit(Number(limit)).lean(),
       AuditLog.countDocuments(filter),
     ]);
-    res.json({ logs, total, page: Number(page), pages: Math.ceil(total / limit) });
+    res.json({ logs: logs.map(safeLog), total, page: Number(page), pages: Math.ceil(total / limit) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -49,7 +50,7 @@ exports.getHRActivityLogs = async (req, res) => {
         .populate('performedBy', 'name role')
         .populate('targetEmployee', 'name')
         .sort({ createdAt: -1 })
-        .skip(skip).limit(Number(limit)),
+        .skip(skip).limit(Number(limit)).lean(),
       AuditLog.countDocuments(filter),
     ]);
 
@@ -61,7 +62,7 @@ exports.getHRActivityLogs = async (req, res) => {
     const recentAttEdits = await AuditLog.countDocuments({ action: 'ATTENDANCE_EDITED', createdAt: { $gte: recentHour } });
     if (recentAttEdits >= 10) suspiciousFlags.push({ type: 'MASS_ATT_EDIT', message: `${recentAttEdits} attendance edits in the last hour.`, severity: 'CRITICAL' });
 
-    res.json({ logs, total, suspiciousFlags, page: Number(page), pages: Math.ceil(total / limit) });
+    res.json({ logs: logs.map(safeLog), total, suspiciousFlags, page: Number(page), pages: Math.ceil(total / limit) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

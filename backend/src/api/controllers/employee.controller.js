@@ -262,7 +262,8 @@ exports.updateEmployee = async (req, res) => {
 
       await createAuditLog({
         action: 'PROFILE_UPDATED', performedBy: req.user,
-        targetEmployee: employee, previousValue, newValue: req.body,
+        targetEmployee: employee, previousValue,
+        newValue: Object.fromEntries(changedFields.map((f) => [f, employee.get(f)])),
         changedFields, req,
       });
     }

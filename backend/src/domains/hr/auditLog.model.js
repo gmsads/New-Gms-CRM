@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { hidePrivate } = require('../../utils/hidePrivate');
 
 /**
  * AuditLog Model — IMMUTABLE, WRITE-ONLY
@@ -52,6 +53,12 @@ const auditLogSchema = new mongoose.Schema(
     versionKey: false,
   }
 );
+
+// Every writer goes through here, so no caller can store a private detail by mistake.
+auditLogSchema.pre('validate', function () {
+  if (this.previousValue !== undefined) this.previousValue = hidePrivate(this.previousValue);
+  if (this.newValue !== undefined) this.newValue = hidePrivate(this.newValue);
+});
 
 // Indexes for fast Admin querying
 auditLogSchema.index({ performedBy: 1, createdAt: -1 });
