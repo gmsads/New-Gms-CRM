@@ -92,6 +92,7 @@ async function main(){
     res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'");
     next();
   });
+  if (process.env.GMS_WEBSITE_QA_ENABLED === '1') await require('./staging-website-voice-qa.cjs').mount(app, {mode, origin});
   app.use(express.static(dist,{dotfiles:'deny',index:'index.html'}));
   app.get(/.*/,(req,res)=>res.sendFile('index.html',{root:dist,dotfiles:'deny'}));
   await new Promise((resolve,reject)=>{server=app.listen(5050,'127.0.0.1',resolve);server.on('error',reject)});
