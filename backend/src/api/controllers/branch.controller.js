@@ -9,11 +9,20 @@ const FIELDS = ['name', 'code', 'address', 'city', 'radiusMeters', 'startTime', 
 function pickBody(body) {
   const out = {};
   FIELDS.forEach((f) => { if (body[f] !== undefined) out[f] = typeof body[f] === 'string' ? body[f].trim() : body[f]; });
-  if (body.location) out.location = { lat: Number(body.location.lat), lng: Number(body.location.lng) };
+  if (body.location !== undefined) {
+    const number = (value) => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+    const lat = number(body.location?.lat);
+    const lng = number(body.location?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+      throw Object.assign(new Error('Set a valid branch location.'), { statusCode: 400 });
+    }
+    out.location = { lat, lng };
+  }
   return out;
 }
 
 const badRequest = (res, err) => {
+  if (err.statusCode === 400) return res.status(400).json({ message: err.message });
   if (err.code === 11000) return res.status(409).json({ message: 'A branch with this name already exists.' });
   if (err.name === 'ValidationError') return res.status(400).json({ message: Object.values(err.errors).map((e) => e.message).join(' ') });
   return res.status(500).json({ message: err.message });
