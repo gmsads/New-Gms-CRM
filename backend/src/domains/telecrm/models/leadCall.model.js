@@ -11,7 +11,7 @@ const leadCallSchema = new mongoose.Schema(
     
     provider: {
       type: String,
-      enum: ['Exotel', 'Knowlarity', 'MyOperator', 'Ozonetel', 'Airtel IQ', 'Twilio', 'Android Companion', 'Mock Provider'],
+      enum: ['Exotel', 'Knowlarity', 'MyOperator', 'Ozonetel', 'Airtel IQ', 'Twilio', 'Android Companion', 'Mock Provider', 'Vistara AI'],
       default: 'Mock Provider'
     },
     providerCallId: { type: String },
@@ -28,6 +28,10 @@ const leadCallSchema = new mongoose.Schema(
     
     durationSeconds: { type: Number, default: 0 },
     recordingUrl: { type: String, default: null },
+    recordingConsent: { type: Boolean },
+    aiTranscript: { type: String },
+    aiSummary: { type: String },
+    leadSource: { type: String },
     
     startTime: { type: Date, default: Date.now },
     endTime: { type: Date },

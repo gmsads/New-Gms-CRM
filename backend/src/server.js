@@ -62,6 +62,13 @@ const startServer = async () => {
     try { require('./domains/integration/outbox.service').start(); } catch (err) { console.error('[Integrations] Did not start:', err.message); }
   }
 
+  // The isolated, opt-in Vistara test worker has independent fail-closed guards.
+  // Never start the normal production integration/ECC workers in staging.
+  if (process.env.GMS_STAGING === '1' && process.env.GMS_VISTARA_ENABLED === '1') {
+    try { require('./domains/integration/stagingVistara.service').start(); }
+    catch { console.error('[Staging Vistara] Worker not started.'); }
+  }
+
   // 5. Output Clean Startup Summary
   const cacheFactory = require('./services/cache/cacheFactory');
   const queueFactory = require('./services/queues/queueFactory');

@@ -197,6 +197,9 @@ async function work(row) {
     if (!wait && spec) await alertUnread(spec.title, app?.unread, app ? 'a message' : undefined).catch(() => {});
   }
   await LeadIntake.updateOne({ _id: row._id }, { $set: { nextTryAt: null, why: '', ...result } });
+  if (process.env.GMS_STAGING === '1' && process.env.GMS_VISTARA_ENABLED === '1' && provider === 'WEBSITE' && result.status === 'added') {
+    await require('./stagingVistara.service').enqueue(row, result).catch(() => console.error('[Staging Vistara] Queue reservation failed; no automatic redial.'));
+  }
 }
 
 /** Checks TradeIndia now. Throws with a plain reason; the date it has read up to moves only on success. */
