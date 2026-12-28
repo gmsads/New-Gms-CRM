@@ -185,6 +185,9 @@ const AppRoutes = () => {
         <Route path="/t/:token" element={<React.Suspense fallback={null}><TrackOrder /></React.Suspense>} />
         <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index          element={<UnifiedDashboard />} />
+          {/* Department group bookmarks resolve to existing role-guarded landing screens. */}
+          <Route path="reports" element={guard(<Navigate to="/reports/owner-daily" replace />, ['CEO', 'MD', 'COO'])} />
+          <Route path="sales-management" element={guard(<Navigate to="/clients" replace />)} />
           <Route path="clients"     element={<AdminTeamViewSwitch viewType="prospects" salesElement={<Clients />} />} />
           <Route path="clients/:clientId" element={<Client360Ledger />} />
           <Route path="clients/mobile/:phone" element={<Client360Ledger />} />
@@ -198,6 +201,7 @@ const AppRoutes = () => {
           
           {/* Enterprise Lead Management & Tele Sales Routes */}
           <Route path="telecrm">
+            <Route index element={guard(<Navigate to="/telecrm/pool" replace />)} />
             <Route path="dashboard" element={<LeadDashboard />} />
             <Route path="pool" element={<LeadPool />} />
             <Route path="import" element={<LeadImport />} />
@@ -300,6 +304,9 @@ const AppRoutes = () => {
           <Route path="enterprise-daily-work" element={guard(<ErrorBoundary><EnterpriseDailyWork /></ErrorBoundary>, ['COO'])} />
           <Route path="operations/targets" element={guard(<ErrorBoundary><TargetAssignment /></ErrorBoundary>, ['COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER'], ['TARGET_ASSIGNMENT'])} />
           <Route path="operations/teams" element={guard(<ErrorBoundary><TeamAssignment /></ErrorBoundary>)} />
+          <Route path="finance" element={guard(<Navigate to="/finance/transactions" replace />, ['ACCOUNTS', 'COO', 'CEO'])} />
+          <Route path="operations" element={guard(<Navigate to="/operations/targets" replace />, ['COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER'], ['TARGET_ASSIGNMENT'])} />
+          <Route path="audit" element={guard(<Navigate to="/audit/activity" replace />, ['CEO'])} />
           <Route path="finance/banks" element={guard(<ErrorBoundary><BankAccounts /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
           <Route path="finance/cash-book" element={guard(<ErrorBoundary><CashBook /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
           <Route path="finance/transactions" element={guard(<ErrorBoundary><Transactions /></ErrorBoundary>, ['ACCOUNTS', 'COO', 'CEO'])} />
