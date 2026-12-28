@@ -9,7 +9,14 @@ const compensationSchema = new mongoose.Schema(
       required: true,
     },
     subType: { type: String }, // e.g. "Travel", "Late Penalty", "Festival Bonus"
-    amount: { type: Number, required: true },
+    amount: {
+      type: Number,
+      required: true,
+      validate: {
+        validator: value => Number.isFinite(value) && value >= 0.01,
+        message: 'Compensation amount must be at least 0.01 and finite.',
+      },
+    },
     reason: { type: String },
     date: { type: Date, default: Date.now },
     status: {
