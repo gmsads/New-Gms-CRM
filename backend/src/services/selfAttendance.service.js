@@ -29,19 +29,24 @@ function distanceM(a, b) {
   const dLat = rad(b.lat - a.lat);
   const dLng = rad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+  return Math.round(2 * R * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h)))));
 }
 
 const fail = (status, code, message, extra = {}) => Object.assign(new Error(message), { statusCode: status, code, extra });
 
 function readFix(body) {
-  const lat = Number(body?.lat);
-  const lng = Number(body?.lng);
-  const accuracy = body?.accuracy == null ? null : Number(body.accuracy);
+  // Do not coerce null, blank strings, booleans or arrays into coordinates.
+  const number = (value) => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+  const lat = number(body?.lat);
+  const lng = number(body?.lng);
+  const accuracy = body?.accuracy == null ? null : number(body.accuracy);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
     throw fail(400, 'NO_LOCATION', 'Turn on location so we can check you in.');
   }
-  return { lat, lng, accuracy: Number.isFinite(accuracy) ? Math.round(accuracy) : null };
+  if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0)) {
+    throw fail(400, 'INVALID_ACCURACY', 'The device reported invalid location accuracy. Try again.');
+  }
+  return { lat, lng, accuracy: accuracy === null ? null : Math.round(accuracy) };
 }
 
 const modeFor = (role) => (EXEMPT_ROLES.includes(role) ? 'EXEMPT' : FIELD_ROLES.includes(role) ? 'FIELD' : 'OFFICE');
