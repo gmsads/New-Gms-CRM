@@ -22,6 +22,7 @@ const TeleCampaign = require('../models/teleCampaign.model');
 const CampaignRule = require('../models/campaignRule.model');
 const mongoose = require('mongoose');
 const { getAccessibleUserIds } = require('../../../utils/team.helper');
+const { istDayBounds, parseIstSchedule } = require('../utils/istDates');
 
 // What each call outcome on the pop-up means for the lead.
 const OUTCOMES = {
@@ -117,8 +118,7 @@ class LeadController {
       if (tab === 'hot') filter.priority = { $in: ['High', 'Urgent'] };
       if (tab === 'completed') filter.currentStatus = { $in: ['Converted', 'Lost', 'Not Interested'] };
       if (tab === 'today') {
-        const start = new Date(); start.setHours(0,0,0,0);
-        const end = new Date(); end.setHours(23,59,59,999);
+        const { start, end } = istDayBounds();
         filter.assignedDate = { $gte: start, $lte: end };
       }
       if (tab === 'followup') {
@@ -136,8 +136,7 @@ class LeadController {
   // GET /api/telecrm/dashboard (Admin KPI dashboard)
   async getDashboardStats(req, res, next) {
     try {
-      const todayStart = new Date(); todayStart.setHours(0,0,0,0);
-      const todayEnd = new Date(); todayEnd.setHours(23,59,59,999);
+      const { start: todayStart, end: todayEnd } = istDayBounds();
 
       const [
         totalLeads, todayLeads, todayCalls, connectedCalls, busyCalls, 
@@ -394,11 +393,12 @@ class LeadController {
         if (rule.connected && !String(remarks || '').trim()) return res.status(400).json({ success: false, message: 'Add a short note about the call.' });
         if (rule.needsFollowup && !followupDate) return res.status(400).json({ success: false, message: 'Set when to follow up.' });
         if (outcome === 'Not Interested' && !String(req.body.lostReason || '').trim()) return res.status(400).json({ success: false, message: 'Pick why they are not interested.' });
-        if (followupDate) {
-          const when = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
-          if (Number.isNaN(when.getTime())) return res.status(400).json({ success: false, message: 'The follow-up date is not valid.' });
-          if (when < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'The follow-up time has already passed.' });
-        }
+      }
+      let scheduledFollowup = null;
+      if (followupDate) {
+        scheduledFollowup = parseIstSchedule(followupDate, followupTime || '10:00');
+        if (!scheduledFollowup) return res.status(400).json({ success: false, message: 'The follow-up date or time is not valid.' });
+        if (scheduledFollowup < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'The follow-up time has already passed.' });
       }
 
       const suppliedDuration = durationSeconds == null || durationSeconds === '' ? null : Number(durationSeconds);
@@ -476,7 +476,7 @@ class LeadController {
 
       // 2. Schedule Followup if date provided
       if (followupDate) {
-        const schedDate = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
+        const schedDate = scheduledFollowup;
         await LeadFollowup.create({
           leadId,
           userId: req.user._id,
@@ -534,7 +534,7 @@ class LeadController {
         }
         // The retry engine below counts the attempt; here we only keep the chosen retry time.
         if (!rule.connected) {
-          if (followupDate) lead.nextRetryDate = new Date(`${followupDate}T${followupTime || '10:00'}:00+05:30`);
+          if (scheduledFollowup) lead.nextRetryDate = scheduledFollowup;
         }
       }
 
@@ -695,8 +695,8 @@ class LeadController {
       if (!/^\d{2}:\d{2}$/.test(String(time))) return res.status(400).json({ success: false, message: 'Pick a follow-up time.' });
       if (!TYPES.includes(type)) return res.status(400).json({ success: false, message: 'Pick how you will follow up.' });
       if (note.length > 500) return res.status(400).json({ success: false, message: 'Keep the note under 500 characters.' });
-      const when = new Date(`${date}T${time}:00+05:30`);
-      if (Number.isNaN(when.getTime())) return res.status(400).json({ success: false, message: 'The follow-up date is not valid.' });
+      const when = parseIstSchedule(date, time);
+      if (!when) return res.status(400).json({ success: false, message: 'The follow-up date or time is not valid.' });
       if (when < new Date(Date.now() - 5 * 60000)) return res.status(400).json({ success: false, message: 'That time has already passed.' });
 
       const lead = await findOwnLead(req, res);

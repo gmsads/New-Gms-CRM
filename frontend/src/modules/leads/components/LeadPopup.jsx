@@ -26,8 +26,8 @@ const dt = (d, withTime = false) => {
   const x = new Date(d);
   if (Number.isNaN(x.getTime())) return null;
   return x.toLocaleString('en-IN', withTime
-    ? { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }
-    : { day: '2-digit', month: 'short', year: 'numeric' });
+    ? { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }
+    : { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
 };
 const secs = (s) => {
   const n = Number(s) || 0;
@@ -135,7 +135,7 @@ export default function LeadPopup({
   const name = full.contactPerson || full.companyName || full.phone || 'Lead';
   const initial = (name.trim()[0] || 'L').toUpperCase();
   const nextFollow = followups
-    .filter((f) => !/complete|done|cancel/i.test(f.status || '') && new Date(f.scheduledAt || f.followupDate) >= new Date((loaded.at || 0) - 86400000))
+    .filter((f) => /^(pending|overdue)$/i.test(f.status || '') && Number.isFinite(new Date(f.scheduledAt || f.followupDate).getTime()))
     .sort((a, b) => new Date(a.scheduledAt || a.followupDate) - new Date(b.scheduledAt || b.followupDate))[0];
   const lastCall = calls[0];
   const isField = userRole === 'FIELD_EXEC';
@@ -248,7 +248,7 @@ export default function LeadPopup({
               <div className="grid grid-cols-2 gap-2">
                 <Fact label="Calls" value={loaded.data ? calls.length : '…'} />
                 <Fact label="Last call" value={lastCall ? (lastCall.businessDisposition || lastCall.callStatus || 'Called') : 'Not called'} tone={lastCall ? 'text-paper-900' : 'text-gold-700'} />
-                <Fact label="Next follow-up" value={nextFollow ? dt(nextFollow.scheduledAt || nextFollow.followupDate, true) : 'None set'} tone={nextFollow ? 'text-ink-700' : 'text-paper-500'} />
+                <Fact label={nextFollow && new Date(nextFollow.scheduledAt || nextFollow.followupDate).getTime() < (loaded.at || 0) ? 'Overdue follow-up (IST)' : 'Next follow-up (IST)'} value={nextFollow ? dt(nextFollow.scheduledAt || nextFollow.followupDate, true) : 'None set'} tone={nextFollow && new Date(nextFollow.scheduledAt || nextFollow.followupDate).getTime() < (loaded.at || 0) ? 'text-red-700' : nextFollow ? 'text-ink-700' : 'text-paper-500'} />
                 <Fact label="Lead age" value={ago(full.assignedDate || full.createdAt) || '—'} />
               </div>
 

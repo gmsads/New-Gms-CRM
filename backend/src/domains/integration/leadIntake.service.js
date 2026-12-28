@@ -116,11 +116,16 @@ async function toLead(row, read, source) {
   const words = [read.note, read.product && `Wants: ${read.product}`, read.message].filter(Boolean).join('. ').slice(0, 1800);
   const entry = { type: 'ENQUIRY', title: `Enquiry from ${source}`, description: words || 'No details given.', performedByName: source };
   const either = [phone && { phone: phoneMatch(phone) }, phone && { alternatePhone: phoneMatch(phone) }, !phone && { email }].filter(Boolean);
-  const known = await Lead.findOne({ $or: either, isDeleted: { $ne: true } }).sort({ createdAt: -1 });
+  let known = await Lead.findOne({ $or: either, isDeleted: { $ne: true } }).sort({ createdAt: -1 });
+  // An email-only enquiry may later provide a phone. Upgrade that contact, but do
+  // not merge two different phone contacts simply because they share an email.
+  if (!known && phone && email) {
+    known = await Lead.findOne({ email, $or: [{ phone: null }, { phone: '' }], isDeleted: { $ne: true } }).sort({ createdAt: -1 });
+  }
 
   if (known) {
     const reopen = ['Lost', 'Not Interested'].includes(known.currentStatus);
-    const set = { ...(words && { lastRemark: words }), ...(reopen && { currentStatus: 'New', queueCategory: 'New' }), ...(!known.email && email && { email }) };
+    const set = { ...(words && { lastRemark: words }), ...(reopen && { currentStatus: 'New', queueCategory: 'New' }), ...(!known.email && email && { email }), ...(!known.phone && phone && { phone }), ...(!known.alternatePhone && alt && alt !== phone && { alternatePhone: alt }) };
     await Lead.updateOne({ _id: known._id }, { $push: { timeline: entry }, $addToSet: { enquiryRefs: row._id }, $set: set, $inc: { __v: 1 } });
     await LeadActivity.create({ leadId: known._id, performedByName: source, activityType: 'ENQUIRY', description: `${entry.title}. ${entry.description}` });
     if (known.assignedEmployee) await alertOwner(known, source); else tellPool({ ...known.toObject(), source });

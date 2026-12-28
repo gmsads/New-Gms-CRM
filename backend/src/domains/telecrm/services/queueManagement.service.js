@@ -1,5 +1,6 @@
 const Lead = require('../models/lead.model');
 const auditService = require('./audit.service');
+const { istDateKey } = require('../utils/istDates');
 
 class QueueManagementService {
   async categorizeLead(leadId, disposition, status, nextFollowupDate) {
@@ -20,8 +21,8 @@ class QueueManagementService {
     } else if (disp.includes('busy') || disp.includes('no answer') || disp.includes('switched off') || disp.includes('failed')) {
       queue = 'Tomorrow'; // Tomorrow Call Queue
     } else if (nextFollowupDate) {
-      const todayStr = new Date().toISOString().split('T')[0];
-      const fDateStr = new Date(nextFollowupDate).toISOString().split('T')[0];
+      const todayStr = istDateKey();
+      const fDateStr = istDateKey(nextFollowupDate);
       if (fDateStr > todayStr) {
         queue = 'Follow-up';
       } else {
