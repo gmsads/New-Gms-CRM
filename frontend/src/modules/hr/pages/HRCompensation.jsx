@@ -107,12 +107,17 @@ const AddCompensationModal = ({ employees = [], onClose, onRefresh }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const amount = Number(form.amount);
+    if (!Number.isFinite(amount) || amount < 0.01) {
+      alert('Enter a valid compensation amount of at least ₹0.01.');
+      return;
+    }
     setLoading(true);
     try {
       await request('POST', '/hr-compensation/compensations', {
         employee: form.employee,
         type: TYPE_OF_TAB[form.type],
-        amount: Number(form.amount),
+        amount,
         date: form.date || undefined,
         reason: form.reason || undefined,
       });
@@ -148,7 +153,7 @@ const AddCompensationModal = ({ employees = [], onClose, onRefresh }) => {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Amount (₹)</label>
-            <input type="number" required value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
+            <input type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Date</label>
