@@ -117,5 +117,19 @@ const login=async name=>{const r=await req(null,'POST','/api/auth/login',{login:
  await step('final payment verified',['final payment recorded'],async()=>{await P('accounts','/payments/'+finalPay._id+'/verify',{});const a=await current();check(Number(a.totalPaid)===1000&&Number(a.balanceDue)===0&&a.paymentStatus==='Paid','Paid '+a.totalPaid+' due '+a.balanceDue+' status '+a.paymentStatus);return 'Paid 1000 / balance 0'});
  await step('complete lead to payment chain',['manager service completion','final payment verified','appointment order link'],async()=>{const a=await current();check(a.status==='Completed','Final order status '+a.status);return a.orderNumber+' / Completed'});
  await step('finance records two payments',['final payment verified'],async()=>{const a=await G('accounts','/payments?order='+oid());const b=Array.isArray(a)?a:a.payments||a.data||[];check(b.some(x=>x._id===advance._id)&&b.some(x=>x._id===finalPay._id),'Payment records missing');});
+
+ let invoice;
+ await step('invoice issued for paid synthetic order',['complete lead to payment chain','login accounts'],async()=>{invoice=await P('accounts','/invoices',{orderId:oid()});check(invoice._id&&invoice.invoiceNumber&&invoice.status==='ISSUED','Invoice missing');check(Number(invoice.grandTotal)===1000&&Number(invoice.totalGST)===0,'Invoice totals mismatch');return invoice.invoiceType+' / INR 1000';});
+ await step('duplicate invoice returns same invoice',['invoice issued for paid synthetic order'],async()=>{const a=await P('accounts','/invoices',{orderId:oid()});check(a._id===invoice._id,'Duplicate invoice created');});
+ await step('accounts invoice search scoped to paid order',['invoice issued for paid synthetic order'],async()=>{const a=await G('accounts','/invoices?orderNumber='+encodeURIComponent((await current()).orderNumber));check(a.some(x=>x._id===invoice._id),'Invoice missing from accounts search');});
+ await step('sales owner reads own invoice',['invoice issued for paid synthetic order'],async()=>{const a=await G('exec','/invoices/'+invoice._id);check(a._id===invoice._id,'Own invoice not accessible');});
+ await step('reporting manager reads team invoice',['invoice issued for paid synthetic order'],async()=>{const a=await G('manager','/invoices/'+invoice._id);check(a._id===invoice._id,'Team invoice inaccessible');});
+ await step('unrelated field user invoice list hidden',['invoice issued for paid synthetic order'],async()=>{const a=await G('field','/invoices?orderNumber='+encodeURIComponent((await current()).orderNumber));check(!a.some(x=>x._id===invoice._id),'Invoice visible outside own sales scope');});
+ await step('unrelated field user invoice detail denied',['invoice issued for paid synthetic order'],()=>deny('field','GET','/invoices/'+invoice._id));
+ await step('designer cannot read invoice list',['invoice issued for paid synthetic order'],()=>deny('design','GET','/invoices'));
+ await step('designer cannot read invoice detail',['invoice issued for paid synthetic order'],()=>deny('design','GET','/invoices/'+invoice._id));
+ await step('sales cannot cancel invoice',['invoice issued for paid synthetic order'],()=>deny('exec','POST','/invoices/'+invoice._id+'/cancel',{reason:'QA unauthorized request'}));
+ await step('invalid invoice ID rejected',['login accounts'],()=>deny('accounts','GET','/invoices/not-an-id'));
  console.log('QA|SUMMARY|'+tag+'|'+JSON.stringify(rows.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{})));
+ if(rows.some(r=>r.status!=='PASS'))process.exitCode=1;
 })().catch(e=>{emit('fatal','FAIL',e.message);process.exitCode=1;});

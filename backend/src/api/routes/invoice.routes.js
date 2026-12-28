@@ -7,9 +7,10 @@ const { protect, authorize } = require('../../guards/auth.guard');
 // Only specific roles can issue and cancel invoices.
 const generateRoles = ['MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD', 'ADMIN', 'ACCOUNTS', 'SR_SALES_MANAGER', 'SALES_MANAGER'];
 
-// All authenticated users with view access to sales can view invoices
-router.get('/', protect, invoiceController.listInvoices);
-router.get('/:id', protect, invoiceController.getInvoice);
+// Financial documents are available to invoice issuers and sales/payment readers, not every login.
+const readRoles = [...new Set([...generateRoles, 'SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'])];
+router.get('/', protect, authorize(...readRoles), invoiceController.listInvoices);
+router.get('/:id', protect, authorize(...readRoles), invoiceController.getInvoice);
 
 // Only authorized roles can generate invoices
 router.post('/', protect, authorize(...generateRoles), invoiceController.generateInvoice);

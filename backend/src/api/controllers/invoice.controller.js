@@ -2,6 +2,18 @@ const escapeRegex = require('../../utils/escapeRegex');
 const Invoice = require('../../domains/sales/invoices/invoice.model');
 const invoiceService = require('../../domains/sales/invoices/invoice.service');
 const Order = require('../../domains/orders/order.model');
+const mongoose = require('mongoose');
+const { getManagedUserIds } = require('../../utils/team.helper');
+
+// Keep financial documents within a sales employee's own/managed customer orders.
+// Admin, CEO/MD (mapped to admin), COO and Accounts retain unrestricted finance access.
+const invoiceOrderScope = async user => {
+  const ids = await getManagedUserIds(user);
+  return ids === null ? {} : { salesExec: { $in: ids } };
+};
+async function allowedOrder(user, id) {
+  return Boolean(await Order.exists({ _id: id, ...await invoiceOrderScope(user) }));
+}
 
 // POST /api/invoices
 exports.generateInvoice = async (req, res) => {
@@ -11,11 +23,13 @@ exports.generateInvoice = async (req, res) => {
       return res.status(400).json({ success: false, message: 'orderId is required' });
     }
 
+    if (!mongoose.isValidObjectId(orderId)) return res.status(400).json({ success: false, message: 'Invalid orderId' });
     const order = await Order.findById(orderId);
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
 
+    if (!await allowedOrder(req.user, order._id)) return res.status(403).json({ success: false, message: 'Order is outside your permitted scope.' });
     const invoice = await invoiceService.issueInvoice(order, req.user);
     res.status(201).json({ success: true, data: invoice });
   } catch (err) {
@@ -46,9 +60,10 @@ exports.listInvoices = async (req, res) => {
       ];
     }
 
-    if (orderNumber) {
-      // Find orders matching this orderNumber to filter invoices
-      const orders = await Order.find({ orderNumber: { $regex: escapeRegex(orderNumber), $options: 'i' } }).select('_id');
+    // Combine order-number search with the authorization filter; neither can override the other.
+    const scope = await invoiceOrderScope(req.user);
+    if (orderNumber || Object.keys(scope).length) {
+      const orders = await Order.find({ ...scope, ...(orderNumber ? { orderNumber: { $regex: escapeRegex(orderNumber), $options: 'i' } } : {}) }).select('_id').lean();
       filter.order = { $in: orders.map(o => o._id) };
     }
 
@@ -101,12 +116,15 @@ exports.listInvoices = async (req, res) => {
 // GET /api/invoices/:id
 exports.getInvoice = async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid invoice ID' });
     const invoice = await Invoice.findById(req.params.id)
       .populate('order', 'orderNumber orderType')
       .populate('issuedBy', 'name email')
       .lean();
       
     if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+    const scope = await invoiceOrderScope(req.user);
+    if (Object.keys(scope).length && (!invoice.order?._id || !await Order.exists({ _id: invoice.order._id, ...scope }))) return res.status(403).json({ success: false, message: 'Invoice is outside your permitted scope.' });
     res.json({ success: true, data: invoice });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -117,6 +135,7 @@ exports.getInvoice = async (req, res) => {
 exports.cancelInvoice = async (req, res) => {
   try {
     const { reason } = req.body;
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid invoice ID' });
     const invoice = await Invoice.findById(req.params.id);
     
     if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
