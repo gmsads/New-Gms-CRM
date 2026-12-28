@@ -6,14 +6,15 @@ import EmptyState from '../../components/ui/EmptyState';
 
 const HRAttendance = () => {
   const [activeView, setActiveView] = useState('attendance');
-  const today = new Date().toISOString().split('T')[0];
+  const dayParts = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const today = `${dayParts.find(p => p.type === 'year').value}-${dayParts.find(p => p.type === 'month').value}-${dayParts.find(p => p.type === 'day').value}`;
   
   const { data: attData, loading: attLoading, error: attError } = useApi(`/attendance?date=${today}`);
   const { data: leaveData, loading: leaveLoading, error: leaveError, refetch: refetchLeaves } = useApi('/leaves?status=PENDING');
   const { request } = useApi();
 
   const attendanceRecords = attData?.records || attData?.attendance || (Array.isArray(attData) ? attData : []);
-  const leaves = leaveData?.leaves || leaveData || [];
+  const leaves = leaveData?.leaves || (Array.isArray(leaveData) ? leaveData : []);
 
   const handleLeaveAction = async (id, action) => {
     try {
@@ -22,12 +23,9 @@ const HRAttendance = () => {
     } catch (e) { alert(e.message); }
   };
 
-  // Mock Late Logins for demo purposes
-  const lateLogins = attendanceRecords.filter(r => {
-    if (!r.loginTime) return false;
-    const [h, m] = r.loginTime.split(':').map(Number);
-    return h > 9 || (h === 9 && m > 15);
-  }).length;
+  // The attendance service records punctuality against the employee's branch schedule.
+  const present = attendanceRecords.filter(r => ['PRESENT', 'HALF_DAY', 'WORK_FROM_HOME'].includes(r.status)).length;
+  const lateLogins = attendanceRecords.filter(r => Number(r.lateMinutes) > 0 || r.onTime === false).length;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -46,7 +44,7 @@ const HRAttendance = () => {
         <div className="rounded-xl border bg-card p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-sm font-medium text-muted-foreground mb-1">Present Today</p>
-            <h3 className="text-2xl font-bold">{attendanceRecords.length}</h3>
+            <h3 className="text-2xl font-bold">{attLoading || attError ? '—' : present}</h3>
           </div>
           <div className="h-10 w-10 rounded-full bg-green-100 flex items-center justify-center text-green-600">
             <CheckCircle className="h-5 w-5" />
@@ -55,7 +53,7 @@ const HRAttendance = () => {
         <div className="rounded-xl border bg-card p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-sm font-medium text-muted-foreground mb-1">Late Logins</p>
-            <h3 className="text-2xl font-bold text-yellow-600">{lateLogins}</h3>
+            <h3 className="text-2xl font-bold text-yellow-600">{attLoading || attError ? '—' : lateLogins}</h3>
           </div>
           <div className="h-10 w-10 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600">
             <AlertTriangle className="h-5 w-5" />
@@ -64,7 +62,7 @@ const HRAttendance = () => {
         <div className="rounded-xl border bg-card p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-sm font-medium text-muted-foreground mb-1">Pending Leaves</p>
-            <h3 className="text-2xl font-bold">{leaves.length}</h3>
+            <h3 className="text-2xl font-bold">{leaveLoading || leaveError ? '—' : leaves.length}</h3>
           </div>
           <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
             <CalendarIcon className="h-5 w-5" />
@@ -76,7 +74,7 @@ const HRAttendance = () => {
         <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
           <div className="p-4 border-b bg-muted/10 flex items-center justify-between">
             <h3 className="font-semibold text-lg flex items-center gap-2">
-              <Clock className="h-5 w-5 text-primary" /> Today's Log ({new Date().toLocaleDateString('en-IN', { dateStyle: 'medium' })})
+              <Clock className="h-5 w-5 text-primary" /> Today's Log ({new Date().toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })})
             </h3>
           </div>
           {attLoading ? <div className="p-8 text-center text-muted-foreground">Loading...</div> : attError ? <div className="p-4 text-red-500">{attError}</div> : attendanceRecords.length === 0 ? (
@@ -95,9 +93,9 @@ const HRAttendance = () => {
                       <td className="px-5 py-4 font-mono text-xs">{r.loginTime || '—'}</td>
                       <td className="px-5 py-4 font-mono text-xs">{r.logoutTime || '—'}</td>
                       <td className="px-5 py-4">
-                        {r.loginTime && r.logoutTime ? (
+                        {Number.isFinite(r.workHours) && r.workHours >= 0 ? (
                           <span className="inline-flex items-center px-2 py-1 rounded-md bg-green-50 text-green-700 text-xs font-semibold">
-                            9.5 hrs
+                            {r.workHours.toFixed(2)} hrs
                           </span>
                         ) : <span className="text-muted-foreground text-xs">—</span>}
                       </td>
@@ -131,8 +129,8 @@ const HRAttendance = () => {
                       <td className="px-5 py-4 font-medium">{l.employee?.name || '—'}</td>
                       <td className="px-5 py-4 text-xs font-mono">{l.leaveType || l.type}</td>
                       <td className="px-5 py-4 text-xs">
-                        <div className="text-foreground">{l.startDate ? new Date(l.startDate).toLocaleDateString() : '—'}</div>
-                        <div className="text-muted-foreground mt-0.5">to {l.endDate ? new Date(l.endDate).toLocaleDateString() : '—'} ({l.totalDays} days)</div>
+                        <div className="text-foreground">{l.fromDate ? new Date(l.fromDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—'}</div>
+                        <div className="text-muted-foreground mt-0.5">to {l.toDate ? new Date(l.toDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—'} ({l.totalDays} days)</div>
                       </td>
                       <td className="px-5 py-4 max-w-[200px] truncate text-muted-foreground">{l.reason || '—'}</td>
                       <td className="px-5 py-4">
