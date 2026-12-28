@@ -3,6 +3,8 @@ const Compensation = require('../../domains/hr/compensation.model');
 const Payslip = require('../../domains/hr/payslip.model');
 
 // Fields only the review endpoint may set; create/update must not let a client approve or pay.
+const PAYSLIP_FIELDS = ['employee', 'month', 'year', 'basicSalary', 'allowances', 'incentives', 'salesCommission', 'bonus', 'deductions', 'grossEarnings', 'netPay', 'status'];
+
 const REVIEW_FIELDS = ['status', 'managerApprovedBy', 'hrApprovedBy', 'rejectionReason', 'reviewLog'];
 
 // Review steps: from status -> { next status, roles that may do it }.
@@ -105,7 +107,7 @@ exports.getPayslips = async (req, res) => {
 
 exports.createPayslip = async (req, res) => {
   try {
-    const payslip = new Payslip({ ...req.body, generatedBy: req.user._id });
+    const payslip = new Payslip({ ...safeBody(req.body, { allow: PAYSLIP_FIELDS }), generatedBy: req.user._id });
     await payslip.save();
     res.status(201).json(payslip);
   } catch (err) {
@@ -115,7 +117,7 @@ exports.createPayslip = async (req, res) => {
 
 exports.updatePayslip = async (req, res) => {
   try {
-    const payslip = await Payslip.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true });
+    const payslip = await Payslip.findByIdAndUpdate(req.params.id, safeBody(req.body, { allow: PAYSLIP_FIELDS }), { new: true, runValidators: true });
     if (!payslip) return res.status(404).json({ message: 'Payslip not found' });
     res.json(payslip);
   } catch (err) {
