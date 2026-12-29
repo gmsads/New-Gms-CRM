@@ -9,6 +9,7 @@
 // Work is counted by activityRows, the same rules as the daily sales report.
 const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
+const { ownerOf } = require('../utils/meetingOwner');
 const Prospect = require('../domains/sales/prospects/prospect.model');
 const Appointment = require('../domains/sales/appointments/appointment.model');
 const Visit = require('../domains/field/visits/visit.model');
@@ -58,7 +59,7 @@ async function latestWork(ids, start, until, now, canOrders) {
     ]),
     Prospect.find({ ...LIVE, createdAt: win, $or: [{ createdBy: who }, { createdBy: null, assignedTo: who }] }).select('name company priority createdAt createdBy assignedTo').sort({ createdAt: -1 }).limit(LATEST).lean(),
     Appointment.find({ ...LIVE, date: win, status: { $in: ['SALE_CONFIRMED', 'LOST', 'FOLLOWUP_REQUIRED'] }, $or: [{ assignedTo: who }, { assignedTo: null, createdBy: who }] })
-      .select('businessName contactPerson date status assignedTo createdBy').sort({ date: -1 }).limit(LATEST).lean(),
+      .select('businessName contactPerson date status assignedTo createdBy firstOwner handedAt').sort({ date: -1 }).limit(LATEST).lean(),
     Visit.find({ assignedTo: who, ...madeBetween(start, end) }).select('businessName clientName location status checkIn checkOut scheduledDate assignedTo').sort({ scheduledDate: -1 }).limit(LATEST).lean(),
   ]);
   return [
@@ -69,7 +70,7 @@ async function latestWork(ids, start, until, now, canOrders) {
     ...pays.map((p) => ({ at: p.paymentRecords.receivedAt, kind: 'payment', by: p.paymentRecords.receivedBy, title: `Collected from ${clientOf(p)}`, detail: p.orderNumber || '', amount: p.paymentRecords.amount || 0 })),
     ...prospects.map((p) => ({ at: p.createdAt, kind: 'prospect', by: p.createdBy || p.assignedTo, title: `Added ${prospectOf(p)}`, detail: p.priority || '' })),
     ...visits.map((v) => ({ at: visitDay(v), kind: 'visit', by: v.assignedTo, title: `Visited ${v.businessName || v.clientName || 'a client'}`, detail: v.location || '' })),
-    ...met.map((a) => ({ at: a.date, kind: 'meeting', by: a.assignedTo || a.createdBy, title: `Met ${a.businessName || a.contactPerson || 'a client'}`, detail: a.status === 'SALE_CONFIRMED' ? 'Sale confirmed' : a.status === 'LOST' ? 'Not interested' : 'Needs a follow-up' })),
+    ...met.map((a) => ({ at: a.date, kind: 'meeting', by: ownerOf(a), title: `Met ${a.businessName || a.contactPerson || 'a client'}`, detail: a.status === 'SALE_CONFIRMED' ? 'Sale confirmed' : a.status === 'LOST' ? 'Not interested' : 'Needs a follow-up' })),
   ].filter((e) => e.at).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, LATEST);
 }
 

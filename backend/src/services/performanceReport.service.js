@@ -17,6 +17,7 @@ const Attendance = require('../domains/hr/attendance.model');
 const Target = require('../domains/targets/target.model');
 const Lead = require('../domains/telecrm/models/lead.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
+const { field: MEETING_OWNER } = require('../utils/meetingOwner');
 const { MADE, CONNECTED_IF, TALK } = require('../domains/telecrm/services/callRules');
 
 // ── Rules: change these to tune how performance is scored ─────────────────────────
@@ -167,7 +168,7 @@ async function collect(userId, win) {
     ]),
     Appointment.aggregate([
       { $match: { isDeleted: { $ne: true } } },
-      { $addFields: { _d: { $ifNull: ['$date', { $ifNull: ['$startTime', '$createdAt'] }] }, _owner: { $ifNull: ['$assignedTo', '$createdBy'] } } },
+      { $addFields: { _d: { $ifNull: ['$date', { $ifNull: ['$startTime', '$createdAt'] }] }, _owner: MEETING_OWNER } },
       { $match: { _owner: id, _d: inMonth } },
       { $group: { _id: '$status', n: { $sum: 1 } } },
     ]),
@@ -289,7 +290,8 @@ function build(raw, win, tz) {
   if (pipeline.followups) pipeParts.push(pct(pipeline.followupsDone, pipeline.followups));
   const pipeActivity = pipeline.prospectsAdded + pipeline.meetings + pipeline.followups + pipeline.quotations + pipeline.prospectsWon;
   const pipeScore = pipeParts.length ? pipeParts.reduce((a, b) => a + b, 0) / pipeParts.length : (pipeActivity > 0 ? 100 : 0);
-  f.push({ key: 'pipeline', label: 'Pipeline work', weight: W.pipeline, applies: pipeActivity > 0 || pipeline.prospectsActive > 0, score: Math.min(100, pipeScore + Math.min(20, pipeline.prospectsWon * 5)), detail: `${pipeline.meetingsHeld} meetings held, ${pipeline.followupsDone} follow-ups done, ${pipeline.prospectsWon} won` });
+  // Open prospects are counted as of today, so they say nothing about a past month.
+  f.push({ key: 'pipeline', label: 'Pipeline work', weight: W.pipeline, applies: pipeActivity > 0 || (win.isCurrent && pipeline.prospectsActive > 0), score: Math.min(100, pipeScore + Math.min(20, pipeline.prospectsWon * 5)), detail: `${pipeline.meetingsHeld} meetings held, ${pipeline.followupsDone} follow-ups done, ${pipeline.prospectsWon} won` });
 
   const used = f.filter((x) => x.applies);
   const weightSum = used.reduce((s, x) => s + x.weight, 0);

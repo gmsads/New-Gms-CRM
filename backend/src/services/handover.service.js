@@ -13,6 +13,7 @@ const HandoverItem = require('../domains/hr/handoverItem.model');
 const Notification = require('../domains/hr/notification.model');
 const Order = require('../domains/orders/order.model');
 const Lead = require('../domains/telecrm/models/lead.model');
+const { istKey } = require('./payrollCalc');
 const Prospect = require('../domains/sales/prospects/prospect.model');
 const { KINDS, byKind, workOf, holdersOf } = require('./handoverKinds');
 const { AVAILABLE, canTakeWork } = require('../utils/available');
@@ -134,6 +135,10 @@ async function put(kind, items, from, to, actor) {
     const mine = { _id: { $in: items.filter((i) => i.value && String(i.value) !== String(from._id)).map((i) => i.record) } };
     await Prospect.updateMany({ ...mine, firstOwner: null }, { $set: { firstOwner: from._id } }, { timestamps: false });
     await Prospect.updateMany({ ...mine, wonBy: null, ...WON }, { $set: { wonBy: from._id } }, { timestamps: false });
+  }
+  if (kind.kind === 'APPOINTMENT' && from?._id) {
+    const today = new Date(`${istKey(new Date())}T00:00:00+05:30`);
+    await kind.model.updateMany({ _id: { $in: items.filter((i) => i.value).map((i) => i.record) }, firstOwner: null, date: { $lt: today } }, { $set: { firstOwner: from._id, handedAt: today } }, { timestamps: false });
   }
   for (let n = 0; n < ops.length; n += 500) await kind.model.bulkWrite(ops.slice(n, n + 500), { ordered: false });
   const now = await holdersOf(kind, items);

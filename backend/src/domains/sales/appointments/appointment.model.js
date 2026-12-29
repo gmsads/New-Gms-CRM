@@ -5,6 +5,8 @@ const appointmentSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }, // Sales Exec
   assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Field/Sales Exec
   handledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // hears how it went, when the person who booked it has left or is away
+  firstOwner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // had it before a handover; see utils/meetingOwner
+  handedAt: { type: Date },                                          // start of the day it was handed over
   managerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Supervising Manager
   
   // Auto-populated for denormalization/quick access

@@ -7,6 +7,7 @@ const User = require('../domains/users/user.model');
 const HRDocument = require('../domains/hr/hrDocument.model');
 const SalaryRecord = require('../domains/hr/salaryRecord.model');
 const Promotion = require('../domains/hr/promotion.model');
+const Template = require('../domains/sales/quotations/template.model');
 const Counter = require('../models/counter.model');
 const { istKey, monthLabel } = require('./payrollCalc');
 
@@ -104,7 +105,13 @@ async function compose(type, body, user) {
   return { to, facts, missing, subject, paragraphs, raises, salaryRecord: raise?.id };
 }
 
-exports.draft = async (q, user) => { const d = await compose(String(q.type || ''), q, user); return { type: q.type, title: TITLES[q.type], ...d }; };
+// Letters carry the company name: never print the placeholder on one.
+const needCompany = async () => {
+  const t = await Template.findOne({ isDefault: true }).select('companyName').lean();
+  return t?.companyName?.trim() && t.companyName.trim() !== 'Your Company Name' ? [] : ['The company name is not filled in. Ask Admin to add it under Invoice Branding, then make the letter.'];
+};
+
+exports.draft = async (q, user) => { const d = await compose(String(q.type || ''), q, user); d.missing.push(...await needCompany()); return { type: q.type, title: TITLES[q.type], ...d }; };
 
 const nextNo = async () => {
   const year = istKey(new Date()).slice(0, 4);
@@ -116,6 +123,7 @@ const nextNo = async () => {
 exports.make = async (body, user) => {
   const type = String(body?.type || '');
   const d = await compose(type, body || {}, user);
+  d.missing.push(...await needCompany());
   if (d.missing.length) throw fail(d.missing[0]);
   const paragraphs = (Array.isArray(body.paragraphs) ? body.paragraphs : d.paragraphs).map((t) => text(t, 3000)).filter(Boolean).slice(0, 30);
   if (!paragraphs.length) throw fail('Write the letter.');

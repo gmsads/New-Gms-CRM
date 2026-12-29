@@ -8,6 +8,7 @@
 // Visibility rules mirror the list endpoints exactly (order.controller#list,
 // prospect.controller#list, appointmentWorkflow#listAppointments), so the numbers match
 // what each role sees in those lists.
+const { field: MEETING_OWNER } = require('../utils/meetingOwner');
 const { orderScope } = require('../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
@@ -395,7 +396,7 @@ exports.getTeamPerformance = async (user, q = {}) => {
     Appointment.aggregate([
       { $match: { ...s.appointment, isDeleted: { $ne: true } } },
       // Owner is whoever it is assigned to, else whoever booked it.
-      { $addFields: { _d: APPT_DATE, _owner: { $ifNull: ['$assignedTo', '$createdBy'] } } },
+      { $addFields: { _d: APPT_DATE, _owner: MEETING_OWNER } },
       { $match: { _owner: { $in: personIds } } },
       { $match: { _d: period } },
       {

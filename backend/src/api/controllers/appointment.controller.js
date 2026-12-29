@@ -28,7 +28,8 @@ const fail = (res, err, where) => {
 // ── POST /api/appointments ───────────────────────────────────────────────────
 exports.create = async (req, res) => {
   try {
-    const appointment = await appointmentWorkflow.createAppointment(req.body, req.user, getReqContext(req));
+    const { handledBy, firstOwner, handedAt, ...body } = req.body || {}; // set by a work handover only
+    const appointment = await appointmentWorkflow.createAppointment(body, req.user, getReqContext(req));
     res.status(201).json({ success: true, data: appointment });
   } catch (err) {
     if (err.code === 'DUPLICATE_APPOINTMENT') {

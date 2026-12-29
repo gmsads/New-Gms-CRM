@@ -28,7 +28,7 @@ export async function downloadLetter(letter, company) {
   const L = 20; const R = 190; const W = R - L; const BOTTOM = 272;
   let y = 18;
   const logo = company?.logoUrl ? await picture(company.logoUrl) : null;
-  if (logo) { const w = Math.min(44, 16 * logo.ratio); doc.addImage(logo.data, logo.type, R - w, 12, w, w / logo.ratio); }
+  if (logo) { const w = Math.min(44, 16 * logo.ratio); doc.addImage(logo.data, logo.type, R - w, 12, w, w / logo.ratio, undefined, 'FAST'); }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(20);
   const name = doc.splitTextToSize(plain(nameOf(company)), 115); doc.text(name, L, y); y += name.length * 6;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
