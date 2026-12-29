@@ -17,7 +17,7 @@ exports.createAssignment = catchAsync(async (req, res, next) => {
     return next(new AppError('This vendor is not approved yet.', 400));
   }
   // Add logic to check for double bookings/availability conflicts here in the future
-  const assignment = await VendorAssignment.create({ ...safeBody(req.body, { deny: ['assignedBy'] }), assignedBy: req.user._id });
+  const assignment = await VendorAssignment.create({ ...safeBody(req.body, { deny: ['assignedBy', 'completedAt'] }), assignedBy: req.user._id });
   tellVendor(assignment);
   res.status(201).json({ status: 'success', data: { assignment } });
 });
@@ -36,8 +36,10 @@ exports.getAllAssignments = catchAsync(async (req, res, next) => {
 });
 
 exports.updateAssignment = catchAsync(async (req, res, next) => {
-  const was = await VendorAssignment.findById(req.params.id).select('vendor startDate').lean();
-  const assignment = await VendorAssignment.findByIdAndUpdate(req.params.id, safeBody(req.body), { new: true, runValidators: true });
+  const was = await VendorAssignment.findById(req.params.id).select('vendor startDate status').lean();
+  const changes = safeBody(req.body, { deny: ['completedAt'] });
+  if (changes.status && was && changes.status !== was.status) changes.completedAt = changes.status === 'Completed' ? new Date() : null;
+  const assignment = await VendorAssignment.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
   if (!assignment) return next(new AppError('No assignment found with that ID', 404));
   tellVendor(assignment, { vendorId: was?.vendor, date: was?.startDate });
   res.status(200).json({ status: 'success', data: { assignment } });

@@ -71,7 +71,7 @@ const VendorLayout = () => {
       {/* Content Area */}
       <div className="bg-transparent rounded-3xl min-h-[500px]">
         <Routes>
-          <Route index element={<VendorDashboard />} />
+          <Route index element={<VendorDashboard canSeeMoney={canSeeMoney} />} />
           <Route path="list" element={<VendorList />} />
           <Route path="add" element={<AddVendor />} />
           <Route path="categories" element={<VendorCategories />} />

@@ -23,6 +23,7 @@ router
   .delete(authorize('OPERATION_MANAGER', 'ADMIN', 'MD_CEO'), vendorCategoryController.deleteCategory);
 
 // ---- VENDORS ----
+router.get('/summary', vendorController.getSummary);
 router
   .route('/')
   .get(vendorController.getAllVendors)

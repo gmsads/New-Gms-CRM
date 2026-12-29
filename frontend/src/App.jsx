@@ -16,7 +16,6 @@ const RaiseIssue = React.lazy(() => import('./modules/support/pages/RaiseIssue')
 const IssueInbox = React.lazy(() => import('./modules/support/pages/IssueInbox'));
 
 // Modular Page Direct Imports
-const Clients = React.lazy(() => import('./modules/sales/pages/ClientPortfolio'));
 const Client360Ledger = React.lazy(() => import('./modules/sales/pages/Client360Ledger'));
 const Campaigns = React.lazy(() => import('./modules/operations/pages/CampaignManager'));
 const Tasks = React.lazy(() => import('./modules/operations/pages/TaskTerminal'));
@@ -147,6 +146,12 @@ const AdminTeamViewSwitch = ({ viewType, salesElement }) => {
   return salesElement;
 };
 
+// Clients & Leads: managers see their team's prospects, an agent sees their own.
+const ClientsPage = () => {
+  const { user } = useAuth();
+  return user?.role === 'AGENT' ? <SalesProspects /> : <TeamDataView viewType="prospects" />;
+};
+
 const AppRoutes = () => {
   React.useEffect(() => {
     const handleGlobalModalClick = (e) => {
@@ -192,7 +197,7 @@ const AppRoutes = () => {
         <Route path="/t/:token" element={<React.Suspense fallback={null}><TrackOrder /></React.Suspense>} />
         <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index          element={<UnifiedDashboard />} />
-          <Route path="clients"     element={<AdminTeamViewSwitch viewType="prospects" salesElement={<Clients />} />} />
+          <Route path="clients"     element={guard(<ClientsPage />, ['CEO', 'COO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'AGENT'])} />
           <Route path="clients/:clientId" element={<Client360Ledger />} />
           <Route path="clients/mobile/:phone" element={<Client360Ledger />} />
           <Route path="campaigns"   element={<Campaigns />} />

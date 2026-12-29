@@ -1,3 +1,4 @@
+import { downloadCsv } from '../design/reports/designFormat';
 import DateInput from '../../components/ui/DateInput';
 import React, { useEffect, useState } from 'react';
 import { Search, Plus, KeyRound, ShieldAlert, CheckCircle, Clock, FileText, Trash2, Settings, RefreshCw } from 'lucide-react';
@@ -761,6 +762,11 @@ const HREmployees = ({ employees = [], onRefresh }) => {
     return matchesSearch && IN_TAB[filterType](e);
   });
 
+  // The people on screen, with contact and job details only: no ID numbers, salary or bank details.
+  const downloadList = () => downloadCsv(`employees-${filterType.toLowerCase()}.csv`,
+    ['Name', 'Login ID', 'Role', 'Department', 'Status', 'Phone', 'Email', 'Date of joining'],
+    filtered.map((e) => [e.name, e.username, (e.role || '').replace(/_/g, ' '), e.department, e.status, e.phone, e.email, e.dateOfJoining ? new Date(e.dateOfJoining).toLocaleDateString('en-IN') : '']));
+
   const groupedEmployees = filtered.reduce((acc, emp) => {
     const role = emp.role || 'Unassigned';
     if (!acc[role]) acc[role] = [];
@@ -803,7 +809,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
             </button>
           </div>
 
-          <button className="bg-emerald-500 text-white px-5 py-2 rounded-md font-bold text-sm hover:bg-emerald-600 transition-colors shadow-sm">
+          <button type="button" onClick={downloadList} disabled={!filtered.length} className="bg-emerald-500 text-white px-5 py-2 rounded-md font-bold text-sm hover:bg-emerald-600 transition-colors shadow-sm disabled:opacity-50">
             Download Data
           </button>
           <button onClick={() => setView('add')} className="btn-icon-sm bg-blue-600 text-white px-5 py-2 rounded-md font-bold text-sm hover:bg-blue-700 transition-colors shadow-sm flex items-center gap-2">

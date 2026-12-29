@@ -770,15 +770,6 @@ const Sidebar = ({ isOpen, setOpen }) => {
         { title: 'Delivery Compliance', path: '/service/manager/reports/compliance', icon: CheckCircle },
         { title: 'Delay Analysis', path: '/service/manager/reports/delays', icon: AlertCircle }
       ]
-    },
-    { 
-      title: 'Notifications', 
-      icon: Bell, 
-      path: '/service/manager/notifications',
-      subItems: [
-        { title: 'Alerts', path: '/service/manager/alerts', icon: Bell },
-        { title: 'Escalations', path: '/service/manager/escalations', icon: AlertCircle }
-      ]
     }
   ];
 

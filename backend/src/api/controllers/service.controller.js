@@ -438,35 +438,72 @@ exports.getReports = async (req, res) => {
         { 'lineItems.serviceWorkflow.delays.at': { $gte: from, $lte: to } },
       ],
     }).select('orderNumber clientSnapshot lineItems deliveryDate').populate('lineItems.serviceWorkflow.serviceExecutiveId', 'name').lean();
-    const byFitter = {}; const reasons = {}; const finished = [];
+
+    // Vendors and labour are looked up directly, so someone removed since still keeps their name here.
+    const sws = orders.flatMap((o) => o.lineItems.map((li) => li.serviceWorkflow || {}));
+    const Vendor = require('../../domains/vendors/vendor.model');
+    const Labour = require('../../domains/service/models/labour.model');
+    const [vendors, labour] = await Promise.all([
+      Vendor.find({ _id: { $in: sws.map((w) => w.vendorId).filter(Boolean) }, isDeleted: { $in: [true, false, null] } }).setOptions({ includeDeleted: true }).select('name').lean(),
+      Labour.find({ _id: { $in: sws.flatMap((w) => w.labourIds || []) } }).setOptions({ includeDeleted: true }).select('name').lean(),
+    ]);
+    const vendorName = new Map(vendors.map((v) => [String(v._id), v.name]));
+    const labourName = new Map(labour.map((l) => [String(l._id), l.name]));
+
+    const group = () => {
+      const rows = new Map();
+      return {
+        add(id, name, { ok, d, late }) {
+          const f = rows.get(id) || { id, name, finished: 0, onTime: 0, withDue: 0, days: 0, timed: 0, delays: 0 };
+          rows.set(id, f);
+          f.finished++; if (ok) f.onTime++;
+          if (ok !== null) f.withDue++;
+          if (d !== null) { f.days += d; f.timed++; }
+          f.delays += late;
+        },
+        list: () => [...rows.values()].map(({ days, timed, ...f }) => ({ ...f, avgDays: timed ? days / timed : null })).sort((x, y) => y.finished - x.finished || x.name.localeCompare(y.name)),
+      };
+    };
+    const byFitter = group(); const byVendor = group(); const byLabour = group();
+    const reasons = {}; const finished = []; const delayed = [];
     let onTime = 0; let withDue = 0; let imported = 0; let days = 0; let timed = 0; let delays = 0;
     for (const o of orders) {
+      const client = o.clientSnapshot?.company || o.clientSnapshot?.name || '';
       o.lineItems.forEach((li) => {
         const sw = li.serviceWorkflow || {};
-        const name = sw.serviceExecutiveId?.name || (sw.vendorId ? 'Vendor' : 'Labour team');
-        (sw.delays || []).filter((d) => within(d.at)).forEach((d) => { delays++; reasons[d.reason || 'Other'] = (reasons[d.reason || 'Other'] || 0) + 1; });
+        const vendor = sw.vendorId ? vendorName.get(String(sw.vendorId)) || 'Removed vendor' : '';
+        const crew = (sw.labourIds || []).map((id) => ({ id: String(id), name: labourName.get(String(id)) || 'Removed labour' }));
+        const name = sw.serviceExecutiveId?.name || vendor || 'Labour team';
+        (sw.delays || []).filter((d) => within(d.at)).forEach((d) => {
+          delays++; reasons[d.reason || 'Other'] = (reasons[d.reason || 'Other'] || 0) + 1;
+          delayed.push({ orderNumber: o.orderNumber, description: li.description, client, who: name, reason: d.reason || 'Other', note: d.note || '', at: d.at, clearedAt: d.clearedAt || null });
+        });
         if (!within(sw.completedAt)) return;
         if (!jobTiming.doneHere(sw)) { imported++; return; }
         const due = li.deliveryDate || o.deliveryDate;
         const ok = jobTiming.onTime(sw.completedAt, due);
         const handed = (li.productionWorkflow?.auditLogs || []).filter((l) => l.action === 'Handed to service').slice(-1)[0]?.timestamp;
         const d = handed ? Math.max(0, (new Date(sw.completedAt) - new Date(handed)) / 864e5) : null;
-        const f = (byFitter[name] = byFitter[name] || { name, finished: 0, onTime: 0, withDue: 0, days: 0, timed: 0, delays: 0 });
-        f.finished++; if (ok) { f.onTime++; onTime++; }
-        if (ok !== null) { f.withDue++; withDue++; }
-        if (d !== null) { f.days += d; f.timed++; days += d; timed++; }
-        f.delays += (sw.delays || []).length;
-        finished.push({ orderNumber: o.orderNumber, description: li.description, client: o.clientSnapshot?.company || o.clientSnapshot?.name || '', fitter: name, finishedAt: sw.completedAt, due, onTime: ok, days: d, acceptedBy: sw.clientConfirmation?.name || '' });
+        const row = { ok, d, late: (sw.delays || []).length };
+        // One job can involve a fitter, labour and a vendor: each list counts it once for each of them.
+        if (sw.serviceExecutiveId) byFitter.add(idOf(sw.serviceExecutiveId), sw.serviceExecutiveId.name || 'Removed employee', row);
+        if (sw.vendorId) byVendor.add(String(sw.vendorId), vendor, row);
+        new Map(crew.map((c) => [c.id, c])).forEach((c) => byLabour.add(c.id, c.name, row));
+        if (ok) onTime++;
+        if (ok !== null) withDue++;
+        if (d !== null) { days += d; timed++; }
+        finished.push({ orderNumber: o.orderNumber, description: li.description, client, fitter: name, vendor, labour: crew.map((c) => c.name).join(', '), finishedAt: sw.completedAt, due, onTime: ok, days: d, acceptedBy: sw.clientConfirmation?.name || '' });
       });
     }
-    finished.sort((a, b) => new Date(b.finishedAt) - new Date(a.finishedAt));
+    finished.sort((x, y) => new Date(y.finishedAt) - new Date(x.finishedAt));
+    delayed.sort((x, y) => new Date(y.at) - new Date(x.at));
     res.json({
       success: true,
       data: {
         from, to, finished: finished.length, onTime, withDue, imported, delays, avgDays: timed ? days / timed : null,
-        reasons: Object.entries(reasons).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
-        byFitter: Object.values(byFitter).map((f) => ({ ...f, avgDays: f.timed ? f.days / f.timed : null })).sort((a, b) => b.finished - a.finished),
-        jobs: finished.slice(0, 200),
+        reasons: Object.entries(reasons).map(([reason, count]) => ({ reason, count })).sort((x, y) => y.count - x.count),
+        byFitter: byFitter.list(), byVendor: byVendor.list(), byLabour: byLabour.list(),
+        jobs: finished, delayed,
       },
     });
   } catch (err) { fail(res, err); }

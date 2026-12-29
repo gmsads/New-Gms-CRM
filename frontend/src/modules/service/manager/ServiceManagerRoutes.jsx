@@ -7,7 +7,6 @@ import SiteVisits from './pages/SiteVisits';
 import ServiceProofs from './pages/ServiceProofs';
 import ClientConfirmations from './pages/ClientConfirmations';
 import ServiceReports from './pages/ServiceReports';
-import ServiceNotifications from './pages/ServiceNotifications';
 
 const ServiceManagerRoutes = () => {
   return (
@@ -38,9 +37,9 @@ const ServiceManagerRoutes = () => {
 
       <Route path="reports/*" element={<ServiceReports />} />
       
-      <Route path="notifications" element={<ServiceNotifications />} />
-      <Route path="alerts" element={<ServiceNotifications />} />
-      <Route path="escalations" element={<ServiceNotifications />} />
+      <Route path="notifications" element={<Navigate to="/notifications" replace />} />
+      <Route path="alerts" element={<Navigate to="/service/manager/risks" replace />} />
+      <Route path="escalations" element={<Navigate to="/service/manager/overdue" replace />} />
 
       <Route path="*" element={<ServiceManagerDashboard initialTab="queue" />} />
     </Routes>

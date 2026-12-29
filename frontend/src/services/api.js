@@ -491,3 +491,11 @@ export const dailyWorkApi = {
 };
 
 export default api;
+
+// The server answers /health itself, outside /api. Returns how long it took as well.
+export const serverHealth = async () => {
+  const started = performance.now();
+  const res = await fetch(`${BASE.replace(/\/api\/?$/, '')}/health`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('The server did not answer.');
+  return { data: { ...(await res.json()), ms: Math.round(performance.now() - started) } };
+};

@@ -64,12 +64,14 @@ exports.mine = async (req, res, next) => {
 // GET /api/issues/inbox?status=Open
 exports.inbox = async (req, res, next) => {
   try {
-    const filter = inboxFilter(req.user);
+    // ?category=it narrows both the list and the counts to one kind of issue
+    const only = ISSUE_CATEGORIES.some((c) => c.key === req.query.category) ? { category: req.query.category } : {};
+    const filter = { ...inboxFilter(req.user), ...only };
     if (Issue.STATUSES.includes(req.query.status)) filter.status = req.query.status;
     else if (req.query.status === 'active') filter.status = { $in: ['Open', 'In progress'] };
     const [items, counts] = await Promise.all([
       Issue.find(filter).sort({ updatedAt: -1 }).limit(200).populate(POP).lean(),
-      Issue.aggregate([{ $match: inboxFilter(req.user) }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+      Issue.aggregate([{ $match: { ...inboxFilter(req.user), ...only } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
     ]);
     res.json({ success: true, data: items, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
   } catch (e) { next(e); }

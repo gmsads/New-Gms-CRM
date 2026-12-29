@@ -41,6 +41,13 @@ const vendorAssignmentSchema = new mongoose.Schema({
   completedAt: { type: Date }
 }, { timestamps: true });
 
+// The day a job was marked finished. Only a change of status sets it: a job entered as already
+// finished has no known finish day, so it is left empty.
+vendorAssignmentSchema.pre('save', function () {
+  if (this.isNew || !this.isModified('status')) return;
+  this.completedAt = this.status === 'Completed' ? new Date() : undefined;
+});
+
 const softDeletePlugin = require('../../utils/softDelete.plugin');
 vendorAssignmentSchema.plugin(softDeletePlugin);
 

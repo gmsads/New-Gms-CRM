@@ -1,194 +1,84 @@
-import React, { useState, useEffect } from 'react';
-import { Truck, Briefcase, CreditCard, ShieldCheck } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend } from 'recharts';
+// Vendor overview: counts and charts from the real vendor and job records.
+import { Link } from 'react-router-dom';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { Truck, BarChart2 } from 'lucide-react';
 import api from '../../../../services/api';
 import { useAuth } from '../../../../context/AuthContext';
+import useReport from '../../../design/reports/useReport';
+import { Card, Empty, LoadError, Skeleton } from '../../../design/reports/ReportKit';
 
-const StatCard = ({ icon: Icon, title, value, subtext, color, bg }) => (
-  <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm relative overflow-hidden group hover:shadow-lg transition-all">
-    <div className={`absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-10 transition-transform group-hover:scale-150 ${bg}`} />
-    <div className="flex justify-between items-start mb-4 relative z-10">
-      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${bg} ${color}`}>
-        <Icon className="h-6 w-6" />
-      </div>
-    </div>
-    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1 relative z-10">{title}</p>
-    <h3 className="text-3xl font-black text-slate-900 tracking-tight relative z-10">{value}</h3>
-    {subtext && <p className="text-xs font-bold text-slate-500 mt-2 relative z-10">{subtext}</p>}
-  </div>
-);
+const GIVEN = '#2559A7';
+const FINISHED = '#23935F';
+const monthName = (key, long) => new Date(`${key}-01T00:00:00`).toLocaleDateString('en-IN', long ? { month: 'long', year: 'numeric' } : { month: 'short' });
+const inr = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
+const jobs = (n) => `${n} ${n === 1 ? 'job' : 'jobs'}`;
 
-const VendorDashboard = () => {
+function Stat({ label, value, note, to }) {
+  const cls = 'block rounded-2xl border border-paper-200 bg-white p-4 sm:p-5';
+  const inner = <><p className="text-sm text-paper-600">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums text-ink-950 sm:text-3xl">{value}</p>{note && <p className="mt-1 text-xs text-paper-500">{note}</p>}</>;
+  return to ? <Link to={to} className={`${cls} hover:border-ink-300`}>{inner}</Link> : <div className={cls}>{inner}</div>;
+}
+
+// Money owed is a separate request, so a role that may not see it still gets the rest of the page.
+function OwedCard({ token }) {
+  const { data, error } = useReport(() => api.get('/vendors/balances', token), 'owed');
+  return <Stat label="Owed to vendors" value={data ? inr(data.totals.owed) : '–'} note={error ? 'Could not load' : 'Agreed amounts not paid yet'} to="/vendors/payments" />;
+}
+
+export default function VendorDashboard({ canSeeMoney = false }) {
   const { user } = useAuth();
-  const [stats, setStats] = useState({
-    totalVendors: 0,
-    activeAssignments: 0,
-    pendingPayments: 0,
-    topCategories: [],
-    recentActivity: []
-  });
-  const [loading, setLoading] = useState(true);
-
-  // Mock data for charts (since we don't have dedicated analytics endpoint yet)
-  const monthlyData = [
-    { name: 'Jan', assigned: 12, completed: 10 },
-    { name: 'Feb', assigned: 19, completed: 15 },
-    { name: 'Mar', assigned: 15, completed: 18 },
-    { name: 'Apr', assigned: 22, completed: 20 },
-    { name: 'May', assigned: 30, completed: 25 },
-    { name: 'Jun', assigned: 28, completed: 22 },
-  ];
-
-  const categoryData = [
-    { name: 'Mobile Vans', value: 45, color: '#2559A7' },
-    { name: 'Try Cycles', value: 25, color: '#23935F' },
-    { name: 'Wall Pasting', value: 15, color: '#7A6FD0' },
-    { name: 'Pamphlets', value: 10, color: '#D99A1E' },
-    { name: 'Digital', value: 5, color: '#C2544A' },
-  ];
-
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        setLoading(true);
-        // Fetch base data to calculate stats
-        const [venRes, assRes, payRes] = await Promise.all([
-          api.get('/vendors', user.token),
-          api.get('/vendors/assignments', user.token),
-          api.get('/vendors/payments', user.token)
-        ]);
-        
-        const vendors = venRes.data.vendors || [];
-        const assignments = assRes.data.assignments || [];
-        const payments = payRes.data.payments || [];
-
-        setStats({
-          totalVendors: vendors.length,
-          activeAssignments: assignments.filter(a => ['Pending', 'Assigned', 'In Progress'].includes(a.status)).length,
-          pendingPayments: payments.filter(p => ['Pending', 'Overdue'].includes(p.status)).reduce((acc, p) => acc + p.amount, 0),
-        });
-      } catch (err) {
-        console.error('Failed to fetch dashboard stats', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStats();
-  }, [user.token]);
-
-
+  const { data, error, retry } = useReport(() => api.get('/vendors/summary', user.token), 'vendor-summary');
+  if (error) return <LoadError message={error} onRetry={retry} />;
+  if (!data) return <Skeleton rows={3} />;
+  const anyJobs = data.monthly.some((m) => m.given || m.finished);
+  const most = data.byCategory[0]?.count || 1;
 
   return (
-    <div className="space-y-4 sm:space-y-6 min-w-0">
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
-        <StatCard 
-          icon={Truck} 
-          title="Total Vendors" 
-          value={loading ? '-' : stats.totalVendors} 
-          subtext="Active Network Partners"
-          bg="bg-blue-50" color="text-blue-600"
-        />
-        <StatCard 
-          icon={Briefcase} 
-          title="Active Assignments" 
-          value={loading ? '-' : stats.activeAssignments} 
-          subtext="Ongoing Campaigns"
-          bg="bg-emerald-50" color="text-emerald-600"
-        />
-        <StatCard 
-          icon={CreditCard} 
-          title="Pending Payables" 
-          value={loading ? '-' : `₹ ${stats.pendingPayments.toLocaleString('en-IN')}`} 
-          subtext="Requires Processing"
-          bg="bg-rose-50" color="text-rose-600"
-        />
-        <StatCard 
-          icon={ShieldCheck} 
-          title="Avg Reliability" 
-          value="94%" 
-          subtext="Based on last 30 days"
-          bg="bg-purple-50" color="text-purple-600"
-        />
+    <div className="min-w-0 space-y-6">
+      <div className={`grid grid-cols-2 gap-3 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+        <Stat label="Active vendors" value={data.vendors} note={data.waiting ? `${data.waiting} more waiting for approval` : 'Approved and active'} to="/vendors/list" />
+        <Stat label="Open jobs" value={data.openJobs} note={data.delayedJobs ? `${data.delayedJobs} marked delayed` : 'Given and not finished'} to="/vendors/assignments" />
+        <Stat label="Finished this month" value={data.finishedThisMonth} note="Marked completed" />
+        {canSeeMoney && <OwedCard token={user.token} />}
       </div>
 
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 min-w-0">
-        {/* Assignment Trends */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
-          <div className="mb-6">
-            <h3 className="text-lg font-black text-slate-900">Assignment Trends</h3>
-            <p className="text-xs font-bold text-slate-500">Campaigns dispatched vs completed (6 Months)</p>
-          </div>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorAssigned" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2559A7" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#2559A7" stopOpacity={0}/>
-                  </linearGradient>
-                  <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#23935F" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#23935F" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EFF1F6" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#616880', fontWeight: 600 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#616880', fontWeight: 600 }} />
-                <RechartsTooltip 
-                  contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                  itemStyle={{ fontWeight: 700 }}
-                  labelStyle={{ fontWeight: 900, color: '#171B2B', marginBottom: '0.5rem' }}
-                />
-                <Area type="monotone" dataKey="assigned" name="Assigned" stroke="#2559A7" strokeWidth={3} fillOpacity={1} fill="url(#colorAssigned)" />
-                <Area type="monotone" dataKey="completed" name="Completed" stroke="#23935F" strokeWidth={3} fillOpacity={1} fill="url(#colorCompleted)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Vendor Distribution */}
-        <div className="lg:col-span-1 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
-          <div className="mb-6 text-center">
-            <h3 className="text-lg font-black text-slate-900">Vendor Distribution</h3>
-            <p className="text-xs font-bold text-slate-500">By operational category</p>
-          </div>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={categoryData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
-                  dataKey="value"
-                >
-                  {categoryData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <RechartsTooltip 
-                  contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                  itemStyle={{ fontWeight: 700, color: '#171B2B' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex flex-wrap justify-center gap-3 mt-2">
-            {categoryData.map(c => (
-              <div key={c.name} className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-                <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">{c.name}</span>
+      <div className="grid min-w-0 gap-6 lg:grid-cols-3">
+        <Card title="Jobs in the last 6 months" className="min-w-0 lg:col-span-2">
+          {!anyJobs ? <Empty icon={BarChart2} title="No vendor jobs in the last 6 months" text="Jobs appear here when work is given to a vendor." /> : (
+            <>
+              <div className="h-64 w-full" aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={data.monthly} margin={{ top: 8, right: 0, left: -24, bottom: 0 }} barGap={2} maxBarSize={24}>
+                    <CartesianGrid vertical={false} stroke="#EFF1F6" />
+                    <XAxis dataKey="month" tickFormatter={(k) => monthName(k)} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#616880' }} />
+                    <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#616880' }} />
+                    <Tooltip cursor={{ fill: '#F5F6FA' }} labelFormatter={(k) => monthName(k, true)} formatter={(v, name) => [jobs(v), name]} contentStyle={{ borderRadius: 12, border: '1px solid #E3E6EE', fontSize: 13 }} itemStyle={{ color: '#171B2B' }} />
+                    <Legend itemSorter={null} iconType="circle" iconSize={8} formatter={(v) => <span className="text-xs text-paper-600">{v}</span>} />
+                    <Bar dataKey="given" name="Given" fill={GIVEN} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="finished" name="Finished" fill={FINISHED} radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-            ))}
-          </div>
-        </div>
+              <ul className="sr-only">{data.monthly.map((m) => <li key={m.month}>{monthName(m.month, true)}: {m.given} given, {m.finished} finished</li>)}</ul>
+            </>
+          )}
+          {data.undated > 0 && <p className="mt-4 text-xs text-paper-500">{jobs(data.undated)} finished earlier without a finish date, so {data.undated === 1 ? 'it is' : 'they are'} not in the green bars.</p>}
+          <p className="mt-2 text-xs text-paper-500">Jobs given from the vendor pages. Vendors booked on a service visit are in Service Reports.</p>
+        </Card>
+
+        <Card title="Vendors by category" className="min-w-0">
+          {data.byCategory.length === 0 ? <Empty icon={Truck} title="No active vendors yet" /> : (
+            <ul className="space-y-3">
+              {data.byCategory.map((c, i) => (
+                <li key={`${c.name}-${i}`}>
+                  <div className="mb-1 flex justify-between gap-3 text-sm"><span className="truncate text-ink-900">{c.name}</span><span className="tabular-nums text-paper-600">{c.count}</span></div>
+                  <div className="h-2 rounded-full bg-paper-100"><div className="h-2 rounded-full" style={{ width: `${(c.count / most) * 100}%`, background: GIVEN }} /></div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   );
-};
-
-export default VendorDashboard;
+}
