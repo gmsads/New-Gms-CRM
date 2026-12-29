@@ -49,7 +49,7 @@ export function Tabs({ options, value, onChange, label }) {
     <div role="group" aria-label={label} className="flex gap-1 overflow-x-auto rounded-xl bg-paper-100 p-1">
       {options.map(([key, text]) => (
         <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-          className={`min-h-10 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-medium ${value === key ? 'bg-white text-ink-700 shadow-sm' : 'text-paper-600 hover:text-paper-900'}`}>{text}</button>
+          className={`min-h-10 min-w-max flex-[1_0_auto] whitespace-nowrap rounded-lg px-3 text-sm font-medium ${value === key ? 'bg-white text-ink-700 shadow-sm' : 'text-paper-600 hover:text-paper-900'}`}>{text}</button>
       ))}
     </div>
   );

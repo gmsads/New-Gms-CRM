@@ -1,11 +1,17 @@
 import { downloadCsv } from '../design/reports/designFormat';
 import DateInput from '../../components/ui/DateInput';
-import React, { useEffect, useState } from 'react';
-import { Search, Plus, KeyRound, ShieldAlert, CheckCircle, Clock, FileText, Trash2, Settings, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search, Plus, KeyRound, CheckCircle, FileText, Trash2, Settings, RefreshCw } from 'lucide-react';
 import useApi from '../../hooks/useApi';
 import Badge from '../../components/ui/Badge';
 import EmptyState from '../../components/ui/EmptyState';
 import Modal from '../../components/ui/Modal';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { Field } from '../finance/components/money';
+import { inputCls } from '../finance/components/moneyUtils';
+import { FormDialog, Notice } from '../people/peopleParts';
+import LeaveForm, { BackForm } from '../people/LeaveForm';
 
 const ROLES_ALLOWED = ['CEO','COO','BRANCH_HEAD','SALES_EXEC','SALES_MANAGER','FIELD_EXEC','OPERATION_EXEC','OPERATION_MANAGER','PRODUCTION_MANAGER','PRODUCTION_EXEC','DESIGNER','SERVICE_MANAGER','SERVICE_EXEC','IT','ACCOUNTS','AGENT','VENDOR','HR'];
 const DEPTS = ['Sales','Operations','Design & Creative','Field','IT','Accounts','Human Resources','Vendor Management','Management'];
@@ -157,84 +163,13 @@ const CustomSelect = ({ label, options, value, onChange, required, heightClass =
   );
 };
 
-const ChangeStatusModal = ({ emp, onClose, onSubmit }) => {
-  const [reason, setReason] = useState('RESIGNED');
-  const [resignDate, setResignDate] = useState('');
-  const [suspendFrom, setSuspendFrom] = useState('');
-  const [suspendTo, setSuspendTo] = useState('');
-  const [remark, setRemark] = useState('');
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const payload = { 
-      status: reason === 'SUSPENDED' ? 'SUSPENDED' : 'INACTIVE', 
-      inactiveReason: reason 
-    };
-
-    if (reason === 'RESIGNED') payload.resignationDate = resignDate;
-    if (reason === 'SUSPENDED') {
-      payload.suspendFrom = suspendFrom;
-      payload.suspendTo = suspendTo;
-    }
-    if (reason === 'OTHER') payload.inactiveRemark = remark;
-
-    onSubmit(payload);
-  };
-
+/** Vendor logins have no work to hand over, so they are only switched off. */
+const VendorOffForm = ({ emp, onClose, onSubmit }) => {
+  const [note, setNote] = useState('');
   return (
-    <Modal open onClose={onClose} title={`Deactivate ${emp.name}`} size="md">
-      <form onSubmit={handleSubmit} className="p-6 space-y-6">
-        <div>
-          <label className="block text-sm font-bold text-slate-700 mb-2">Reason for Deactivation</label>
-          <div className="flex gap-4">
-            {['RESIGNED', 'SUSPENDED', 'OTHER'].map(r => (
-              <label key={r} className={`flex-1 flex items-center justify-center p-3 rounded-xl border cursor-pointer transition-colors ${reason === r ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}>
-                <input type="radio" className="hidden" name="reason" value={r} checked={reason === r} onChange={(e) => setReason(e.target.value)} />
-                <span className="text-xs font-bold uppercase tracking-wider">{r}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {reason === 'RESIGNED' && (
-          <div className="animate-in fade-in slide-in-from-top-2">
-            <label className="block text-sm font-bold text-slate-700 mb-2">Resignation Date</label>
-            <DateInput required value={resignDate} onChange={(e) => setResignDate(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
-          </div>
-        )}
-
-        {reason === 'SUSPENDED' && (
-          <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">From Date</label>
-                <DateInput required value={suspendFrom} onChange={(e) => setSuspendFrom(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">End Date</label>
-                <DateInput required value={suspendTo} onChange={(e) => setSuspendTo(e.target.value)} className="w-full h-11 px-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none" />
-              </div>
-            </div>
-            <p className="text-xs text-indigo-600 bg-indigo-50 p-3 rounded-lg border border-indigo-100 font-semibold">
-              <ShieldAlert className="w-4 h-4 inline mr-1 -mt-0.5" />
-              Employee will be able to be activated again after the end date.
-            </p>
-          </div>
-        )}
-
-        {reason === 'OTHER' && (
-          <div className="animate-in fade-in slide-in-from-top-2">
-            <label className="block text-sm font-bold text-slate-700 mb-2">Remark / Explanation</label>
-            <textarea required value={remark} onChange={(e) => setRemark(e.target.value)} className="w-full p-4 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none min-h-[100px]" placeholder="Provide details here..." />
-          </div>
-        )}
-
-        <div className="flex gap-3 pt-4 border-t border-slate-100">
-          <button type="button" onClick={onClose} className="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-colors">Cancel</button>
-          <button type="submit" className="flex-1 px-4 py-3 rounded-xl bg-rose-600 text-white font-bold hover:bg-rose-700 transition-colors shadow-sm">Confirm Deactivation</button>
-        </div>
-      </form>
-    </Modal>
+    <FormDialog title={`Switch off ${emp.name}'s login`} action="Switch off login" danger onClose={onClose} save={() => onSubmit({ status: 'INACTIVE', inactiveReason: 'OTHER', inactiveRemark: note })}>
+      <Field label="Why?"><input required maxLength={300} className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+    </FormDialog>
   );
 };
 
@@ -410,7 +345,7 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
   );
 };
 
-const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRoles, uniqueDepts }) => {
+export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRoles = ROLES_ALLOWED, uniqueDepts = DEPTS }) => {
   const { request } = useApi();
   const [form, setForm] = useState({
     name: emp.name || '',
@@ -516,12 +451,6 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
             </div>
             
             <div className="flex items-center gap-4">
-               <button 
-                onClick={() => set('status', form.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
-                className={`px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors ${form.status === 'ACTIVE' ? 'bg-rose-100 text-rose-700 hover:bg-rose-200' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'}`}
-              >
-                {form.status === 'ACTIVE' ? 'Deactivate Account' : 'Activate Account'}
-              </button>
             </div>
           </div>
         </div>
@@ -674,8 +603,9 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
       <div className="space-y-1">
         {displayEmps.map(emp => (
           <div key={emp._id} className="flex items-center justify-between py-3 border-b border-slate-50 last:border-0 group">
-            <div 
-              className="flex items-center gap-3 cursor-pointer flex-1" 
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
               onClick={() => onEditEmp(emp)}
             >
               <div className={`h-10 w-10 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm overflow-hidden ${getAvatarColor(emp.name)}`}>
@@ -688,8 +618,9 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
               <div>
                 <p className="text-sm font-bold text-slate-700">{emp.name}</p>
                 <p className="text-[11px] font-mono font-semibold text-slate-400 mt-0.5">#{emp.username || emp._id.toString().slice(-6)}</p>
+                {emp.noticeUntil && isWorking(emp) && <p className="text-xs font-semibold text-gold-800">Last day {new Date(emp.noticeUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</p>}
               </div>
-            </div>
+            </button>
             <div className="flex items-center gap-4">
               <button 
                 onClick={() => onResetPass(emp)} 
@@ -699,6 +630,7 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
                 <KeyRound className="w-4 h-4" />
               </button>
               <button 
+                type="button" role="switch" aria-checked={isWorking(emp)} aria-label={`Login of ${emp.name}`}
                 onClick={() => onToggleStatus(emp)}
                 className={`w-11 h-6 rounded-full p-1 cursor-pointer transition-colors flex items-center ${isWorking(emp) ? 'bg-emerald-500' : 'bg-slate-200'}`}
               >
@@ -722,6 +654,9 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
 
 const HREmployees = ({ employees = [], onRefresh }) => {
   const { request } = useApi();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [said, setSaid] = useState('');
   const [view, setView] = useState('list'); // 'list' | 'add'
   const [search, setSearch] = useState('');
   const [resetEmp, setResetEmp] = useState(null);
@@ -735,23 +670,15 @@ const HREmployees = ({ employees = [], onRefresh }) => {
   const uniqueRoles = settingsData?.roles || ROLES_ALLOWED;
   const uniqueDepts = settingsData?.departments || DEPTS;
 
-  const handleToggleClick = (emp) => {
-    if (isWorking(emp)) {
-      setStatusChangeEmp(emp); // Open modal for deactivation
-    } else {
-      executeStatusChange(emp, { status: 'ACTIVE' }); // Direct activation
-    }
+  const isVendor = (emp) => emp.role === 'VENDOR';
+  const statusDone = (text) => { setSaid(text); setStatusChangeEmp(null); onRefresh(); };
+  // Someone on notice already has an exit: their last day is finished there.
+  const handleToggleClick = (emp) => (emp.noticeUntil && isWorking(emp) ? navigate(`/hr/exit/${emp._id}`) : setStatusChangeEmp(emp));
+  const switchVendorOff = async (payload) => {
+    await request('PUT', `/employees/${statusChangeEmp._id}/status`, payload);
+    statusDone(`${statusChangeEmp.name}'s login is off.`);
   };
-
-  const executeStatusChange = async (emp, payload) => {
-    try {
-      await request('PUT', `/employees/${emp._id}/status`, payload);
-      onRefresh();
-      if (statusChangeEmp) setStatusChangeEmp(null);
-    } catch (e) {
-      alert('Failed to update status: ' + e.message);
-    }
-  };
+  const openPerson = (emp) => (isVendor(emp) ? setEditEmp(emp) : navigate(`/hr/employees/${emp._id}`));
 
   if (view === 'add') {
     return <AddEmployeeForm onCancel={() => setView('list')} onCreated={() => { onRefresh(); }} uniqueRoles={uniqueRoles} uniqueDepts={uniqueDepts} />;
@@ -818,6 +745,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
         </div>
       </div>
 
+      <Notice>{said}</Notice>
       <div className="flex-1 overflow-y-auto pb-8 custom-scrollbar">
         {filtered.length === 0 ? (
           <EmptyState icon={Search} title="No employees found" description="Try adjusting your search criteria or filters." />
@@ -830,7 +758,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
                 employees={groupedEmployees[role]} 
                 onResetPass={setResetEmp}
                 onToggleStatus={handleToggleClick}
-                onEditEmp={setEditEmp}
+                onEditEmp={openPerson}
               />
             ))}
           </div>
@@ -839,7 +767,10 @@ const HREmployees = ({ employees = [], onRefresh }) => {
 
       {resetEmp && <ResetPasswordModal emp={resetEmp} onClose={() => setResetEmp(null)} />}
       {editEmp && <EditEmployeeModal emp={editEmp} employees={employees} onClose={() => setEditEmp(null)} onRefresh={onRefresh} uniqueRoles={uniqueRoles} uniqueDepts={uniqueDepts} />}
-      {statusChangeEmp && <ChangeStatusModal emp={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onSubmit={(payload) => executeStatusChange(statusChangeEmp, payload)} />}
+      {statusChangeEmp && !isWorking(statusChangeEmp) && <BackForm token={user?.token} person={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onDone={statusDone} />}
+      {statusChangeEmp && isWorking(statusChangeEmp) && (isVendor(statusChangeEmp)
+        ? <VendorOffForm emp={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onSubmit={switchVendorOff} />
+        : <LeaveForm token={user?.token} person={statusChangeEmp} way="now" onClose={() => setStatusChangeEmp(null)} onDone={statusDone} />)}
       {settingsModal && <SettingsModal open={true} onClose={() => setSettingsModal(null)} type={settingsModal} />}
     </div>
   );

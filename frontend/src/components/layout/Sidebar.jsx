@@ -6,7 +6,7 @@ import {
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen,
-  MessageCircle, Wallet,
+  MessageCircle, Wallet, Laptop, DoorOpen,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
@@ -63,6 +63,8 @@ const menuConfig = [
   { title: 'Campaigns',        icon: Megaphone,       path: '/campaigns', roles: ['ADMIN','SALES_MANAGER','OPERATION_MANAGER','AGENT'] },
   { title: 'Field Operations', icon: Truck,           path: '/field',     roles: ['ADMIN','FIELD_EXEC','SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'] },
   { title: 'Team Attendance',  icon: Clock,           path: '/attendance', roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER'] },
+  { title: 'Work Handover',    icon: ArrowRightLeft,  path: '/handover',  roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER'] },
+  { title: 'Handed to Me',     icon: ArrowRightLeft,  path: '/handover',  roles: ['OPERATION_EXEC','IT'] },
   { title: 'Assign Targets',   icon: Target,          path: '/operations/targets', roles: ['COO','BRANCH_HEAD'] },
   { title: 'Field Visits',     icon: MapPin,          path: '/reports/field-visits', roles: ['CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','OPERATION_MANAGER'] },
   { title: 'Daily Visit Reports', icon: Clock,        path: '/daily-reports', roles: ['ADMIN','MD_CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'] },
@@ -82,7 +84,8 @@ const menuConfig = [
       { title: 'Employees',   path: '/hr/employees',   icon: Users },
       { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
-      { title: 'Documents',   path: '/hr/documents',   icon: FileText },
+      { title: 'Letters',     path: '/hr/documents',   icon: FileText },
+      { title: 'Company Items', path: '/hr/assets',    icon: Laptop },
       { title: 'Payroll',     path: '/payroll',        icon: Wallet },
       { title: 'Compensation',path: '/hr/compensation',icon: IndianRupee },
       { title: 'Attendance', path: '/attendance', icon: Clock },
@@ -90,7 +93,8 @@ const menuConfig = [
       { title: 'Leave',       path: '/hr/leave',       icon: Calendar },
       { title: 'Performance', path: '/hr/performance', icon: BarChart2 },
       { title: 'Training',    path: '/hr/training',    icon: CheckSquare },
-      { title: 'Exit Mgmt',   path: '/hr/exit',        icon: Users },
+      { title: 'People Leaving', path: '/hr/exit',     icon: DoorOpen },
+      { title: 'Work Handover', path: '/handover',     icon: ArrowRightLeft },
       { title: 'Reports',     path: '/hr/reports',     icon: PieChart }
     ]
   },
@@ -262,10 +266,12 @@ const adminMenuConfig = [
       { title: 'Branches', path: '/attendance/branches', icon: MapPin },
       { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
       { title: 'Training', path: '/hr/training', icon: CheckSquare },
-      { title: 'Documents', path: '/hr/documents', icon: FileText },
+      { title: 'Letters', path: '/hr/documents', icon: FileText },
+      { title: 'Company Items', path: '/hr/assets', icon: Laptop },
       { title: 'Payroll', path: '/payroll', icon: Wallet },
       { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
-      { title: 'Exit Mgmt', path: '/hr/exit', icon: Users }
+      { title: 'People Leaving', path: '/hr/exit', icon: DoorOpen },
+      { title: 'Work Handover', path: '/handover', icon: ArrowRightLeft }
     ]
   },
   {
@@ -607,6 +613,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Catalog',       icon: FileText,        path: '/brochures',   badge: null },
     { title: 'Quotations',    icon: Quote,           path: '/quotations',  badge: null },
     { title: 'Leaves',        icon: Calendar,        path: '/leaves',    badge: null },
+    { title: 'Handed to Me', icon: ArrowRightLeft, path: '/handover' },
     { title: 'Performance',   icon: BarChart2,       path: '/performance', badge: null },
     { title: 'My Day',        icon: ClipboardList,   path: '/reports/sales-daily', badge: null },
 //     { title: 'Settings',      icon: Settings,        path: '/settings',    badge: null },
@@ -649,6 +656,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     },
     { title: 'Transfer Work', icon: ArrowRightLeft, path: '/design/transfer' },
     { title: 'Leave Request', icon: Calendar, path: '/leaves' },
+    { title: 'Handed to Me', icon: ArrowRightLeft, path: '/handover' },
     ...(designRole.data?.canManage ? [{ title: 'Design Team', icon: Crown, path: '/design/assign' }] : []),
     { 
       title: 'Design Assets', 
@@ -701,6 +709,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Print Files', icon: FileText, path: '/production/manager/files' },
     { title: 'Reports', icon: BarChart2, path: '/production/manager/reports' },
     { title: 'Leave Request', icon: Calendar, path: '/leaves' },
+    { title: 'Work Handover', icon: ArrowRightLeft, path: '/handover' },
     { title: 'Design Team', icon: Users, path: '/design/assign' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
@@ -710,6 +719,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Print Files', icon: FileText, path: '/production/executive/files' },
     { title: 'Finished', icon: CheckSquare, path: '/production/executive/done' },
     { title: 'Leave Request', icon: Calendar, path: '/leaves' },
+    { title: 'Handed to Me', icon: ArrowRightLeft, path: '/handover' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
@@ -770,7 +780,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
         { title: 'Delivery Compliance', path: '/service/manager/reports/compliance', icon: CheckCircle },
         { title: 'Delay Analysis', path: '/service/manager/reports/delays', icon: AlertCircle }
       ]
-    }
+    },
+    { title: 'Work Handover', icon: ArrowRightLeft, path: '/handover' },
   ];
 
   const dynamicServiceExecMenu = [
@@ -786,6 +797,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
         { title: 'Vehicles', path: '/service/executive/vehicles', icon: Truck }
       ]
     },
+    { title: 'Handed to Me', icon: ArrowRightLeft, path: '/handover' },
 //     { title: 'Profile', icon: Settings, path: '/settings' }
   ];
 
@@ -794,7 +806,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Employees', path: '/hr/employees', icon: Users },
     { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
     { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
-    { title: 'Documents', path: '/hr/documents', icon: FileText },
+    { title: 'Letters', path: '/hr/documents', icon: FileText },
+    { title: 'Company Items', path: '/hr/assets', icon: Laptop },
     { title: 'Payroll', path: '/payroll', icon: Wallet },
     { title: 'Compensation', path: '/hr/compensation', icon: IndianRupee },
     { title: 'Attendance', path: '/attendance', icon: Clock },
@@ -802,7 +815,8 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Leave Management', path: '/hr/leave', icon: Calendar },
     { title: 'Performance', path: '/hr/performance', icon: BarChart2 },
     { title: 'Training', path: '/hr/training', icon: CheckSquare },
-    { title: 'Exit Mgmt', path: '/hr/exit', icon: Users },
+    { title: 'People Leaving', path: '/hr/exit', icon: DoorOpen },
+    { title: 'Work Handover', icon: ArrowRightLeft, path: '/handover' },
     { title: 'Reports', path: '/hr/reports', icon: PieChart },
 //     { title: 'Settings', icon: Settings, path: '/settings' }
   ];
@@ -871,6 +885,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Team Orders',     icon: ShoppingCart,  path: '/manager/team-orders' },
     { title: 'Team Catalogue Usage', icon: FileText, path: '/manager/team-catalogue' },
     { title: 'Team Quotations', icon: Quote,         path: '/manager/team-quotations' },
+    { title: 'Work Handover', icon: ArrowRightLeft, path: '/handover' },
     { title: 'Team Leaves',     icon: Calendar,      path: '/manager/team-leaves' },
     { title: 'Team Performance',icon: BarChart2,     path: '/manager/team-performance' },
     { title: 'Team Targets',    icon: Target,        path: '/manager/team-targets' },

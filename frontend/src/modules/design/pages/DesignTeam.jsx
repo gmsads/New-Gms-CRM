@@ -299,7 +299,7 @@ function JobsTab({ token, settings }) {
 
 // ── Team ─────────────────────────────────────────────────────────────────────
 function DayCell({ day, onPick, isToday, workDays }) {
-  const leave = day.source === 'leave';
+  const leave = ['leave', 'notice'].includes(day.source);
   const off = !day.away && workDays && !workDays.includes(new Date(`${day.date}T12:00:00`).getDay());
   return (
     <button type="button" onClick={onPick} disabled={leave || off}

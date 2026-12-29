@@ -23,8 +23,8 @@ export default function InactiveEmployees() {
   const activate = async () => {
     setBusy(true); setError('');
     try {
-      await api.put(`/employees/${person._id}/status`, { status: 'ACTIVE', reason: 'Made active from the inactive employees list' }, user?.token);
-      setDone(`${person.name} is active again and can sign in.`); setPerson(null); list.refetch();
+      const r = await api.put(`/employees/${person._id}/status`, { status: 'ACTIVE', reason: 'Made active from the inactive employees list' }, user?.token);
+      setDone([`${person.name} is active again and can sign in.`, r.back ? `${r.back} of their records came back to them.` : '', r.problem].filter(Boolean).join(' ')); setPerson(null); list.refetch();
     } catch (x) { setError(x.message || 'It was not saved.'); } finally { setBusy(false); }
   };
   const gone = f.status === 'INACTIVE';

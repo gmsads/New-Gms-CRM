@@ -6,9 +6,10 @@ import SalariesTab from './SalariesTab';
 import AdvancesTab from './AdvancesTab';
 import PayTab from './PayTab';
 import SettingsTab from './SettingsTab';
+import LeavingTab from './LeavingTab';
 
 const TABS = {
-  month: ['Monthly salaries', MonthTab], salaries: ['Set salaries', SalariesTab], advances: ['Advances', AdvancesTab], pay: ['Pay', PayTab], settings: ['Settings', SettingsTab],
+  month: ['Monthly salaries', MonthTab], salaries: ['Set salaries', SalariesTab], advances: ['Advances', AdvancesTab], pay: ['Pay', PayTab], leaving: ['People leaving', LeavingTab], settings: ['Settings', SettingsTab],
 };
 
 /** HR prepares, Admin approves, Accounts pays. Each sees only their own part; the server checks the same. */
@@ -16,7 +17,7 @@ export default function PayrollPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const admin = ADMINS.includes(user?.role);
-  const list = admin ? ['month', 'salaries', 'advances', 'pay', 'settings'] : user?.role === 'HR' ? ['month', 'salaries', 'advances', 'settings'] : ['pay', 'advances'];
+  const list = admin ? ['month', 'salaries', 'advances', 'pay', 'leaving', 'settings'] : user?.role === 'HR' ? ['month', 'salaries', 'advances', 'leaving', 'settings'] : ['pay', 'advances', 'leaving'];
   const tab = list.includes(params.get('tab')) ? params.get('tab') : list[0];
   const Tab = TABS[tab][1];
   return (

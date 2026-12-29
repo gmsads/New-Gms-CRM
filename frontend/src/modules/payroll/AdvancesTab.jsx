@@ -89,7 +89,7 @@ export default function AdvancesTab({ token, user, admin }) {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-semibold text-ink-950">{a.employee.name || 'Former employee'} <span className="tabular-nums">{rs(a.amount)}</span><Chip tone={tone}>{word}</Chip></p>
                   <p className="text-sm text-paper-600">{rs(a.monthly)} a month from {monthName(a.startMonth)}{a.givenAt ? `, given ${niceDay(a.givenAt)}` : ''}{a.reason ? `. ${a.reason}` : ''}{a.note ? `. ${a.note}` : ''}</p>
-                  {a.recovered.length > 0 && <p className="text-sm text-paper-600">Taken back: {a.recovered.map((r) => `${rs(r.amount)} in ${monthName(r.month)}`).join(', ')}</p>}
+                  {a.recovered.length > 0 && <p className="text-sm text-paper-600">Taken back: {a.recovered.map((r) => r.month === 'RETURNED' ? `${rs(r.amount)} ${r.writtenOff ? 'written off' : 'paid back'}` : `${rs(r.amount)} in ${monthName(r.month)}`).join(', ')}</p>}
                 </div>
                 {rejecting === a.id
                   ? <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); act(`${a.id}/decide`, { action: 'reject', note }); }}><input aria-label="Why are you rejecting it?" placeholder="Why?" required className={`${inputCls} sm:w-56`} value={note} onChange={(e) => setNote(e.target.value)} /><button type="submit" className={btnQuiet} disabled={busy}>Reject</button><button type="button" className={btnQuiet} onClick={() => setRejecting(null)}>Cancel</button></form>

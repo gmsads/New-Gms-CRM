@@ -72,6 +72,7 @@ const Refunds = React.lazy(() => import('./modules/review/Refunds'));
 const RevenueReport = React.lazy(() => import('./modules/review/OrderReports').then(m => ({ default: m.RevenueReport })));
 const WorkflowReport = React.lazy(() => import('./modules/review/OrderReports').then(m => ({ default: m.WorkflowReport })));
 const AuditScreen = React.lazy(() => import('./modules/review/AuditScreen'));
+const HandoverPage = React.lazy(() => import('./modules/people/HandoverPage'));
 const InactiveEmployees = React.lazy(() => import('./modules/review/InactiveEmployees'));
 
 // Tele CRM Pages
@@ -223,6 +224,7 @@ const AppRoutes = () => {
           <Route path="calls" element={<ErrorBoundary><CallsPage /></ErrorBoundary>} />
           <Route path="payroll"     element={guard(<ErrorBoundary><PayrollPage /></ErrorBoundary>, ['HR', 'ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'MD'])} />
           <Route path="my-pay"      element={<ErrorBoundary><MyPay /></ErrorBoundary>} />
+          <Route path="handover"    element={<ErrorBoundary><HandoverPage /></ErrorBoundary>} />
           <Route path="hr/payroll"  element={<Navigate to="/payroll" replace />} />
           <Route path="hr/*"        element={<HR />} />
           <Route path="field"       element={<Field />} />
