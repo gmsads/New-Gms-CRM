@@ -12,6 +12,7 @@ const { getAccessibleUserIds } = require('../../utils/team.helper');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 const lineStage = require('../../services/lineStage');
 const safeBody = require('../../utils/safeBody');
+const { orderScope } = require('../../domains/orders/orderOwner');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
 const attention = require('../../services/orderAttention');
 const orderGroups = require('../../services/orderGroups');
@@ -30,6 +31,7 @@ exports.list = async (req, res) => {
   try {
     const { status, salesExec, salesExecName, paymentStatus, designStatus, search, verificationStatus, orderType, month, year, hideCompleted, limit, skip, countOnly } = req.query;
     const filter = {};
+    const and = [];
 
     if (status && status !== 'All')             filter.status             = status;
     if (paymentStatus && paymentStatus !== 'All' && paymentStatus !== 'Extra') filter.paymentStatus = paymentStatus;
@@ -52,7 +54,7 @@ exports.list = async (req, res) => {
         if (allowedIds.length === 0) {
           return res.json({ success: true, count: 0, totalCount: 0, hasMore: false, data: [] });
         }
-        filter.salesExec = { $in: allowedIds.map(id => new mongoose.Types.ObjectId(id)) };
+        and.push(orderScope(allowedIds)); // one person's orders: sold by them, or handed over to them
       } else if (salesExecName && salesExecName !== 'All Employees') {
         const matchingUsers = await User.find({ name: salesExecName, _id: { $in: accessibleIds } }).select('_id').lean();
         if (matchingUsers.length > 0) {
@@ -61,7 +63,7 @@ exports.list = async (req, res) => {
           return res.json({ success: true, count: 0, totalCount: 0, hasMore: false, data: [] });
         }
       } else {
-        filter.salesExec = { $in: accessibleIds.map(id => new mongoose.Types.ObjectId(id)) };
+        and.push(orderScope(accessibleIds));
       }
       
       if (!status && (req.user.role === 'SALES_EXEC' || req.user.role === 'SR_SALES_EXEC' || req.user.role === 'FIELD_EXEC')) {
@@ -69,7 +71,8 @@ exports.list = async (req, res) => {
       }
     } else {
       if (salesExec) {
-        filter.salesExec = new mongoose.Types.ObjectId(salesExec);
+        if (!mongoose.isValidObjectId(salesExec)) return res.json({ success: true, count: 0, totalCount: 0, hasMore: false, data: [] });
+        and.push(orderScope([salesExec]));
       } else if (salesExecName && salesExecName !== 'All Employees') {
         const matchingUsers = await User.find({ name: salesExecName }).select('_id').lean();
         if (matchingUsers.length > 0) {
@@ -114,7 +117,6 @@ exports.list = async (req, res) => {
 
     // Filters a dashboard click can carry: an exact period, a product, a job stage, a
     // client group, and received / still-due money.
-    const and = [];
     const fromD = req.query.from ? new Date(req.query.from) : null;
     const toD = req.query.to ? new Date(req.query.to) : null;
     if ((fromD && !isNaN(fromD)) || (toD && !isNaN(toD))) {
@@ -180,6 +182,7 @@ exports.list = async (req, res) => {
     if (req.query.minimal !== 'true') {
       query = query
         .populate('salesExec', 'name email role')
+        .populate('handledBy', 'name role')
         .populate('fieldExec', 'name')
         .populate('salesManager', 'name email')
         .populate('designAssignedTo', 'name email');
@@ -236,9 +239,7 @@ exports.searchClient = async (req, res) => {
     const filter = { $or: conditions };
 
     const accessibleIds = await getAccessibleUserIds(req.user);
-    if (accessibleIds) {
-      filter.salesExec = { $in: accessibleIds.map(id => new mongoose.Types.ObjectId(id)) };
-    }
+    if (accessibleIds) filter.$and = [orderScope(accessibleIds)];
 
     // The prospect holds the latest details; the newest order fills in anything it lacks.
     const who = [];
@@ -278,6 +279,7 @@ exports.getOne = async (req, res) => {
   try {
     const order = await Order.findById(req.params.id)
       .populate('salesExec', 'name email role phone')
+      .populate('handledBy', 'name email role phone')
       .populate('fieldExec', 'name phone')
       .populate('salesManager', 'name email phone')
       .populate('operationsExec', 'name email')

@@ -12,6 +12,7 @@
  *     → Sales Exec must re-upload
  */
 
+const { isOrderOf } = require('../domains/orders/orderOwner');
 const Payment  = require('../domains/payments/payment.model');
 const Order    = require('../domains/orders/order.model');
 const eventBus = require('../core/events/eventBus.service');
@@ -48,7 +49,7 @@ const recordPayment = async (data, user, session = null) => {
   // Sales people may only record payments on their own (or their team's) orders.
   if (SALES_SCOPED.includes(user.role)) {
     const allowed = await getAccessibleUserIds(user);
-    if (allowed && order.salesExec && !allowed.includes(String(order.salesExec))) {
+    if (allowed && order.salesExec && !isOrderOf(allowed, order)) {
       throw Object.assign(new Error('This order belongs to someone outside your team.'), { statusCode: 403 });
     }
   }

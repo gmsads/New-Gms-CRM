@@ -135,7 +135,11 @@ const prospectSchema = new mongoose.Schema(
 
     gstNumber: { type: String, trim: true },
     convertedToOrder: { type: Boolean, default: false },
-    convertedDate: { type: Date }
+    convertedDate: { type: Date },
+
+    // Set by a work handover only, so reports keep past credit with the person who earned it.
+    firstOwner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // had it before it was first handed over
+    wonBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }       // had it when it was won
   },
   { timestamps: true, optimisticConcurrency: true }
 );

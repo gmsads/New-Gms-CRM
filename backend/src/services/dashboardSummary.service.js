@@ -8,6 +8,7 @@
 // Visibility rules mirror the list endpoints exactly (order.controller#list,
 // prospect.controller#list, appointmentWorkflow#listAppointments), so the numbers match
 // what each role sees in those lists.
+const { orderScope } = require('../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
 const Prospect = require('../domains/sales/prospects/prospect.model');
@@ -52,15 +53,19 @@ async function getScopes(user, scope = null) {
   const ids = await visibleIds(user, scope);
   const oids = ids ? toOid(ids) : null;
   const order = {};
+  // Late orders and money still due are work to do, so orders handed over to them count there too.
+  let orderWork = {};
   if (oids) {
     order.salesExec = { $in: oids };
-    if (EXEC_ROLES.includes(user.role)) order.status = { $ne: 'Pending_Approval' };
+    orderWork = orderScope(oids);
+    if (EXEC_ROLES.includes(user.role)) { order.status = { $ne: 'Pending_Approval' }; orderWork.status = order.status; }
   }
   return {
     // Designers only see orders assigned for design and never financials; production and
     // service roles have no orders:read at all. Neither sees order totals here.
     canOrders: PERMISSIONS['orders:read'].includes(user.role) && user.role !== 'DESIGNER',
     order,
+    orderWork,
     prospect: oids ? { assignedTo: { $in: oids } } : {},
     appointment: oids ? { $or: [{ createdBy: { $in: oids } }, { assignedTo: { $in: oids } }] } : {},
   };
@@ -180,7 +185,7 @@ exports.getDashboardSummary = async (user, q = {}) => {
   // by how long ago the order was placed, the clients who owe most, and late deliveries.
   const now = new Date();
   const receivables = !s.canOrders ? [{}] : Order.aggregate([
-    { $match: { $and: [s.order, { status: { $nin: CANCELLED } }, { balanceDue: { $gt: 0 } }] } },
+    { $match: { $and: [s.orderWork, { status: { $nin: CANCELLED } }, { balanceDue: { $gt: 0 } }] } },
     { $addFields: { _age: { $subtract: [now, ORDER_DATE] } } },
     {
       $facet: {
@@ -215,7 +220,7 @@ exports.getDashboardSummary = async (user, q = {}) => {
     },
   ]);
   const late = !s.canOrders ? [] : Order.aggregate([
-    { $match: { $and: [s.order, LATE_MATCH(now)] } },
+    { $match: { $and: [s.orderWork, LATE_MATCH(now)] } },
     { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
   ]);
 
@@ -367,15 +372,23 @@ exports.getTeamPerformance = async (user, q = {}) => {
       },
     ]),
     Prospect.aggregate([
-      { $match: { ...s.prospect, assignedTo: { $in: personIds }, isDeleted: { $ne: true } } },
+      { $match: { $or: ['assignedTo', 'firstOwner', 'wonBy'].map((f) => ({ [f]: { $in: personIds } })), isDeleted: { $ne: true } } },
       { $addFields: { _d: PROSPECT_DATE } },
       { $match: { _d: period } },
+      // Three credits per prospect: who added it, who won it, who has it now. They differ only after a handover.
+      { $project: { credit: [
+        { who: { $ifNull: ['$firstOwner', '$assignedTo'] }, added: 1 },
+        { who: { $ifNull: ['$wonBy', '$assignedTo'] }, won: { $cond: [{ $or: [{ $eq: ['$stage', 'Won'] }, { $in: ['$status', ['Sale Confirmed', 'Order Confirmed']] }] }, 1, 0] } },
+        { who: '$assignedTo', hot: { $cond: [{ $eq: ['$priority', 'Hot'] }, 1, 0] } },
+      ] } },
+      { $unwind: '$credit' },
+      { $match: { 'credit.who': { $in: personIds } } },
       {
         $group: {
-          _id: '$assignedTo',
-          prospects: { $sum: 1 },
-          won: { $sum: { $cond: [{ $or: [{ $eq: ['$stage', 'Won'] }, { $in: ['$status', ['Sale Confirmed', 'Order Confirmed']] }] }, 1, 0] } },
-          hot: { $sum: { $cond: [{ $eq: ['$priority', 'Hot'] }, 1, 0] } },
+          _id: '$credit.who',
+          prospects: { $sum: '$credit.added' },
+          won: { $sum: '$credit.won' },
+          hot: { $sum: '$credit.hot' },
         },
       },
     ]),

@@ -13,7 +13,7 @@ async function clientScope(user) {
   const orderClients = await Order.distinct('client', {
     isDeleted: { $ne: true },
     client: { $ne: null },
-    $or: [{ salesExec: { $in: ids } }, { createdBy: { $in: ids } }],
+    $or: [{ salesExec: { $in: ids } }, { handledBy: { $in: ids } }, { createdBy: { $in: ids } }],
   });
   return { $or: [{ assignedTo: { $in: ids } }, { _id: { $in: orderClients } }] };
 }

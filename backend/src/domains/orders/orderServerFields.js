@@ -14,7 +14,7 @@ module.exports = [
   'advanceApproved', 'advanceApprovedBy',
   'verificationStatus', 'verifiedBy', 'verifiedByName', 'verifiedByRole', 'verifiedAt',
   // ownership, assignment and commission credit
-  'salesExec', 'salesManager', 'operationsManager', 'operationsExec', 'serviceManager', 'designAssignedTo',
+  'salesExec', 'handledBy', 'salesManager', 'operationsManager', 'operationsExec', 'serviceManager', 'designAssignedTo',
   'fieldExec', 'fieldShare', 'fieldAppointment',
   // lifecycle stamps set by transitions
   'designApprovedAt', 'deliveredAt', 'deliveryProofUrl', 'cancelledAt', 'cancelReason',

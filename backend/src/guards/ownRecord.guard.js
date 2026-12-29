@@ -1,6 +1,7 @@
 // Stops sales people from changing or opening records that belong to someone outside their team.
 // Management, HR and accounts are unrestricted (getAccessibleUserIds returns null for them);
 // managers and team leaders reach their team; a plain executive reaches only their own.
+const { isOrderOf } = require('../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const { getAccessibleUserIds } = require('../utils/team.helper');
 
@@ -29,10 +30,10 @@ exports.ownSalesOrder = async (req, res, next) => {
     if (!SALES_SCOPED.includes(req.user?.role)) return next();
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid order.' });
     const Order = require('../domains/orders/order.model');
-    const o = await Order.findById(req.params.id).select('salesExec').lean();
+    const o = await Order.findById(req.params.id).select('salesExec handledBy').lean();
     if (!o) return res.status(404).json({ message: 'Order not found.' });
     const ids = await getAccessibleUserIds(req.user);
-    if (ids === null || !o.salesExec || ids.includes(String(o.salesExec))) return next();
+    if (ids === null || !o.salesExec || isOrderOf(ids, o)) return next();
     return deny(res, 'order');
   } catch (err) { return next(err); }
 };

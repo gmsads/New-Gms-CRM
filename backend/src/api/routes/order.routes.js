@@ -55,6 +55,7 @@ router.patch('/:id/status',
 
 const { selfOrManager } = require('../../guards/role.guard');
 const Order = require('../../domains/orders/order.model');
+const { isOrderOf } = require('../../domains/orders/orderOwner');
 const { getAccessibleUserIds } = require('../../utils/team.helper');
 
 // Middleware to load order and verify ownership/team access
@@ -66,8 +67,7 @@ const loadAndVerifyOrderAccess = async (req, res, next) => {
     const accessibleIds = await getAccessibleUserIds(req.user);
     if (accessibleIds !== null) {
       // accessibleIds is an array of allowed user IDs for this user
-      const orderOwnerId = order.salesExec?.toString();
-      if (!accessibleIds.includes(orderOwnerId)) {
+      if (!isOrderOf(accessibleIds, order)) {
         return res.status(403).json({ message: 'Access denied. You do not have permission to modify this order.' });
       }
     }

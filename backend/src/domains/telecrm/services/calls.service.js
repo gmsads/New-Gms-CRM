@@ -5,6 +5,7 @@
  * Three things can say how a call ended: Exotel's message, the person's screen asking, and the
  * background check. All of them go through settle(), which counts only the first one.
  */
+const { contactOf } = require('../../orders/orderOwner');
 const mongoose = require('mongoose');
 const LeadCall = require('../models/leadCall.model');
 const Lead = require('../models/lead.model');
@@ -35,13 +36,13 @@ async function whoIs(ten) {
   const [lead, prospect, order] = await Promise.all([
     Lead.findOne({ ...LIVE, $or: [{ phone }, { alternatePhone: phone }] }).sort({ createdAt: -1 }).select('contactPerson companyName assignedEmployee createdBy currentStatus').lean(),
     Prospect.findOne({ ...LIVE, phone }).sort({ createdAt: -1 }).select('name company assignedTo createdBy').lean(),
-    Order.findOne({ ...LIVE, 'clientSnapshot.phone': phone }).sort({ createdAt: -1 }).select('orderNumber clientSnapshot.name clientSnapshot.company salesExec createdBy').lean(),
+    Order.findOne({ ...LIVE, 'clientSnapshot.phone': phone }).sort({ createdAt: -1 }).select('orderNumber clientSnapshot.name clientSnapshot.company salesExec handledBy createdBy').lean(),
   ]);
   return {
     lead, prospect, order, known: Boolean(lead || prospect || order),
     name: String(order?.clientSnapshot?.name || prospect?.name || lead?.contactPerson || '').slice(0, 150),
     company: String(order?.clientSnapshot?.company || prospect?.company || lead?.companyName || '').slice(0, 150),
-    owner: lead?.assignedEmployee || prospect?.assignedTo || order?.salesExec || null,
+    owner: lead?.assignedEmployee || prospect?.assignedTo || contactOf(order),
   };
 }
 /** 'staff' or 'vendor' when the number belongs to one of our own people, so nobody saves it as a lead. */
@@ -56,7 +57,7 @@ async function maySee(user, who) {
   const ids = await getAccessibleUserIds(user);
   if (!ids) return true;
   const mine = new Set(ids.map(String));
-  return [who.lead?.assignedEmployee, who.lead?.createdBy, who.prospect?.assignedTo, who.prospect?.createdBy, who.order?.salesExec, who.order?.createdBy].some((id) => id && mine.has(String(id)));
+  return [who.lead?.assignedEmployee, who.lead?.createdBy, who.prospect?.assignedTo, who.prospect?.createdBy, who.order?.salesExec, who.order?.handledBy, who.order?.createdBy].some((id) => id && mine.has(String(id)));
 }
 async function lookup(user, phone) {
   const ten = tenDigits(phone);

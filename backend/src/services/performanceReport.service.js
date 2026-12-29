@@ -156,12 +156,13 @@ async function collect(userId, win) {
       { $group: { _id: { status: '$status', type: '$paymentType' }, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
     ]),
     Prospect.aggregate([
-      { $match: { assignedTo: id, isDeleted: { $ne: true } } },
-      { $addFields: { _d: { $ifNull: ['$createdAt', '$updatedAt'] }, _u: { $ifNull: ['$updatedAt', '$createdAt'] } } },
+      { $match: { $or: [{ assignedTo: id }, { firstOwner: id }, { wonBy: id }], isDeleted: { $ne: true } } },
+      // After a handover, prospects added and won before it still count for the person who had them.
+      { $addFields: { _first: { $ifNull: ['$firstOwner', '$assignedTo'] }, _winner: { $ifNull: ['$wonBy', '$assignedTo'] }, _d: { $ifNull: ['$createdAt', '$updatedAt'] }, _u: { $ifNull: ['$updatedAt', '$createdAt'] } } },
       { $facet: {
-        added: [{ $match: { _d: inMonth } }, { $count: 'n' }],
-        won: [{ $match: { _u: inMonth, $or: [{ stage: 'Won' }, { status: { $in: ['Sale Confirmed', 'Order Confirmed'] } }] } }, { $count: 'n' }],
-        active: [{ $match: { stage: { $nin: ['Won', 'Lost'] }, status: { $nin: ['Sale Confirmed', 'Order Confirmed', 'Lost', 'Canceled'] } } }, { $count: 'n' }],
+        added: [{ $match: { _first: id, _d: inMonth } }, { $count: 'n' }],
+        won: [{ $match: { _winner: id, _u: inMonth, $or: [{ stage: 'Won' }, { status: { $in: ['Sale Confirmed', 'Order Confirmed'] } }] } }, { $count: 'n' }],
+        active: [{ $match: { assignedTo: id, stage: { $nin: ['Won', 'Lost'] }, status: { $nin: ['Sale Confirmed', 'Order Confirmed', 'Lost', 'Canceled'] } } }, { $count: 'n' }],
       } },
     ]),
     Appointment.aggregate([

@@ -3,6 +3,7 @@ const router = express.Router();
 const { protect, authorize, hrOnly, adminOnly } = require('../../guards/auth.guard');
 const { createAuditLog } = require('../../guards/audit.helper');
 const payroll = require('../../services/payroll.service');
+const dues = require('../../services/finalDues.service');
 
 // Who sees what: HR and Admin / MD see salaries. Accounts sees only approved names and the amount to pay.
 // Everyone else sees only their own payslips. The person is always taken from the login, never from the address.
@@ -45,6 +46,12 @@ router.post('/advances', hrOnly, send((r) => payroll.askAdvance(r.body, r.user),
 router.post('/advances/:id/decide', adminOnly, send((r) => payroll.decideAdvance(r.params.id, r.body, r.user), 'ADVANCE_DECIDED'));
 router.post('/advances/:id/give', PAYERS, send((r) => payroll.giveAdvance(r.params.id, r.body, r.user), 'ADVANCE_GIVEN'));
 router.post('/advances/:id/undo', PAYERS, send((r) => payroll.undoAdvance(r.params.id, r.user), 'ADVANCE_UNDONE'));
+
+// People leaving: what they still owe, and salary not paid
+router.get('/dues', MONEY, send(() => dues.list()));
+router.post('/dues/advances/:id', PAYERS, send((r) => dues.settleAdvance(r.params.id, r.body, r.user), 'ADVANCE_SETTLED'));
+router.post('/dues/advances/:id/undo/:ref', PAYERS, send((r) => dues.undoSettle(r.params.id, r.params.ref, r.user), 'ADVANCE_SETTLE_UNDONE'));
+router.post('/dues/charges/:asset/:id', PAYERS, send((r) => dues.settleCharge(r.params.asset, r.params.id, r.body, r.user), 'ASSET_CHARGE_SETTLED'));
 
 // Months
 router.get('/to-pay', PAYERS, send(() => payroll.toPay()));

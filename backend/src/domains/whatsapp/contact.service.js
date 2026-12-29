@@ -2,6 +2,7 @@
  * contact.service.js
  * Who a WhatsApp number belongs to in the CRM, and whose chat it is.
  */
+const { contactOf } = require('../orders/orderOwner');
 const Client = require('../sales/client.model');
 const Prospect = require('../sales/prospects/prospect.model');
 const Vendor = require('../vendors/vendor.model');
@@ -19,7 +20,7 @@ async function ordersOf(waPhone, limit = 5) {
   const tail = tailOf(waPhone);
   if (tail.length !== 10) return [];
   const rows = await Order.find({ 'clientSnapshot.phone': new RegExp(`${tail}$`), status: { $nin: ['Draft', 'Pending_Approval'] }, isDeleted: { $ne: true } })
-    .select('orderNumber status salesExec clientSnapshot.phone createdAt').sort({ createdAt: -1 }).limit(limit * 3).lean();
+    .select('orderNumber status salesExec handledBy clientSnapshot.phone createdAt').sort({ createdAt: -1 }).limit(limit * 3).lean();
   return rows.filter((o) => samePhone(o.clientSnapshot.phone, waPhone)).slice(0, limit);
 }
 
@@ -47,7 +48,7 @@ async function lookup(waPhone) {
   const client = mine(clients, 'phone');
   const prospect = mine(prospects, 'phone');
   const who = client || prospect;
-  const assignedTo = await ownerFrom([client?.assignedTo, prospect?.assignedTo, (await ordersOf(waPhone, 1))[0]?.salesExec]);
+  const assignedTo = await ownerFrom([client?.assignedTo, prospect?.assignedTo, contactOf((await ordersOf(waPhone, 1))[0])]);
   return {
     kind: client ? 'client' : prospect ? 'prospect' : 'unknown',
     client: client?._id, prospect: prospect?._id, assignedTo,

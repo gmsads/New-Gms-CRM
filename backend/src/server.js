@@ -61,6 +61,7 @@ const startServer = async () => {
   try { require('./domains/telecrm/services/calls.service').startWorker(); } catch (err) { console.error('[Calls] Did not start:', err.message); }
 
   try { require('./domains/timeline/services/workdaySession.service').start(); } catch (err) { console.error('[Shifts] Did not start:', err.message); }
+  try { require('./services/staffExit.service').start(); } catch (err) { console.error('[Exit] Did not start:', err.message); }
 
   // 5. Output Clean Startup Summary
   const cacheFactory = require('./services/cache/cacheFactory');

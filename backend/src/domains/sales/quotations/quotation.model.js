@@ -15,6 +15,7 @@ const quotationSchema = new mongoose.Schema({
   quotationId: { type: String, unique: true },
   prospect: { type: mongoose.Schema.Types.ObjectId, ref: 'Prospect', required: true },
   executive: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  handledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // follows it up now, when the maker has left or is away
   
   quotationDate: { type: Date }, // the date typed on the quotation
   // Client details changed on this quotation only. A detail not set here comes from the prospect.

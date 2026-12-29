@@ -3,6 +3,7 @@
  * Payment links for orders. Money is recorded once per Razorpay payment, through the same steps
  * as a payment typed by hand, whether Razorpay told us or we asked.
  */
+const { contactOf } = require('../orders/orderOwner');
 const crypto = require('crypto');
 const IntegrationRegistry = require('./models/integrationRegistry.model');
 const PaymentLink = require('./models/paymentLink.model');
@@ -193,7 +194,7 @@ async function handle(row, data, doc) {
   const link = /^[a-f\d]{24}$/i.test(ref) ? await PaymentLink.findById(ref).lean() : null;
   if (!link || (link.plinkId && link.plinkId !== data.link.id)) return { status: 'paused', why: 'This link was not made in the CRM.' };
   if (!link.plinkId) await PaymentLink.updateOne({ _id: link._id }, { $set: { plinkId: data.link.id } });
-  const order = await Order.findById(link.order).select('orderNumber salesExec').lean();
+  const order = await Order.findById(link.order).select('orderNumber salesExec handledBy').lean();
   const number = order?.orderNumber || 'a deleted order';
 
   if (!data.payment) {
@@ -210,7 +211,7 @@ async function handle(row, data, doc) {
   try {
     const r = await record(link, data.payment, doc);
     await setStatus(link, after, paidSoFar);
-    if (r.fresh) await tellMoney(`${rupees(amount)} received online`, `For order ${number}. ${r.verified ? 'Confirmed automatically.' : 'Please verify it.'}`, r.verified ? '/orders' : '/payments', [link.createdBy, order?.salesExec].filter(Boolean)).catch((e) => console.error('[Razorpay] alert:', e.message));
+    if (r.fresh) await tellMoney(`${rupees(amount)} received online`, `For order ${number}. ${r.verified ? 'Confirmed automatically.' : 'Please verify it.'}`, r.verified ? '/orders' : '/payments', [link.createdBy, contactOf(order)].filter(Boolean)).catch((e) => console.error('[Razorpay] alert:', e.message));
     return { status: 'added', name, why: r.verified ? 'Added to the order and confirmed.' : 'Added to the order. Waiting for someone to verify it.' };
   } catch (err) {
     if (!(err.statusCode >= 400 && err.statusCode < 500) || err.statusCode === 409) throw err; // try again later

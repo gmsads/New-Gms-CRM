@@ -3,6 +3,7 @@
  * Orders with a late job that a manager has not yet decided on. The late flag lives on the job,
  * so clearing the delay or finishing the job removes it from this list by itself.
  */
+const { contactOf, orderScope } = require('../domains/orders/orderOwner');
 const Order = require('../domains/orders/order.model');
 const DelayDecision = require('../domains/notifications/models/delayDecision.model');
 const { CLOSED } = require('./jobFlow.service');
@@ -27,7 +28,7 @@ async function waiting(user, onlyOrderId) {
   if (onlyOrderId) filter._id = onlyOrderId;
   if (OWN_TEAM.includes(user.role)) {
     const ids = await getManagedUserIds(user);
-    if (ids) filter.salesExec = { $in: ids };
+    if (ids) filter.$and = [orderScope(ids)];
   }
   const orders = await Order.find(filter)
     .select('orderNumber clientSnapshot.name clientSnapshot.company clientSnapshot.phone client prospect deliveryDate lineItems.description lineItems.productionWorkflow lineItems.serviceWorkflow')
@@ -49,7 +50,8 @@ async function tellDeciders(order, by) {
   try {
     const User = require('../domains/users/user.model');
     const Notification = require('../domains/hr/notification.model');
-    const seller = order.salesExec && await User.findById(order.salesExec._id || order.salesExec).select('reportingManager').lean();
+    const who = contactOf(order);
+    const seller = who && await User.findById(who._id || who).select('reportingManager').lean();
     const boss = seller?.reportingManager && await User.findOne({ _id: seller.reportingManager, status: { $in: ['ACTIVE', 'PROBATION'] } }).select('role').lean();
     const people = boss && DECIDERS.includes(boss.role) ? [boss] : await User.find({ role: 'ADMIN', status: 'ACTIVE' }).select('_id').lean();
     await Notification.insertMany(people.filter((p) => String(p._id) !== String(by._id)).map((p) => ({

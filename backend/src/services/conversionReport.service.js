@@ -232,11 +232,11 @@ exports.getConversionReport = async (viewer, fromKey, toKey, now = new Date()) =
   const trendKey = keyOf(trendStart).slice(0, 7);
   const fetchFrom = new Date(Math.min(start.getTime(), istStart(`${trendKey}-01`).getTime()));
   const pMatch = { ...LIVE, createdAt: { $gte: fetchFrom, $lt: end } };
-  if (!sc.all) pMatch.$or = [{ assignedTo: { $in: sc.ids } }, { assignedTo: null, createdBy: { $in: sc.ids } }];
+  if (!sc.all) pMatch.$or = [{ wonBy: { $in: sc.ids } }, { wonBy: null, assignedTo: { $in: sc.ids } }, { wonBy: null, assignedTo: null, createdBy: { $in: sc.ids } }];
   const prospects = await Prospect.find(pMatch)
-    .select('source stage status cancelReason createdAt createdBy assignedTo linkedOrderId convertedToOrder convertedDate estimatedBudget').lean();
+    .select('source stage status cancelReason createdAt createdBy assignedTo wonBy linkedOrderId convertedToOrder convertedDate estimatedBudget').lean();
   const journeys = await prospectJourneys(prospects);
-  const all = prospects.map((p) => ({ p, j: journeys.get(String(p._id)), owner: idStr(p.assignedTo || p.createdBy) }));
+  const all = prospects.map((p) => ({ p, j: journeys.get(String(p._id)), owner: idStr(p.wonBy || p.assignedTo || p.createdBy) }));
   const rows = all.filter((r) => r.p.createdAt >= start && r.p.createdAt < end);
 
   // Orders in the period that never had a prospect (repeat or walk-in business).

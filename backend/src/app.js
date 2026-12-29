@@ -149,6 +149,7 @@ const hrRoutesList = [
   ['/api/hr-dashboard', './api/routes/hrDashboard.routes'],
   ['/api/hr-training', './api/routes/hrTraining.routes'],
   ['/api/hr-exit', './api/routes/hrExit.routes'],
+  ['/api/company-assets', './api/routes/companyAsset.routes'],
   ['/api/performance', './api/routes/performance.routes'],
   ['/api/teams', './api/routes/team.routes'],
   ['/api/settings', './api/routes/settings.routes'],
@@ -206,6 +207,7 @@ mountModule('/api/vendor-approvals', './api/routes/vendorApproval.routes');
 mountModule('/api/bank-accounts', './api/routes/bankAccount.routes');
 mountModule('/api/cash-book', './api/routes/cashBook.routes');
 mountModule('/api/payroll', './api/routes/payroll.routes');
+mountModule('/api/handover', './api/routes/handover.routes');
 mountModule('/api/pincode', './api/routes/pincode.routes');
 
 mountModule('/api/design', './api/routes/design.routes');

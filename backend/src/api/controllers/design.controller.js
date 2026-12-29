@@ -1,3 +1,4 @@
+const { contactOf } = require('../../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const DesignAsset = require('../../domains/design/asset.model');
@@ -864,7 +865,7 @@ exports.addRemark = async (req, res) => {
 
     if (tag === 'Delay' || tag === 'Client issue') {
       const to = new Set((req.designSettings?.leads || []).map(String));
-      if (order.salesExec) to.add(String(order.salesExec));
+      if (contactOf(order)) to.add(String(contactOf(order)));
       to.delete(String(req.user._id));
       const client = order.clientSnapshot?.company || order.clientSnapshot?.name || 'client';
       await da.notify([...to].map((r) => ({ recipient: r, sender: req.user._id, type: 'System', title: `${tag}: ${item.description}`.slice(0, 120), message: `${req.user.name} on ${order.orderNumber} (${client}): ${text}`.slice(0, 500), link: `/design/services/${order._id}/${req.params.itemIndex}` })));
@@ -887,3 +888,6 @@ exports.assignWaiting = async (req, res) => {
     res.json({ success: true, message: jobs ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'} assigned: ${who}.` : 'No waiting jobs could be assigned. Check that someone is in today.', data: { jobs, people } });
   } catch (err) { fail(res, err); }
 };
+
+// The handover service gives a leaver's design jobs out the same way.
+exports.moveJobs = moveJobs;

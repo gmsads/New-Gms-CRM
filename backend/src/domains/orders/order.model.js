@@ -395,6 +395,8 @@ const orderSchema = new mongoose.Schema({
 
   // ── Staff assignment
   salesExec:     { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  // Looks after the order now, when the seller has left or is away. The sale still counts for salesExec.
+  handledBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   salesManager:  { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   // Field executive who closed the meeting that led to this order. They share the
   // sales credit: fieldShare of the value counts to them, the rest to salesExec.
@@ -437,6 +439,7 @@ orderSchema.plugin(softDeletePlugin);
 
 // ─── Indexes ──────────────────────────────────────────────────────────────────
 orderSchema.index({ salesExec: 1, status: 1 });
+orderSchema.index({ handledBy: 1 }, { sparse: true });
 orderSchema.index({ 'clientSnapshot.phone': 1 });
 orderSchema.index({ createdAt: -1 });
 

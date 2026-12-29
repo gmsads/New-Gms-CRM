@@ -2,6 +2,7 @@
 // A job is one order line item. Managers see it from the day the order is confirmed, but it is
 // locked until its design is done (services/jobFlow.service.js holds that rule).
 // Stages: queue -> printing -> qc -> ready -> handed (to service). "Delayed" is a flag on any stage.
+const { contactOf } = require('../../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const jobTiming = require('../../services/jobTiming');
@@ -138,7 +139,7 @@ exports.getProductionJobs = async (req, res) => {
       'lineItems.0': { $exists: true },
       status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] },
       orderType: { $ne: 'Historical' },
-    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status salesExec designStatus designRequired designAssignedTo');
+    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status salesExec handledBy designStatus designRequired designAssignedTo');
     for (const [p, s] of POPULATE) q = q.populate(p, s);
     const orders = await q.lean();
     const mineOnly = req.query.assignedToMe === 'true' || req.user.role === 'PRODUCTION_EXEC';
@@ -331,7 +332,7 @@ exports.handover = async (req, res) => {
     const User = require('../../domains/users/user.model');
     const svc = await User.find({ role: 'SERVICE_MANAGER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').lean();
     const to = svc.map((u) => ({ recipient: u._id, sender: req.user._id, title: 'Handed over by production', message: `"${item.description}" for ${order.clientSnapshot?.company || order.clientSnapshot?.name || 'a client'} (${order.orderNumber}) can be collected.`, link: '/service/manager/queue' }));
-    if (order.salesExec) to.push({ recipient: order.salesExec, sender: req.user._id, title: 'Print ready', message: `"${item.description}" (${order.orderNumber}) is printed and handed to the service team.`, link: `/orders/${order._id}` });
+    if (contactOf(order)) to.push({ recipient: idOf(contactOf(order)), sender: req.user._id, title: 'Print ready', message: `"${item.description}" (${order.orderNumber}) is printed and handed to the service team.`, link: `/orders/${order._id}` });
     await notify(to);
     await returnFresh(res, order, index, 'Handed to the service team.');
   } catch (err) { fail(res, err); }
@@ -362,7 +363,7 @@ exports.reportDelay = async (req, res) => {
     pw.delayedBy = req.user._id;
     log(pw, req, 'Marked Delayed', pw.status, pw.status, `${reason}${note ? `: ${note}` : ''}`);
     const to = [];
-    if (order.salesExec) to.push([order.salesExec._id || order.salesExec, `/orders/${order._id}`]);
+    if (contactOf(order)) to.push([idOf(contactOf(order)), `/orders/${order._id}`]);
     if (!isManager(req.user)) (await managerIds(req.user._id)).forEach((m) => to.push([m, '/production/manager/issues']));
     const msg = `${order.orderNumber} (${order.clientSnapshot?.company || order.clientSnapshot?.name || 'client'}): ${reason}${note ? `, ${note}` : ''}`.slice(0, 500);
     require('../../services/delayMessages.service').tellDeciders(order, req.user);

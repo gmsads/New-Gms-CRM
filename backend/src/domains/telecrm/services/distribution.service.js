@@ -1,6 +1,17 @@
 const Lead = require('../models/lead.model');
 const LeadAssignment = require('../models/leadAssignment.model');
 const User = require('../../users/user.model');
+const { AVAILABLE, canTakeWork } = require('../../../utils/available');
+const { getManagedUserIds } = require('../../../utils/team.helper');
+
+const fail = (message) => Object.assign(new Error(message), { statusCode: 400 });
+/** Who this person may give leads to: Admin, MD and COO anyone, a manager their own team, everyone else only themselves. */
+const FULL = ['ADMIN', 'MD_CEO', 'COO'];
+async function within(actor) {
+  if (FULL.includes(actor?.role)) return {};
+  const ids = await getManagedUserIds(actor);
+  return { _id: { $in: ids || [actor._id] } };
+}
 
 /**
  * DistributionService
@@ -11,8 +22,10 @@ class DistributionService {
    * distributeImportedLeads
    * Handles 4 Import Distribution Modes
    */
-  async distributeImportedLeads({ leadIds, method, singleUserId, selectedUserIds, employeeNameMap, actorId }) {
+  async distributeImportedLeads({ leadIds, method, singleUserId, selectedUserIds, employeeNameMap, actor }) {
     if (!leadIds || leadIds.length === 0) return { assignedCount: 0, skippedCount: 0 };
+    const actorId = actor._id;
+    const mine = await within(actor);
 
     const batchId = `IMPORT-BATCH-${Date.now()}`;
     let assignedCount = 0;
@@ -22,6 +35,7 @@ class DistributionService {
     }
 
     if (method === 'Assign To Single Employee' && singleUserId) {
+      if (!await User.exists({ $and: [{ _id: String(singleUserId) }, mine, AVAILABLE] })) throw fail('Pick someone in your team who is working and not leaving.');
       await Lead.updateMany(
         { _id: { $in: leadIds } },
         { $set: { assignedEmployee: singleUserId, assignedDate: new Date() } }
@@ -42,7 +56,7 @@ class DistributionService {
       // Fetch active sales executives
       const agents = await User.find({ 
         role: { $in: ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER'] },
-        status: { $in: ['ACTIVE', 'PROBATION'] }
+        ...AVAILABLE, ...mine,
       }).select('_id').lean();
 
       if (agents.length === 0) {
@@ -78,8 +92,8 @@ class DistributionService {
 
     if (method === 'Selected Executives' && selectedUserIds && selectedUserIds.length > 0) {
       const agents = await User.find({ 
-        _id: { $in: selectedUserIds },
-        status: { $in: ['ACTIVE', 'PROBATION'] }
+        $and: [{ _id: { $in: selectedUserIds.map(String) } }, mine],
+        ...AVAILABLE,
       }).select('_id').lean();
 
       if (agents.length === 0) {
@@ -115,7 +129,7 @@ class DistributionService {
 
     if (method === 'Employee Mapping' && employeeNameMap) {
       // Fetch all users to match names
-      const allUsers = await User.find({ status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id name email').lean();
+      const allUsers = await User.find({ ...AVAILABLE, ...mine }).select('_id name email').lean();
       const userLookup = {};
       allUsers.forEach(u => {
         userLookup[u.name.toLowerCase().trim()] = u._id;
@@ -164,6 +178,7 @@ class DistributionService {
    * Automatically dispenses N unassigned leads to calling agent.
    */
   async assignOnDemandBatch({ userId, batchSize = 10, campaignId = null }) {
+    if (!await User.exists({ _id: userId, ...AVAILABLE })) return { assignedCount: 0, leads: [], message: 'You are serving notice, so no new leads are given.' };
     const filter = {
       assignedEmployee: null,
       currentStatus: 'New',
@@ -250,7 +265,8 @@ class DistributionService {
         }
       }
 
-      if (matches && assignToUser) {
+      // Someone who left, is away or is serving notice gets no new leads: try the next rule.
+      if (matches && assignToUser && canTakeWork(await User.findById(assignToUser).select('status noticeUntil').lean())) {
         return assignToUser;
       }
     }

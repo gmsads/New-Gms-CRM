@@ -21,7 +21,8 @@ const LeadFollowup = require('../models/leadFollowup.model');
 const TeleCampaign = require('../models/teleCampaign.model');
 const CampaignRule = require('../models/campaignRule.model');
 const mongoose = require('mongoose');
-const { getAccessibleUserIds } = require('../../../utils/team.helper');
+const { getAccessibleUserIds, getManagedUserIds } = require('../../../utils/team.helper');
+const { canTakeWork } = require('../../../utils/available');
 
 // What each call outcome on the pop-up means for the lead.
 const OUTCOMES = {
@@ -50,6 +51,16 @@ async function canAccessLead(user, lead) {
   if (EXEC_ROLES.includes(user.role)) return owner === me || creator === me;
   const ids = await getAccessibleUserIds(user);
   return !ids || !owner || creator === me || ids.map(String).includes(owner);
+}
+// Moving leads in bulk is for managers, and only for leads they can already open.
+const LEAD_MOVERS = ['ADMIN', 'MD_CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
+async function mayMoveAll(user, leadIds) {
+  if (leadIds.length > 5000 || leadIds.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) return false;
+  const leads = await Lead.find({ _id: { $in: leadIds }, isDeleted: { $ne: true } }).select('assignedEmployee createdBy').lean();
+  if (leads.length !== new Set(leadIds).size) return false;
+  const ids = await getAccessibleUserIds(user);
+  const mine = ids && new Set(ids.map(String));
+  return !mine || leads.every((l) => !l.assignedEmployee || String(l.createdBy) === String(user._id) || mine.has(String(l.assignedEmployee)));
 }
 // Loads the lead in req.params.id if this user may work on it; otherwise answers 404 and returns null.
 async function findOwnLead(req, res, populate = false) {
@@ -252,8 +263,8 @@ class LeadController {
         method: distributionMethod || 'Round Robin',
         singleUserId,
         employeeNameMap: mapToUse,
-        actorId: req.user._id
-      });
+        actor: req.user
+      }).catch((e) => { if (!e.statusCode) throw e; return { assignedCount: 0, message: `The leads are in the pool, not given to anyone. ${e.message}` }; });
 
       res.json({
         success: true,
@@ -272,15 +283,18 @@ class LeadController {
       if (!leadIds || !Array.isArray(leadIds) || leadIds.length === 0) {
         return res.status(400).json({ success: false, message: 'leadIds array required.' });
       }
+      if (!LEAD_MOVERS.includes(req.user.role)) return res.status(403).json({ success: false, message: 'Only managers can give out leads.' });
+      if (!await mayMoveAll(req.user, leadIds)) return res.status(404).json({ success: false, message: 'Some of these leads are not in your team.' });
       const distRes = await DistributionService.distributeImportedLeads({
         leadIds,
         method,
         singleUserId,
         selectedUserIds,
-        actorId: req.user._id
+        actor: req.user
       });
       res.json({ success: true, data: distRes, message: `Successfully distributed ${distRes.assignedCount || 0} leads.` });
     } catch (err) {
+      if (err.statusCode) return res.status(err.statusCode).json({ success: false, message: err.message });
       next(err);
     }
   }
@@ -820,7 +834,14 @@ class LeadController {
       if (!Array.isArray(leadIds) || leadIds.length === 0) {
         return res.status(400).json({ success: false, message: 'leadIds array required' });
       }
+      if (!['transfer', 'assign', 'retry'].includes(action)) return res.status(400).json({ success: false, message: 'Pick what to do with these leads.' });
+      if (!LEAD_MOVERS.includes(req.user.role)) return res.status(403).json({ success: false, message: 'Only managers can move leads.' });
+      if (!await mayMoveAll(req.user, leadIds)) return res.status(404).json({ success: false, message: 'Some of these leads are not in your team.' });
       if (action === 'transfer' || action === 'assign') {
+        const User = require('../../users/user.model');
+        const ids = ['ADMIN', 'MD_CEO', 'COO'].includes(req.user.role) ? null : await getManagedUserIds(req.user);
+        const to = typeof targetUserId === 'string' && mongoose.isValidObjectId(targetUserId) && (!ids || ids.includes(targetUserId)) ? await User.findById(targetUserId).lean() : null;
+        if (!canTakeWork(to)) return res.status(400).json({ success: false, message: 'Pick someone in your team who is working and not leaving.' });
         await queueManagementService.transferOwnership({
           leadIds,
           toUserId: targetUserId,

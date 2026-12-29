@@ -16,7 +16,8 @@ const schema = new mongoose.Schema({
   givenBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   givenAt: { type: Date },
   cashEntry: { type: mongoose.Schema.Types.ObjectId, ref: 'CashEntry' },
-  recovered: { type: [{ _id: false, month: String, amount: Number }], default: [] },
+  // Taken back from a salary (month 'YYYY-MM'), or month 'RETURNED': paid back in money, or written off by Admin.
+  recovered: { type: [{ _id: false, month: String, amount: Number, ref: mongoose.Schema.Types.ObjectId, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, writtenOff: Boolean, note: String, cashEntry: { type: mongoose.Schema.Types.ObjectId, ref: 'CashEntry' } }], default: [] },
 }, { timestamps: true });
 schema.index({ employee: 1, status: 1 });
 

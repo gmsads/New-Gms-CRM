@@ -103,6 +103,7 @@ const userSchema = new mongoose.Schema(
     inactiveRemark: { type: String },
     resignationDate: { type: Date },
     exitDate: { type: Date },
+    noticeUntil: { type: Date }, // serving notice: last working day. No new work is given automatically.
     exitReason: { type: String },
     exitType: {
       type: String,

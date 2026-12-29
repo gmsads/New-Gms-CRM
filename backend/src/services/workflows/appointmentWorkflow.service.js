@@ -150,13 +150,15 @@ class AppointmentWorkflowService {
       // Without a person asked for, or with one the viewer may not see: the viewer's own team.
       const mayPick = salesExec && accessibleStrIds.includes(salesExec.toString());
       if (salesExec ? !mayPick : !query.createdBy && !query.assignedTo) {
-        and.push({ $or: [{ createdBy: { $in: accessibleIds } }, { assignedTo: { $in: accessibleIds } }] });
+        and.push({ $or: [{ createdBy: { $in: accessibleIds } }, { assignedTo: { $in: accessibleIds } }, { handledBy: { $in: accessibleIds } }] });
       } else if (salesExec) {
-        and.push({ $or: [{ createdBy: salesExec }, { assignedTo: salesExec }] });
+        and.push({ $or: [{ createdBy: salesExec }, { assignedTo: salesExec }, { handledBy: salesExec }] });
       }
     } else if (salesExec) {
-      and.push({ $or: [{ createdBy: salesExec }, { assignedTo: salesExec }] });
+      and.push({ $or: [{ createdBy: salesExec }, { assignedTo: salesExec }, { handledBy: salesExec }] });
     }
+    // Meetings someone booked, or took over from the person who booked them.
+    if (query.createdBy && !query.createdBy.$ne) { and.push({ $or: [{ createdBy: query.createdBy }, { handledBy: query.createdBy }] }); delete query.createdBy; }
     if (and.length) query.$and = and;
 
     if (minimal === 'true') {
@@ -267,7 +269,7 @@ class AppointmentWorkflowService {
     if (eventBus) eventBus.emit('APPOINTMENT_STATUS_CHANGED', { appointment: oldAppt, actorId: user._id, reqContext });
 
     await Notification.create({
-      recipient: oldAppt.createdBy,
+      recipient: oldAppt.handledBy || oldAppt.createdBy,
       sender: user._id,
       type: 'Appointment',
       title: 'Appointment Status Updated',
@@ -472,7 +474,8 @@ class AppointmentWorkflowService {
         if (accessibleIds) {
           query.$or = [
             { createdBy: { $in: accessibleIds } },
-            { assignedTo: { $in: accessibleIds } }
+            { assignedTo: { $in: accessibleIds } },
+            { handledBy: { $in: accessibleIds } }
           ];
         }
       }

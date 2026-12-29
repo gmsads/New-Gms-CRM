@@ -2,6 +2,7 @@
 // A job is one order line item. Managers see it from the day the order is confirmed, but it is
 // locked until printing is finished and checked (services/jobFlow.service.js holds that rule).
 // Stages: waiting -> scheduled -> onsite -> signoff -> done. "Delayed" is a flag on any stage.
+const { contactOf } = require('../../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const jobTiming = require('../../services/jobTiming');
@@ -273,7 +274,7 @@ exports.schedule = async (req, res) => {
 
     const to = [];
     if (fitter && String(fitter._id) !== String(req.user._id) && (before !== String(fitter._id) || was !== at.getTime())) to.push({ recipient: fitter._id, title: was && before === String(fitter._id) ? 'Visit moved' : 'New site visit for you', message: `"${item.description}" for ${who(order)} on ${when(at)}.`, link: '/service/executive' });
-    if (order.salesExec) to.push({ recipient: idOf(order.salesExec), title: was ? 'Installation moved' : 'Installation booked', message: `"${item.description}" (${order.orderNumber}) on ${when(at)}. Let the client know.`, link: `/orders/${order._id}` });
+    if (contactOf(order)) to.push({ recipient: idOf(contactOf(order)), title: was ? 'Installation moved' : 'Installation booked', message: `"${item.description}" (${order.orderNumber}) on ${when(at)}. Let the client know.`, link: `/orders/${order._id}` });
     await notify(to.map((n) => ({ ...n, sender: req.user._id })));
     await returnFresh(res, order, index, was ? 'Visit moved.' : 'Visit booked.');
   } catch (err) { fail(res, err); }
@@ -367,7 +368,7 @@ exports.complete = async (req, res) => {
     order.addTimelineEvent?.('Service Completed', `${item.description}: accepted by ${name}`, req.user);
     await save(order);
     await afterServiceChange(order, req);
-    if (order.salesExec) await notify([{ recipient: idOf(order.salesExec), sender: req.user._id, title: 'Installation done', message: `"${item.description}" for ${who(order)} is fitted and accepted by ${name}.`, link: `/orders/${order._id}` }]);
+    if (contactOf(order)) await notify([{ recipient: idOf(contactOf(order)), sender: req.user._id, title: 'Installation done', message: `"${item.description}" for ${who(order)} is fitted and accepted by ${name}.`, link: `/orders/${order._id}` }]);
     await returnFresh(res, order, index, 'Job done.');
   } catch (err) { fail(res, err); }
 };
@@ -413,7 +414,7 @@ exports.delay = async (req, res) => {
     await save(order);
     const msg = `${order.orderNumber} (${who(order)}): ${reason}${note ? `, ${note}` : ''}`.slice(0, 500);
     const to = [];
-    if (order.salesExec) to.push([order.salesExec._id || order.salesExec, `/orders/${order._id}`]);
+    if (contactOf(order)) to.push([idOf(contactOf(order)), `/orders/${order._id}`]);
     if (!isManager(req.user)) {
       const User = require('../../domains/users/user.model');
       (await User.find({ role: 'SERVICE_MANAGER', status: ACTIVE_PEOPLE }).select('_id').lean()).forEach((u) => to.push([u._id, '/service/manager/delayed']));

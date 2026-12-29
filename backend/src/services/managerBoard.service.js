@@ -22,6 +22,7 @@ const { getTeamPerformance, cleanScope, visibleIds } = require('./dashboardSumma
 const { activityRows } = require('./salesDailyReport.service');
 const { fieldScope } = require('./fieldTracking.service');
 const { CANCELLED, DAY_MS } = require('./orderAttention');
+const { orderScope } = require('../domains/orders/orderOwner');
 
 const LIVE = { isDeleted: { $ne: true } };
 const LATEST = 6;
@@ -102,7 +103,7 @@ exports.getManagerBoard = async (user, q = {}, now = new Date()) => {
     Prospect.countDocuments({ ...LIVE, ...toFollow }),
     Prospect.countDocuments({ ...LIVE, ...toFollow, nextFollowUpDate: { $ne: null, $lt: tomorrow } }),
     // Counted from the orders, as the orders page lists them (?waiting=approval).
-    Order.countDocuments({ ...LIVE, status: 'Pending_Approval', salesExec: anyone }),
+    Order.countDocuments({ ...LIVE, status: 'Pending_Approval', ...(anyone?.$in ? orderScope(anyone.$in) : { salesExec: anyone }) }),
     Appointment.find({ ...LIVE, ...mineOrTheirs, date: { $gte: today }, status: { $nin: APPT_CLOSED } })
       .select('businessName contactPerson date time venue meetingType status assignedTo createdBy').sort({ date: 1 }).limit(NEXT)
       .populate('assignedTo', 'name').populate('createdBy', 'name').lean(),

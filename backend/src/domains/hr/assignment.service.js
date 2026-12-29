@@ -8,7 +8,7 @@ const Assignment = require('./assignment.model');
 exports.assignRoundRobin = async (roleType, orderId, taskId, assignedBy = null) => {
   try {
     // 1. Find all active users with the requested role
-    const candidates = await User.find({ role: roleType, status: 'ACTIVE' });
+    const candidates = await User.find({ role: roleType, status: 'ACTIVE', noticeUntil: null });
     
     if (candidates.length === 0) {
       throw new Error(`No active employees found for role: ${roleType}`);

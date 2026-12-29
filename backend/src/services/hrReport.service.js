@@ -67,7 +67,7 @@ exports.getHrReport = async (viewer, period, now = new Date()) => {
     Leave.find({ employee: { $in: ids }, status: { $in: LEAVE_APPROVED }, fromDate: { $gte: yearStart, $lt: end } }).select('employee leaveType fromDate toDate').lean(),
     Leave.find({ status: 'PENDING' }).populate('employee', 'name role profileImage').select('employee leaveType fromDate toDate totalDays reason createdAt').sort({ fromDate: 1 }).limit(50).lean(),
     Branch.find({}).select('name startTime graceMinutes').lean(),
-    ExitProcess.find({ $or: [{ resignationDate: { $gte: start, $lt: end } }, { status: { $nin: ['SETTLED', 'WITHDRAWN'] } }] })
+    ExitProcess.find({ $or: [{ resignationDate: { $gte: start, $lt: end } }, { status: { $nin: ExitProcess.DONE } }] })
       .populate('employee', 'name role department profileImage').select('employee resignationDate proposedLastDay status reason').lean(),
     JobOpening.find({ status: 'OPEN' }).select('title department vacancies createdAt').lean(),
     Candidate.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
@@ -257,7 +257,7 @@ exports.getHrReport = async (viewer, period, now = new Date()) => {
       start: headStart, end: headEnd,
       joined: people.filter((p) => p.joined).map((p) => ({ id: p.id, name: p.name, role: p.role })),
       exits: exitsInMonth.filter((e) => e.employee).map((e) => ({ name: e.employee.name, role: e.employee.role, resigned: e.resignationDate, lastDay: e.proposedLastDay, status: e.status, reason: e.reason || '' })),
-      exitsOpen: exits.filter((e) => e.employee && !['SETTLED', 'WITHDRAWN'].includes(e.status)).length,
+      exitsOpen: exits.filter((e) => e.employee && !ExitProcess.DONE.includes(e.status)).length,
       attritionPct: pct(exitsInMonth.length, (headStart + headEnd) / 2),
       probationSoon: users.filter((u) => u.probationEndDate && u.probationEndDate >= now && u.probationEndDate <= in30)
         .map((u) => ({ id: String(u._id), name: u.name, role: u.role, ends: u.probationEndDate })).sort((a, b) => new Date(a.ends) - new Date(b.ends)),

@@ -35,7 +35,7 @@ function dayKey(date = new Date(), offset = 330) {
 // Who is working, keyed by designer id. away: true when marked away or on approved leave that day.
 async function designerDay(dateKey, settings) {
   const s = settings || await getSettings();
-  const designers = await User.find({ role: 'DESIGNER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('name phone').sort({ name: 1 }).lean();
+  const designers = await User.find({ role: 'DESIGNER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('name phone noticeUntil').sort({ name: 1 }).lean();
   const ids = designers.map((d) => d._id);
   const offset = s.tzOffsetMinutes ?? 330;
   // The company day, as a real time range, to match leave dates stored as moments.
@@ -46,7 +46,7 @@ async function designerDay(dateKey, settings) {
     Leave().find({ employee: { $in: ids }, status: { $in: ['HR_APPROVED', 'ADMIN_APPROVED'] }, fromDate: { $lte: dayEnd }, toDate: { $gte: dayStart } }).select('employee leaveType').lean(),
   ]);
   const out = {};
-  for (const d of designers) out[String(d._id)] = { _id: d._id, name: d.name, phone: d.phone, away: false, reason: '', source: null, lead: isLead(d, s) };
+  for (const d of designers) out[String(d._id)] = { _id: d._id, name: d.name, phone: d.phone, away: !!d.noticeUntil, reason: d.noticeUntil ? 'Serving notice' : '', source: d.noticeUntil ? 'notice' : null, lead: isLead(d, s) };
   for (const m of marks) Object.assign(out[String(m.user)], { away: true, reason: m.reason, source: 'marked', setBy: m.setBy?.name || '' });
   for (const l of leaves) Object.assign(out[String(l.employee)], { away: true, reason: `On leave (${(l.leaveType || '').toLowerCase()})`, source: 'leave' });
   return out;

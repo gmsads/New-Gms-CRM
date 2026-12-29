@@ -16,6 +16,7 @@ const PayrollSettings = require('../domains/hr/payrollSettings.model');
 const SalaryRecord = require('../domains/hr/salaryRecord.model');
 const SalaryAdvance = require('../domains/hr/salaryAdvance.model');
 const { PayrollRun, PayrollChange } = require('../domains/hr/payrollRun.model');
+const { canTakeWork } = require('../utils/available');
 const cashBook = require('./cashBook.service');
 const { DEFAULT_DAY } = require('./lateness');
 const { decideDays, workOutPay, monthDays, monthLabel, istKey, MONTH, DAY, FIX_AS } = require('./payrollCalc');
@@ -175,8 +176,9 @@ exports.askAdvance = async (body, user) => {
   const monthly = rupees(body.monthly || body.amount, 'what to take back each month');
   if (monthly > amount) throw fail('What you take back each month cannot be more than the advance.');
   const startMonth = checkMonth(body.startMonth || thisMonth());
-  const emp = await User.findOne({ _id: employee, role: { $nin: NOT_STAFF }, status: { $in: ['ACTIVE', 'PROBATION'] } }).select('name').lean();
+  const emp = await User.findOne({ _id: employee, role: { $nin: NOT_STAFF }, status: { $in: ['ACTIVE', 'PROBATION'] } }).select('name noticeUntil').lean();
   if (!emp) throw fail('That person was not found.', 404);
+  if (emp.noticeUntil) throw fail(`${emp.name} is leaving, so a new advance cannot be given.`);
   const ok = isAdmin(user);
   const a = await SalaryAdvance.create({ employee, amount, monthly, startMonth, reason: text(body.reason), requestedBy: user._id, status: ok ? 'APPROVED' : 'PENDING', ...(ok && { decidedBy: user._id, decidedAt: new Date() }) });
   if (ok) tell(await idsOf(['ACCOUNTS']), 'Staff advance to give', `An advance for ${emp.name} is approved. Give it and record it.`, '/payroll?tab=advances');
@@ -196,6 +198,8 @@ exports.decideAdvance = async (id, body, user) => {
 };
 
 exports.giveAdvance = async (id, body, user) => {
+  const asked = await SalaryAdvance.findById(id).select('employee').populate('employee', 'name status noticeUntil').lean();
+  if (asked && !canTakeWork(asked.employee)) throw fail(`${asked.employee?.name || 'This person'} is leaving or has left. Reject this advance instead of giving it.`, 409);
   const a = await SalaryAdvance.findOneAndUpdate({ _id: id, status: 'APPROVED' }, { $set: { status: 'GIVEN', givenBy: user._id, givenAt: new Date() } }, { new: true });
   if (!a) throw fail('This advance is not waiting to be given.', 409);
   try {
@@ -232,7 +236,7 @@ async function workOut(month) {
       { status: { $in: ['ACTIVE', 'PROBATION', 'SUSPENDED'] } },
       { exitDate: { $gte: from } }, { status: 'INACTIVE', resignationDate: { $gte: from } }, { status: 'INACTIVE', _id: { $in: worked } },
     ],
-  }).select('name role department username status dateOfJoining exitDate resignationDate homeBranch').sort({ name: 1 }).lean();
+  }).select('name role department username status dateOfJoining exitDate noticeUntil resignationDate homeBranch').sort({ name: 1 }).lean();
   const ids = users.map((u) => u._id);
 
   const [att, leaves, branches, salaries, comps, advances, changes, lastDays] = await Promise.all([
@@ -241,7 +245,7 @@ async function workOut(month) {
     Branch.find({}).select('startTime graceMinutes').lean(),
     salariesFor(month, ids),
     Compensation.find({ employee: { $in: ids }, status: 'HR_APPROVED', payrollMonth: { $in: [null, month] }, date: { $lt: new Date(`${last}T23:59:59.999+05:30`) } }).sort({ date: 1 }).lean(),
-    SalaryAdvance.find({ employee: { $in: ids }, status: 'GIVEN', startMonth: { $lte: month } }).sort({ givenAt: 1 }).lean(),
+    SalaryAdvance.find({ employee: { $in: ids }, status: 'GIVEN' }).sort({ givenAt: 1 }).lean(),
     PayrollChange.find({ month }).lean(),
     PayrollChange.find({ employee: { $in: ids }, lastDay: { $gt: '' } }).sort({ month: 1 }).select('employee lastDay').lean(),
   ]);
@@ -275,10 +279,13 @@ async function workOut(month) {
 
     const decided = decideDays({ month, settings, joinKey, lastKey, todayKey, branchDay: branchDay.get(String(u.homeBranch)) || DEFAULT_DAY, records, leaves: leaveDays, fixes, noAttendance: director });
     const mine = compBy.get(id) || [];
+    // The last salary takes back everything left of an advance: there is no later salary to take it from.
+    const goes = lastKey || (u.noticeUntil ? istKey(u.noticeUntil) : null);
+    const final = !!goes && goes <= last;
     const pay = workOutPay({
       salary, decided, settings,
       extras: mine.filter((c) => c.amount > 0).map((c) => ({ id: String(c._id), type: c.type, amount: c.amount, label: [`${TYPE_LABEL[c.type] || c.type}${c.date && istKey(c.date) < first ? ` of ${monthLabel(istKey(c.date).slice(0, 7))}` : ''}`, c.reason || c.subType].filter(Boolean).join(': ') })),
-      advances: (advBy.get(id) || []).map((a) => ({ id: String(a._id), balance: balanceOf(a), monthly: a.monthly })),
+      advances: (advBy.get(id) || []).filter((a) => final || a.startMonth <= month).map((a) => ({ id: String(a._id), balance: balanceOf(a), monthly: final ? balanceOf(a) : a.monthly })),
       overtimeHours: change.overtimeHours || 0, tds: change.tds || 0,
       skip: { pf: skipped('pf', id), esi: skipped('esi', id), pt: skipped('pt', id) },
     });

@@ -1,14 +1,19 @@
 const express = require('express');
 const router = express.Router();
-const c = require('../controllers/hrExit.controller');
 const { protect, hrOnly } = require('../../guards/auth.guard');
+const send = require('../../utils/sendResult')('Exit');
+const exit = require('../../services/staffExit.service');
 
-router.use(protect);
-router.use(hrOnly);
+router.use(protect, hrOnly);
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-router.get('/', c.getExitProcesses);
-router.post('/', c.createExitProcess);
-router.put('/:id', c.updateExitProcess);
-router.delete('/:id', c.deleteExitProcess);
+// :id is the employee.
+router.get('/', send(() => exit.list()));
+router.post('/', send((r) => exit.begin(r.body, r.user), 'EXIT_STARTED'));
+router.get('/:id', send((r) => exit.one(r.params.id)));
+router.put('/:id', send((r) => exit.update(r.params.id, r.body, r.user), 'EXIT_UPDATED'));
+router.post('/:id/finish', send((r) => exit.finish(r.params.id, r.body, r.user), 'EMPLOYEE_DEACTIVATED'));
+router.post('/:id/withdraw', send((r) => exit.withdraw(r.params.id, r.body, r.user), 'EXIT_WITHDRAWN'));
+router.post('/:id/close', send((r) => exit.close(r.params.id, r.body, r.user), 'EXIT_CLOSED'));
 
 module.exports = router;

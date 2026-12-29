@@ -45,7 +45,7 @@ async function getClientHistory(rawPhone, user) {
     Prospect.find({ ...LIVE, $or: [phoneOr('phone'), phoneOr('alternateMobile')] }).populate(staff('assignedTo')).populate(staff('createdBy')).lean(),
     Lead.find({ ...LIVE, ...phoneOr('phone') }).populate(staff('assignedEmployee')).populate(staff('createdBy')).lean(),
     Appointment.find({ ...LIVE, ...phoneOr('phone') }).populate(staff('assignedTo')).populate(staff('createdBy')).lean(),
-    Order.find({ ...LIVE, ...phoneOr('clientSnapshot.phone') }).populate(staff('salesExec')).lean(),
+    Order.find({ ...LIVE, ...phoneOr('clientSnapshot.phone') }).populate(staff('salesExec')).populate(staff('handledBy')).lean(),
   ]);
 
   const prospectIds = prospects.map((p) => p._id);
@@ -53,7 +53,7 @@ async function getClientHistory(rawPhone, user) {
   const leadIds = leads.map((l) => l._id);
 
   const [moreOrders, moreAppts, quotations, followups, calls, leadFollowups] = await Promise.all([
-    Order.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate(staff('salesExec')).lean(),
+    Order.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate(staff('salesExec')).populate(staff('handledBy')).lean(),
     Appointment.find({ ...LIVE, prospect: { $in: prospectIds } }).populate(staff('assignedTo')).populate(staff('createdBy')).lean(),
     Quotation.find({ ...LIVE, prospect: { $in: prospectIds } }).populate(staff('executive')).lean(),
     Followup.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate('performedBy', 'name').lean(),
@@ -78,7 +78,7 @@ async function getClientHistory(rawPhone, user) {
     const owners = [
       ...prospects.flatMap((p) => [idOf(p.assignedTo), idOf(p.createdBy)]),
       ...leads.flatMap((l) => [idOf(l.assignedEmployee), idOf(l.createdBy)]),
-      ...orders.flatMap((o) => [idOf(o.salesExec), idOf(o.createdBy)]),
+      ...orders.flatMap((o) => [idOf(o.salesExec), idOf(o.handledBy), idOf(o.createdBy)]),
       ...appointments.flatMap((a) => [idOf(a.assignedTo), idOf(a.createdBy)]),
       ...quotations.flatMap((q) => [idOf(q.executive), idOf(q.createdBy)]),
     ].filter(Boolean);
@@ -104,7 +104,7 @@ async function getClientHistory(rawPhone, user) {
     alternatePhone: pick(p0?.alternateMobile, snap.alternateMobile, l0?.alternatePhone),
     city: pick(p0?.address?.city, snap.address?.city, l0?.city, c0?.city),
     gst: pick(p0?.gstNumber, snap.gstin, c0?.gstNumber),
-    owner: pick(nameOf(p0?.assignedTo), nameOf(l0?.assignedEmployee), nameOf(o0?.salesExec)),
+    owner: pick(nameOf(p0?.assignedTo), nameOf(l0?.assignedEmployee), nameOf(o0?.handledBy), nameOf(o0?.salesExec)),
     stage: p0?.stage || null,
     leadStatus: l0?.currentStatus || null,
     interestLevel: l0?.interestLevel || null,

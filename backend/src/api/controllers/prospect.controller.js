@@ -13,7 +13,7 @@ const User = require('../../domains/users/user.model');
 const ownedBy = (ids) => ({ $or: [{ assignedTo: { $in: ids } }, { assignedTo: null, createdBy: { $in: ids } }] });
 
 // Set only by the server: who created it, deletion, and the link to a confirmed order.
-const SERVER_FIELDS = ['linkedOrderId', 'convertedToOrder', 'convertedDate', 'updatedBy'];
+const SERVER_FIELDS = ['linkedOrderId', 'convertedToOrder', 'convertedDate', 'updatedBy', 'firstOwner', 'wonBy'];
 const prospectBody = (body) => safeBody(body, { deny: SERVER_FIELDS });
 
 const getReqContext = (req) => ({
@@ -129,7 +129,7 @@ exports.searchByPhone = async (req, res) => {
           notes: `Migrated from order ${order.orderNumber || 'N/A'}`
         }
       };
-      if (!(await canSee(req.user, [order.salesExec?._id]))) for (const k of PRIVATE) delete mappedData[k];
+      if (!(await canSee(req.user, [order.salesExec?._id, order.handledBy]))) for (const k of PRIVATE) delete mappedData[k];
       return res.json({ success: true, found: true, type: 'order', data: mappedData });
     }
 

@@ -4,6 +4,7 @@ const appointmentSchema = new mongoose.Schema({
   prospect: { type: mongoose.Schema.Types.ObjectId, ref: 'Prospect', required: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }, // Sales Exec
   assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Field/Sales Exec
+  handledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // hears how it went, when the person who booked it has left or is away
   managerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // Supervising Manager
   
   // Auto-populated for denormalization/quick access

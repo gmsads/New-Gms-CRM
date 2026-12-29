@@ -70,7 +70,7 @@ async function loadDoc(type, id) {
   const inv = await Invoice.findById(id).lean();
   if (!inv) return null;
   const order = inv.order
-    ? await Order.findById(inv.order).select('salesExec totalPaid clientSnapshot prospect creditDays orderType orderNumber').populate('prospect', PROSPECT_FIELDS).lean()
+    ? await Order.findById(inv.order).select('salesExec handledBy totalPaid clientSnapshot prospect creditDays orderType orderNumber').populate('prospect', PROSPECT_FIELDS).lean()
     : null;
   const c = inv.customerSnapshot || {};
   const oc = order?.clientSnapshot || {};
@@ -82,6 +82,7 @@ async function loadDoc(type, id) {
     raw: inv,
     order,
     ownerId: order?.salesExec,
+    handledBy: order?.handledBy,
     number: inv.invoiceNumber,
     clientName: oc.contactPerson || c.name || op.name || c.company || 'Customer',
     company: c.company || oc.company || op.company || '',
@@ -100,7 +101,7 @@ async function mayAccess(user, type, doc) {
   if (!SALES_SCOPED.includes(user.role)) return true;
   const ids = await getManagedUserIds(user);
   if (ids === null) return true;
-  return Boolean(doc.ownerId) && ids.includes(String(doc.ownerId));
+  return [doc.ownerId, doc.handledBy].some((o) => o && ids.includes(String(o)));
 }
 
 async function readyChannels() {

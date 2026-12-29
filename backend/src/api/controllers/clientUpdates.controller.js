@@ -3,6 +3,7 @@
  * What clients are told about their orders: the tracking page, their WhatsApp permission,
  * and the "your order is late" message a manager must approve.
  */
+const { isOrderOf } = require('../../domains/orders/orderOwner');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const DelayDecision = require('../../domains/notifications/models/delayDecision.model');
@@ -42,11 +43,11 @@ async function orderFor(req) {
   const { role } = req.user;
   if (!EVERY_ORDER.includes(role) && !OWN_ORDERS.includes(role)) throw httpError(403, 'You cannot see client messages.');
   const order = mongoose.isValidObjectId(req.params.id)
-    ? await Order.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('salesExec client prospect clientSnapshot.phone status').lean() : null;
+    ? await Order.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('salesExec handledBy client prospect clientSnapshot.phone status').lean() : null;
   if (!order) throw httpError(404, 'Order not found.');
   if (OWN_ORDERS.includes(role)) {
     const ids = await getManagedUserIds(req.user);
-    if (ids && !ids.map(String).includes(String(order.salesExec))) throw httpError(403, 'This order belongs to another team.');
+    if (ids && !isOrderOf(ids, order)) throw httpError(403, 'This order belongs to another team.');
   }
   return order;
 }

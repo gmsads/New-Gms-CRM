@@ -13,12 +13,14 @@ exports.list = async (req, res) => {
     const { status, assignedTo, search, startDate, endDate, page, limit } = req.query;
     const filter = {};
     if (status) filter.status = status;
-    if (assignedTo) filter.executive = assignedTo;
+    let mine = assignedTo;
     
     // Role based filtering
     if (req.user.role === 'SALES_EXEC' || req.user.role === 'SR_SALES_EXEC') {
-      filter.executive = req.user._id;
+      mine = req.user._id;
     }
+    // Made by them, or handed over to them.
+    if (mine) filter.$and = [{ $or: [{ executive: mine }, { handledBy: mine }] }];
     
     // Date filter
     if (startDate || endDate) {

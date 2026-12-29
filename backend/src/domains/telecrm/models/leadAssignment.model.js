@@ -9,7 +9,7 @@ const leadAssignmentSchema = new mongoose.Schema(
     
     method: {
       type: String,
-      enum: ['Manual', 'Round Robin', 'Single Employee', 'Employee Mapping', 'On Demand', 'Rule Based'],
+      enum: ['Manual', 'Round Robin', 'Single Employee', 'Employee Mapping', 'On Demand', 'Rule Based', 'Selected Executives'],
       required: true
     },
     

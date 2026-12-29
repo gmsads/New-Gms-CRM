@@ -1,3 +1,5 @@
+const staffExit = require('../../services/staffExit.service');
+const { istKey } = require('../../services/payrollCalc');
 const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const User = require('../../domains/users/user.model');
@@ -302,40 +304,12 @@ exports.updateEmployee = async (req, res) => {
 // Admin/MD changes status (INACTIVE, SUSPENDED, REACTIVATION)
 exports.changeStatus = async (req, res) => {
   try {
-    const { status, reason, inactiveReason, suspendFrom, suspendTo, resignationDate, inactiveRemark } = req.body;
+    const { status, reason, inactiveReason, suspendFrom, suspendTo, resignationDate, inactiveRemark, lastDay, exitType } = req.body;
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
     if (!guardPrivilegedTarget(req, res, employee)) return;
 
-    if (!['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PROBATION'].includes(status)) {
-      return res.status(400).json({ message: 'Invalid status value.' });
-    }
-
-    const previousStatus = employee.status;
-    employee.status = status;
-    
-    if (status === 'INACTIVE' || status === 'SUSPENDED') {
-      if (inactiveReason) employee.inactiveReason = inactiveReason;
-      if (suspendFrom) employee.suspendFrom = suspendFrom;
-      if (suspendTo) employee.suspendTo = suspendTo;
-      if (resignationDate) employee.resignationDate = resignationDate;
-      if (inactiveRemark) employee.inactiveRemark = inactiveRemark;
-    } else if (status === 'ACTIVE') {
-      // Clear inactivity tracking when reactivated
-      employee.inactiveReason = undefined;
-      employee.suspendFrom = undefined;
-      employee.suspendTo = undefined;
-      employee.resignationDate = undefined;
-      employee.inactiveRemark = undefined;
-    }
-    // Payroll stops paying from the leaving date, so someone who is back must not keep the old one.
-    if (status === 'ACTIVE' || status === 'PROBATION') {
-      employee.exitDate = undefined;
-      employee.exitReason = undefined;
-    }
-
-    employee.lastModifiedBy = req.user._id;
-    await employee.save();
+    const r = await staffExit.changeStatus(employee, { status, reason, inactiveReason, suspendFrom, suspendTo, resignationDate, inactiveRemark, lastDay, exitType }, req.user);
 
     const actionMap = {
       INACTIVE: 'EMPLOYEE_DEACTIVATED', SUSPENDED: 'EMPLOYEE_SUSPENDED',
@@ -351,8 +325,8 @@ exports.changeStatus = async (req, res) => {
 
     await createAuditLog({
       action: actionMap[status] || 'STATUS_CHANGED', performedBy: req.user,
-      targetEmployee: employee, previousValue: { status: previousStatus },
-      newValue: { status, inactiveReason, suspendFrom, suspendTo, resignationDate, inactiveRemark }, req, notes: auditNotes.trim() || 'N/A',
+      targetEmployee: employee, previousValue: { status: r.before },
+      newValue: { status, inactiveReason, suspendFrom, suspendTo, resignationDate, inactiveRemark, workMoved: r.moved, workReturned: r.back }, req, notes: auditNotes.trim() || 'N/A',
     });
 
     // Notify HR
@@ -364,9 +338,9 @@ exports.changeStatus = async (req, res) => {
       priority: 'HIGH',
     })));
 
-    res.json({ message: `Employee status changed to ${status}.` });
+    res.json({ message: `Employee status changed to ${status}.`, moved: r.moved, manager: r.manager || null, back: r.back, problem: r.problem });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message });
   }
 };
 
@@ -376,22 +350,18 @@ exports.deleteEmployee = async (req, res) => {
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
 
-    const previousStatus = employee.status;
-    employee.status = 'INACTIVE';
-    employee.exitDate = new Date();
-    employee.exitReason = req.body.reason || 'Permanently deactivated by Admin';
-    employee.lastModifiedBy = req.user._id;
-    await employee.save();
+    const reason = req.body?.reason || 'Permanently deactivated by Admin';
+    const r = await staffExit.changeStatus(employee, { status: 'INACTIVE', reason, lastDay: istKey(new Date()) }, req.user);
 
     await createAuditLog({
       action: 'EMPLOYEE_DEACTIVATED', performedBy: req.user,
-      targetEmployee: employee, previousValue: { status: previousStatus },
-      newValue: { status: 'INACTIVE' }, req, notes: req.body.reason,
+      targetEmployee: employee, previousValue: { status: r.before },
+      newValue: { status: 'INACTIVE', workMoved: r.moved }, req, notes: reason,
     });
 
-    res.json({ message: 'Employee deactivated (soft deleted).' });
+    res.json({ message: 'Employee deactivated (soft deleted).', moved: r.moved, manager: r.manager || null, problem: r.problem });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message });
   }
 };
 
@@ -468,25 +438,10 @@ exports.updateTarget = async (req, res) => {
 // ── GET /api/employees/:id/master-profile ────────────────────────
 exports.getMasterProfile = async (req, res) => {
   try {
-    const employee = await User.findById(req.params.id)
-      .select('-password -passwordResetToken')
-      .populate('createdBy', 'name role')
-      .populate('reportingManager', 'name role');
-    if (!employee) return res.status(404).json({ message: 'Employee not found' });
-    
-    // In a real implementation, we would aggregate data from:
-    // Compensation, Leaves, Attendance, HRDocuments, Training, etc.
-    const masterProfile = {
-      employee,
-      compensation: null,
-      documents: [],
-      trainings: [],
-      leaves: [],
-      attendance: []
-    };
-    res.json(masterProfile);
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, data: await require('../../services/employeeFile.service').fileOf(req.params.id, req.user) });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message });
   }
 };
 
