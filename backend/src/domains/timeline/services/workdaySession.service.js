@@ -13,6 +13,9 @@ const workdaySummaryService = require('./workdaySummary.service');
 const dayOf = (d) => new Date(d).toISOString().split('T')[0];
 const minutes = (from, to) => Math.max(0, Math.round((new Date(to) - new Date(from)) / 60000));
 
+// Shifts are closed for people within two days. Older ones, left open before this existed, stay as they are.
+const recentFrom = (d) => dayOf(new Date(d).getTime() - 2 * 86400000);
+
 class WorkdaySessionEngine {
   /**
    * Get currently active session for an employee
@@ -29,7 +32,7 @@ class WorkdaySessionEngine {
    */
   async sessionFor(userId, timestamp) {
     const day = dayOf(timestamp);
-    const open = await WorkdaySession.find({ userId, status: 'ACTIVE' }).sort({ loginTime: -1 });
+    const open = await WorkdaySession.find({ userId, status: 'ACTIVE', dateString: { $gte: recentFrom(timestamp) } }).sort({ loginTime: -1 });
     if (open.some((s) => s.dateString > day)) return false;
     for (const s of open.filter((x) => x.dateString < day)) await this.closeForgotten(s);
     return open.find((s) => s.dateString === day) || null;
@@ -136,7 +139,7 @@ class WorkdaySessionEngine {
   async onEmployeeLogout(userId, finalPing = null) {
     if (!userId) return null;
 
-    const session = await WorkdaySession.findOne({ userId, status: 'ACTIVE' }).sort({ loginTime: -1 });
+    const session = await WorkdaySession.findOne({ userId, status: 'ACTIVE', dateString: { $gte: recentFrom(new Date()) } }).sort({ loginTime: -1 });
     if (!session) return null;
 
     // Logging out today from a shift forgotten on an earlier day
@@ -185,9 +188,9 @@ class WorkdaySessionEngine {
     return session;
   }
 
-  /** Close every shift left open from an earlier day. */
+  /** Close the shifts left open yesterday or the day before. */
   async autoCloseStaleSessions() {
-    const stale = await WorkdaySession.find({ status: 'ACTIVE', dateString: { $lt: dayOf(new Date()) } }).limit(500);
+    const stale = await WorkdaySession.find({ status: 'ACTIVE', dateString: { $gte: recentFrom(new Date()), $lt: dayOf(new Date()) } }).limit(500);
     for (const s of stale) {
       await this.closeForgotten(s).catch((err) => console.error('[Shifts] Could not close a shift:', err.message));
     }
