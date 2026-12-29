@@ -421,6 +421,7 @@ exports.create = async (req, res) => {
     const session = await mongoose.startSession();
     session.startTransaction();
     let confirmedOrder;
+    let othersProspect = false;
 
     try {
       // Intelligent Customer Matching & Creation
@@ -453,6 +454,7 @@ exports.create = async (req, res) => {
       const linked = mongoose.isValidObjectId(prospectId) ? await Prospect.findById(prospectId) : null;
       if (body.prospect && !linked) throw new Error('This prospect was not found. Search for the client again.');
       const mine = linked && await canSeeProspect(req.user, linked);
+      othersProspect = Boolean(linked && !mine);
       if (body.clientSnapshot) {
         if (mine) fillSnapshotFromProspect(body.clientSnapshot, linked);
         finishSnapshot(body.clientSnapshot);
@@ -539,6 +541,8 @@ exports.create = async (req, res) => {
       throw txError;
     }
 
+    // The number matched someone else's prospect: link the order to it, but don't send their details back.
+    if (othersProspect) confirmedOrder?.depopulate?.('prospect');
     res.status(201).json({ success: true, data: confirmedOrder });
 
   } catch (err) {

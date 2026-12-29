@@ -191,9 +191,11 @@ class Client360Service {
     })
     .populate('client')
     .populate('prospect')
-    .populate('createdBy', 'name')
-    .sort({ date: -1 })
+    .populate('performedBy', 'name')
+    .sort({ scheduledAt: -1 })
     .lean();
+    // The screens show who did it as createdBy.
+    followups.forEach((f) => { f.createdBy = f.performedBy; f.date = f.completedAt || f.scheduledAt; });
 
     let filtered = followups;
     if (companyFilter) {
@@ -260,9 +262,11 @@ class Client360Service {
     const orderIds = orders.map(o => o._id);
 
     const payments = await Payment.find({ order: { $in: orderIds }, isDeleted: { $ne: true } })
-      .populate('createdBy verifiedBy', 'name')
-      .sort({ paymentDate: -1, createdAt: -1 })
+      .populate('collectedBy verifiedBy', 'name')
+      .sort({ collectedAt: -1, createdAt: -1 })
       .lean();
+    // The screens show who took it and when as createdBy and paymentDate.
+    payments.forEach((p) => { p.createdBy = p.collectedBy; p.paymentDate = p.collectedAt; });
 
     const data = payments.slice(skip, skip + parseInt(limit));
     return { data, total: payments.length, page: parseInt(page), limit: parseInt(limit) };

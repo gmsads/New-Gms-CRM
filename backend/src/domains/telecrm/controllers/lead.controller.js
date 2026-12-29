@@ -587,6 +587,10 @@ class LeadController {
   async convertLead(req, res, next) {
     try {
       const result = await LeadService.convertToProspect(req.params.id, req.user);
+      // The number may match someone else's prospect: then send only its id, not their details.
+      const ids = await getAccessibleUserIds(req.user);
+      const p = result.prospect;
+      if (p && ids && ![p.assignedTo, p.createdBy].some((id) => id && ids.includes(String(id._id || id)))) result.prospect = { _id: p._id };
       res.json({ success: true, data: result });
     } catch (err) {
       next(err);

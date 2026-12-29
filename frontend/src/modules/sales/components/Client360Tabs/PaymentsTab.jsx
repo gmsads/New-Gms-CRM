@@ -13,7 +13,7 @@ const PaymentsTab = ({ phone, company }) => {
 
   const loadPayments = async () => {
     try {
-      const res = await fetchPaginated(phone, '', page, 10, company);
+      const res = await fetchPaginated(phone, 'payments', page, 10, company);
       setPayments(res.data);
     } catch (err) {
       console.error(err);

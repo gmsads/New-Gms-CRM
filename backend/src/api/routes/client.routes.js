@@ -3,6 +3,7 @@ const router = express.Router();
 const { getClients, getClient, createClient, updateClient, deleteClient } = require('../controllers/client.controller');
 const client360Controller = require('../controllers/client360.controller');
 const { protect, authorize } = require('../../guards/auth.guard');
+const { ownClientPhone } = require('../../domains/sales/clientAccess');
 
 router.use(protect);
 
@@ -20,14 +21,14 @@ router.get('/mobile/:phone/history', async (req, res, next) => {
     res.json({ success: true, data: out.data });
   } catch (err) { next(err); }
 });
-router.get('/mobile/:phone/ledger', client360Controller.getLedgerSummaryByMobile);
-router.get('/mobile/:phone/prospect', client360Controller.getProspectsByMobile);
-router.get('/mobile/:phone/followups', client360Controller.getFollowupsByMobile);
-router.get('/mobile/:phone/appointments', client360Controller.getAppointmentsByMobile);
-router.get('/mobile/:phone/orders', client360Controller.getOrdersByMobile);
-router.get('/mobile/:phone/payments', client360Controller.getPaymentsByMobile);
-router.get('/mobile/:phone/timeline', client360Controller.getTimelineByMobile);
-router.get('/mobile/:phone/documents', client360Controller.getDocumentsByMobile);
+router.get('/mobile/:phone/ledger', ownClientPhone, client360Controller.getLedgerSummaryByMobile);
+router.get('/mobile/:phone/prospect', ownClientPhone, client360Controller.getProspectsByMobile);
+router.get('/mobile/:phone/followups', ownClientPhone, client360Controller.getFollowupsByMobile);
+router.get('/mobile/:phone/appointments', ownClientPhone, client360Controller.getAppointmentsByMobile);
+router.get('/mobile/:phone/orders', ownClientPhone, client360Controller.getOrdersByMobile);
+router.get('/mobile/:phone/payments', ownClientPhone, client360Controller.getPaymentsByMobile);
+router.get('/mobile/:phone/timeline', ownClientPhone, client360Controller.getTimelineByMobile);
+router.get('/mobile/:phone/documents', ownClientPhone, client360Controller.getDocumentsByMobile);
 
 router.route('/:id')
   .get(getClient)
