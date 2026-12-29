@@ -65,8 +65,7 @@ const EmployeeList = () => {
 
   const handleSetTarget = async (id) => {
     try {
-      const month = new Date().toISOString().slice(0, 7);
-      await employeeApi.updateTarget(id, { target: targetValue, month }, currentUser.token);
+      await employeeApi.updateTarget(id, { target: targetValue }, currentUser.token);
       setUpdatingId(null);
       setTargetValue('');
       refetch();

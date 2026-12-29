@@ -58,11 +58,12 @@ async function withLiveProgress(target) {
 }
 
 // The rupee figure saved on the employee by the HR Control Panel before it also made a target.
-async function savedMonthTarget(userId, targets, now) {
+async function savedMonthTarget(userId, now) {
   const user = await User.findById(userId).select('monthlyTarget targetMonth').lean();
   const month = dayKey(now).slice(0, 7);
   if (!(user?.monthlyTarget > 0) || user.targetMonth !== month) return null;
-  if (targets.some((t) => t.targetType === 'Revenue Target' && windowOf(t).start <= now)) return null;
+  // Any real sales target in the month wins, ended and upcoming ones included.
+  if (await Target.exists(salesIn(userId, month))) return null;
   return {
     _id: `month-${month}`, employee: userId, targetType: 'Revenue Target', period: 'Monthly', achievedValue: 0, targetValue: user.monthlyTarget,
     ...monthDates(month), title: monthTitle(month),
@@ -73,6 +74,14 @@ const monthDates = (month) => {
   const [y, m] = month.split('-').map(Number);
   return { startDate: new Date(Date.UTC(y, m - 1, 1)), endDate: new Date(Date.UTC(y, m, 0)) };
 };
+const salesIn = (userId, month) => {
+  const { startDate, endDate } = monthDates(month);
+  return { employee: userId, targetType: 'Revenue Target', startDate: { $lt: new Date(endDate.getTime() + DAY_MS) }, endDate: { $gte: startDate } };
+};
+const isWholeMonth = (t, month) => {
+  const { startDate, endDate } = monthDates(month);
+  return dayKey(t.startDate) === dayKey(startDate) && dayKey(t.endDate) === dayKey(endDate);
+};
 const monthTitle = (month) => `Sales, ${monthDates(month).startDate.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`;
 
 /**
@@ -82,7 +91,7 @@ const monthTitle = (month) => `Sales, ${monthDates(month).startDate.toLocaleStri
 async function currentTargets(userId, now = new Date()) {
   const rows = (await Target.find({ employee: userId, targetValue: { $gt: 0 }, endDate: { $gte: dayStart(dayKey(now)) } })
     .select('-history').populate('assignedBy', 'name role').sort({ endDate: 1 }).lean()).filter((t) => windowOf(t).end > now);
-  const saved = await savedMonthTarget(userId, rows, now);
+  const saved = await savedMonthTarget(userId, now);
   if (saved) rows.unshift(saved);
   const list = rows.map((t) => ({ ...t, started: windowOf(t).start <= now }));
   await Promise.all(list.filter((t) => t.started).map(withLiveProgress));
@@ -112,14 +121,13 @@ async function myTargets(userId, now = new Date()) {
 
 /**
  * The month's sales figure typed in the HR Control Panel, kept as a real target so the person's
- * dashboard, the target list and the reports all have it. Throws 409 when a longer or
- * differently dated sales target already covers the month.
+ * dashboard, the target list and the reports all have it. Throws 409 when a sales
+ * target with other dates already falls in the month.
  */
 async function setMonthSales(employee, value, month, by) {
   const dates = monthDates(month);
-  const inMonth = { $gte: dates.startDate, $lt: new Date(dates.endDate.getTime() + DAY_MS) };
-  const found = await Target.find({ employee: employee._id, targetType: 'Revenue Target', startDate: { $lt: inMonth.$lt }, endDate: { $gte: dates.startDate } });
-  const same = found.find((t) => dayKey(t.startDate).startsWith(month) && dayKey(t.endDate).startsWith(month));
+  const found = await Target.find(salesIn(employee._id, month));
+  const same = found.find((t) => isWholeMonth(t, month));
   if (same) {
     if (same.targetValue === value) return same;
     same.history.push({ action: 'UPDATED', performedBy: by._id, notes: 'Changed in the HR Control Panel', previousValue: { targetValue: same.targetValue }, newValue: { targetValue: value } });
@@ -127,7 +135,8 @@ async function setMonthSales(employee, value, month, by) {
     return same.save();
   }
   if (found.length) {
-    throw Object.assign(new Error(`${employee.name} already has a sales target of ₹${found[0].targetValue.toLocaleString('en-IN')} covering this month. Change it in Target Assignment.`), { status: 409 });
+    const day = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+    throw Object.assign(new Error(`${employee.name} already has a sales target of ₹${found[0].targetValue.toLocaleString('en-IN')} from ${day(found[0].startDate)} to ${day(found[0].endDate)}. Change it in Target Assignment.`), { status: 409 });
   }
   if (!value) return null;
   return Target.create({
@@ -140,7 +149,7 @@ async function setMonthSales(employee, value, month, by) {
 /** Keeps the HR Control Panel figure equal to this month's sales target after a change elsewhere. */
 async function syncMonthBox(target, now = new Date()) {
   const month = dayKey(now).slice(0, 7);
-  if (target.targetType !== 'Revenue Target' || !dayKey(target.startDate).startsWith(month) || !dayKey(target.endDate).startsWith(month)) return;
+  if (target.targetType !== 'Revenue Target' || !isWholeMonth(target, month)) return;
   await User.updateOne({ _id: target.employee }, { monthlyTarget: target.targetValue, targetMonth: month });
 }
 
