@@ -642,6 +642,18 @@ const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRole
     </Modal>
   );
 };
+// Same rule as the HR dashboard: people on probation are working staff,
+// and vendor and agent logins are not employees. (Payroll also keeps suspended staff and recent leavers.)
+const isWorking = (e) => e.status === 'ACTIVE' || e.status === 'PROBATION';
+const isStaff = (e) => !['VENDOR', 'AGENT'].includes(e.role);
+const IN_TAB = {
+  Active: (e) => isStaff(e) && isWorking(e),
+  Inactive: (e) => isStaff(e) && !isWorking(e),
+  Vendors: (e) => !isStaff(e),
+  All: () => true,
+};
+const TABS = [['Active', 'Active'], ['Inactive', 'Inactive'], ['Vendors', 'Vendors and agents'], ['All', 'All']];
+
 const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) => {
   const [expanded, setExpanded] = useState(false);
   const displayEmps = expanded ? employees : employees.slice(0, 4);
@@ -687,9 +699,9 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
               </button>
               <button 
                 onClick={() => onToggleStatus(emp)}
-                className={`w-11 h-6 rounded-full p-1 cursor-pointer transition-colors flex items-center ${emp.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-slate-200'}`}
+                className={`w-11 h-6 rounded-full p-1 cursor-pointer transition-colors flex items-center ${isWorking(emp) ? 'bg-emerald-500' : 'bg-slate-200'}`}
               >
-                <div className={`w-4 h-4 bg-white rounded-full transition-transform shadow-sm ${emp.status === 'ACTIVE' ? 'translate-x-5' : 'translate-x-0'}`} />
+                <div className={`w-4 h-4 bg-white rounded-full transition-transform shadow-sm ${isWorking(emp) ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
             </div>
           </div>
@@ -713,20 +725,17 @@ const HREmployees = ({ employees = [], onRefresh }) => {
   const [search, setSearch] = useState('');
   const [resetEmp, setResetEmp] = useState(null);
   const [editEmp, setEditEmp] = useState(null);
-  const [filterType, setFilterType] = useState('All'); // Active, Inactive, All
+  const [filterType, setFilterType] = useState('All'); // a key of IN_TAB
   const [settingsModal, setSettingsModal] = useState(null);
 
   const [statusChangeEmp, setStatusChangeEmp] = useState(null);
-
-  const activeCount = employees.filter(e => e.status === 'ACTIVE').length;
-  const inactiveCount = employees.filter(e => e.status !== 'ACTIVE').length;
 
   const { data: settingsData } = useApi('/settings');
   const uniqueRoles = settingsData?.roles || ROLES_ALLOWED;
   const uniqueDepts = settingsData?.departments || DEPTS;
 
   const handleToggleClick = (emp) => {
-    if (emp.status === 'ACTIVE') {
+    if (isWorking(emp)) {
       setStatusChangeEmp(emp); // Open modal for deactivation
     } else {
       executeStatusChange(emp, { status: 'ACTIVE' }); // Direct activation
@@ -749,8 +758,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
 
   const filtered = employees.filter(e => {
     const matchesSearch = e.name.toLowerCase().includes(search.toLowerCase()) || (e.username||'').toLowerCase().includes(search.toLowerCase());
-    const matchesFilter = filterType === 'All' ? true : filterType === 'Active' ? e.status === 'ACTIVE' : e.status !== 'ACTIVE';
-    return matchesSearch && matchesFilter;
+    return matchesSearch && IN_TAB[filterType](e);
   });
 
   const groupedEmployees = filtered.reduce((acc, emp) => {
@@ -772,25 +780,18 @@ const HREmployees = ({ employees = [], onRefresh }) => {
         </div>
         
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center bg-slate-100 rounded-full p-1 shadow-inner">
-            <button 
-              onClick={() => setFilterType('Active')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${filterType === 'Active' ? 'bg-slate-800 text-white shadow' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Active <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full ${filterType === 'Active' ? 'bg-slate-600' : 'bg-slate-200'}`}>{activeCount}</span>
-            </button>
-            <button 
-              onClick={() => setFilterType('Inactive')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${filterType === 'Inactive' ? 'bg-slate-800 text-white shadow' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Inactive <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full ${filterType === 'Inactive' ? 'bg-slate-600' : 'bg-slate-200'}`}>{inactiveCount}</span>
-            </button>
-            <button 
-              onClick={() => setFilterType('All')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${filterType === 'All' ? 'bg-slate-800 text-white shadow' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              All <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full ${filterType === 'All' ? 'bg-slate-600' : 'bg-slate-200'}`}>{employees.length}</span>
-            </button>
+          <div className="flex flex-wrap items-center bg-slate-100 rounded-3xl p-1 shadow-inner">
+            {TABS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filterType === key}
+                onClick={() => setFilterType(key)}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${filterType === key ? 'bg-slate-800 text-white shadow' : 'text-slate-500 hover:text-slate-700'}`}
+              >
+                {label} <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded-full ${filterType === key ? 'bg-slate-600' : 'bg-slate-200'}`}>{employees.filter(IN_TAB[key]).length}</span>
+              </button>
+            ))}
           </div>
 
           <div className="flex gap-2">

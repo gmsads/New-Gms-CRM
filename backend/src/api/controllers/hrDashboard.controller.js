@@ -4,17 +4,19 @@ const Candidate = require('../../domains/hr/candidate.model');
 const Leave = require('../../domains/hr/leave.model');
 
 const DAY = 24 * 60 * 60 * 1000;
+// Vendor and agent logins are not employees. Payroll leaves them out too.
+const STAFF = { role: { $nin: ['VENDOR', 'AGENT'] } };
 
 exports.getDashboardStats = async (req, res) => {
   try {
     const now = Date.now();
     const [totalEmployees, activeEmployees, exitsLastYear, openJobs, newCandidates, newJoinees, pendingLeaves] = await Promise.all([
-      User.countDocuments({}),
-      User.countDocuments({ status: { $in: ['ACTIVE', 'PROBATION'] } }),
-      User.countDocuments({ exitDate: { $gte: new Date(now - 365 * DAY) } }),
+      User.countDocuments(STAFF),
+      User.countDocuments({ ...STAFF, status: { $in: ['ACTIVE', 'PROBATION'] } }),
+      User.countDocuments({ ...STAFF, exitDate: { $gte: new Date(now - 365 * DAY) } }),
       JobOpening.countDocuments({ status: 'OPEN' }),
       Candidate.countDocuments({ status: 'APPLIED' }),
-      User.countDocuments({ dateOfJoining: { $gte: new Date(now - 30 * DAY) } }),
+      User.countDocuments({ ...STAFF, dateOfJoining: { $gte: new Date(now - 30 * DAY) } }),
       Leave.countDocuments({ status: 'PENDING' }),
     ]);
 
