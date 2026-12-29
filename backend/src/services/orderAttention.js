@@ -25,4 +25,34 @@ const ageFilter = (key, now = new Date()) => {
   return { balanceDue: { $gt: 0 }, status: { $nin: CANCELLED }, createdAt };
 };
 
-module.exports = { DAY_MS, CANCELLED, AGE_BUCKETS, LATE_MATCH, ageFilter };
+// Money received above the order value. Differences under a rupee are only rounding.
+const PAID_EXTRA = { $gt: [{ $subtract: [{ $ifNull: ['$totalPaid', 0] }, { $ifNull: ['$grandTotal', 0] }] }, 1] };
+
+/**
+ * Money of every order that matches a filter. "due" adds what each order still owes, as the
+ * dashboard does, so one client's extra payment never hides another client's dues.
+ * value - received + extra = due. Cancelled and removed orders are left out.
+ */
+const moneyTotals = async (Order, match) => {
+  const live = { $not: [{ $in: ['$status', CANCELLED] }] };
+  const paid = { $ifNull: ['$totalPaid', 0] };
+  const value = { $ifNull: ['$grandTotal', 0] };
+  const sum = (v) => ({ $sum: { $cond: [live, v, 0] } });
+  const [t] = await Order.aggregate([
+    { $match: { $and: [match, { isDeleted: { $ne: true } }] } },
+    {
+      $group: {
+        _id: null,
+        value: sum(value),
+        received: sum(paid),
+        due: sum({ $max: [0, { $subtract: [value, paid] }] }),
+        extra: sum({ $max: [0, { $subtract: [paid, value] }] }),
+        cancelled: { $sum: { $cond: [live, 0, 1] } },
+      },
+    },
+  ]);
+  const r2 = (n) => Math.round((n || 0) * 100) / 100;
+  return { value: r2(t?.value), received: r2(t?.received), due: r2(t?.due), extra: r2(t?.extra), cancelled: t?.cancelled || 0 };
+};
+
+module.exports = { DAY_MS, CANCELLED, AGE_BUCKETS, LATE_MATCH, ageFilter, PAID_EXTRA, moneyTotals };

@@ -7,6 +7,7 @@ export function getOrderProgress(order) {
   const total = Number(order.grandTotal ?? order.amount ?? 0) || 0;
   const paid = Number(order.totalPaid || 0);
   const due = Math.max(0, total - paid);
+  const extra = order.status !== 'Cancelled' && paid - total > 1 ? Math.round(paid - total) : 0;
   const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
 
   const designPending = items.some((it) => {
@@ -40,6 +41,7 @@ export function getOrderProgress(order) {
 
   const alerts = [];
   if ((order.paymentRecords || []).some((r) => r.status === 'Pending')) alerts.push('Payment waiting for accounts to verify');
+  if (extra) alerts.push(`₹${extra.toLocaleString('en-IN')} received above the order value`);
   if (order.verificationStatus === 'Pending') alerts.push('Order waiting for manager verification');
 
   const completed = steps.every((s) => s.done);
@@ -53,5 +55,5 @@ export function getOrderProgress(order) {
   else if (!serviceDone) stageLabel = 'Fitting due';
   else { stageLabel = 'Payment due'; tone = 'warn'; }
 
-  return { steps, total, paid, due, paidPct, alerts, completed, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };
+  return { steps, total, paid, due, extra, paidPct, alerts, completed, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };
 }

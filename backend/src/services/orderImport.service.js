@@ -151,6 +151,22 @@ function statusFromWords(v) {
   return 'Completed';
 }
 
+// Sheets often round the total to the rupee, so 18% may be up to a rupee off. Very small amounts
+// are skipped: there a rupee is as big as the tax itself.
+const is18 = (total, base) => base >= 50 && Math.abs(total - base * 1.18) <= 1;
+
+/** The items whose 18% explains the gap between the items' sum and the order's total. Only when there is one answer. */
+function taxedItems(items, gap) {
+  const base = items.map((i) => i.quantity * i.unitPrice);
+  if (gap < 9 || items.length > 10) return null;
+  const hits = [];
+  for (let set = 1; set < 2 ** items.length && hits.length < 2; set += 1) {
+    const picked = base.reduce((s, b, i) => s + (set & (1 << i) ? b : 0), 0);
+    if (is18(picked + gap, picked) && items.every((_, i) => !(set & (1 << i)) || base[i] > 0)) hits.push(items.filter((_, i) => set & (1 << i)));
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
+
 /** One group of rows -> the order's fields. Its grand total always equals the sheet's final amount. */
 function buildOrder(rows, importerId) {
   const top = rows[0];
@@ -170,7 +186,7 @@ function buildOrder(rows, importerId) {
     if (!top.totalIsForOrder && has(r.total)) {
       const total = Math.max(0, num(r.total));
       const base = quantity * unitPrice;
-      if (base > 0 && Math.abs(total / base - 1.18) < 0.001) gstRate = 18;
+      if (is18(total, base)) { gstRate = 18; if (Math.abs(total - base * 1.18) > 0.01) unitPrice = total / 1.18 / quantity; }
       else if (Math.abs(total - base) > 0.01) unitPrice = total / quantity;
     }
     const parts = [text(r.requirement), text(r.description)].filter(Boolean);
@@ -186,7 +202,19 @@ function buildOrder(rows, importerId) {
   let lines = sum();
   let final = Math.max(0, num(top.final));
   if (!has(top.final) || !final) final = Math.max(0, lines - num(top.discount)) || advance + paidList;
-  if (lines > 0 && items.every((i) => !i.gstRate) && Math.abs(final / lines - 1.18) < 0.001) { items.forEach((i) => { i.gstRate = 18; }); lines = sum(); }
+  if (lines > 0 && items.every((i) => !i.gstRate)) {
+    const off = Math.max(0, num(top.discount));
+    // 18% on every item, 18% after the sheet's discount, or 18% on some of the items
+    const taxed = is18(final, lines) || (off > 0 && off < lines && is18(final, lines - off)) ? items : taxedItems(items, final - lines);
+    if (taxed) {
+      const before = taxed.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
+      taxed.forEach((i) => { i.gstRate = 18; });
+      // A few paise from rounding stay in the rate, so the order still equals the sheet's final amount
+      const gap = final - sum();
+      if (Math.abs(gap) <= 1.01) taxed.forEach((i) => { i.unitPrice += (gap / 1.18) * (i.unitPrice / before); });
+      lines = sum();
+    }
+  }
   if (lines <= 0) items[0].unitPrice = final / items[0].quantity;
   else if (final < lines - 0.01) { const off = Math.min(100, (1 - final / lines) * 100); items.forEach((i) => { i.discount = off; }); }
   else if (final > lines + 0.01) items.push(applyStage({ description: 'Other charges', quantity: 1, unitPrice: r2(final - lines), discount: 0, gstRate: 0 }, 'done', at));

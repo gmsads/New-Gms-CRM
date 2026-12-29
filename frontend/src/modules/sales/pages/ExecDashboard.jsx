@@ -290,7 +290,7 @@ const ExecDashboard = () => {
       // Payment Analysis (Round Chart)
       const totalAmount = ords.reduce((sum, o) => sum + (o.grandTotal || 0), 0);
       const totalPaid = ords.reduce((sum, o) => sum + (o.totalPaid || 0), 0);
-      const totalPending = totalAmount - totalPaid;
+      const totalPending = ords.reduce((sum, o) => sum + (o.status === 'Cancelled' ? 0 : o.balanceDue || 0), 0);
 
       const paymentAnalysis = [
         { name: 'Received', value: totalPaid, color: '#23935F' },

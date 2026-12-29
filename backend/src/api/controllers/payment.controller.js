@@ -49,6 +49,7 @@ exports.create = async (req, res) => {
       success: false,
       message: err.message,
       code: err.code,
+      data: err.data,
     });
   }
 };

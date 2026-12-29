@@ -8,20 +8,29 @@ const DailySummary = require('../models/dailySummary.model');
 const LocationSegment = require('../models/locationSegment.model');
 const StopHistory = require('../models/stopHistory.model');
 const WorkdaySession = require('../models/workdaySession.model');
-const routeAnalyzer = require('./routeAnalyzer.service');
 
 class WorkdaySummaryService {
-  /**
-   * Recalculate workday summary bucket metrics and update DailySummary collection
-   */
-  async generateOrUpdateSummary({ userId, dateString, sessionId }) {
-    if (!userId || !dateString) return null;
+  /** One person's day, added up from its shifts, journeys and stops. Reads only. */
+  async compute({ userId, dateString }) {
+    const query = { userId, dateString };
+    const [sessions, found, stops] = await Promise.all([
+      WorkdaySession.find(query).sort({ loginTime: 1 }).lean(),
+      LocationSegment.find(query).lean(),
+      StopHistory.find(query).lean(),
+    ]);
 
-    const query = sessionId ? { sessionId } : { userId, dateString };
-
-    const session = await WorkdaySession.findOne(query).sort({ loginTime: -1 });
-    const segments = await LocationSegment.find(query).lean();
-    const stops = await StopHistory.find(query).lean();
+    // A day's pieces stay inside that day, and time on the road is not also time at a stop.
+    // Older records had stops that ran on for days, or through the journeys after them.
+    const dayEnd = new Date(`${dateString}T23:59:59.999Z`).getTime();
+    const pieces = found.map((g) => {
+      const from = new Date(g.startTime).getTime();
+      return { ...g, from, to: Math.max(from, Math.min(from + (g.durationMinutes || 0) * 60000, dayEnd)) };
+    });
+    const journeys = pieces.filter((g) => g.segmentType === 'TRAVEL');
+    const segments = pieces.map((g) => {
+      const onRoad = g.segmentType === 'TRAVEL' ? 0 : journeys.reduce((s, j) => s + Math.max(0, Math.min(g.to, j.to) - Math.max(g.from, j.from)), 0);
+      return { ...g, durationMinutes: Math.max(0, Math.round((g.to - g.from - onRoad) / 60000)) };
+    });
 
     let officeMinutes = 0;
     let travelMinutes = 0;
@@ -97,7 +106,7 @@ class WorkdaySummaryService {
     }
 
     const totalWorkingMinutes = officeMinutes + travelMinutes + clientMinutes + breakMinutes + idleMinutes + unknownMinutes;
-    const totalKm = await routeAnalyzer.calculateSessionTotalDistance(session ? session._id : null);
+    const totalKm = Number(found.reduce((s, g) => s + Math.max(0, g.distanceKm || 0), 0).toFixed(2));
 
     const breakdownMinutes = {
       office: officeMinutes,
@@ -108,42 +117,59 @@ class WorkdaySummaryService {
       unknown: unknownMinutes
     };
 
-    // 3. Update session metrics if session exists
-    if (session) {
-      session.metrics = {
-        totalWorkingMinutes,
-        distanceTravelledKm: totalKm,
-        numberOfStops: stops.length,
-        officeMinutes,
-        travelMinutes,
-        clientMinutes,
-        breakMinutes,
-        idleMinutes,
-        unknownMinutes
-      };
-      await session.save();
-    }
+    // First login and last logout of the day (someone may log out for lunch and in again)
+    const last = sessions[sessions.length - 1];
+    const ended = Boolean(last) && last.status !== 'ACTIVE';
+    return {
+      sessionId: last ? last._id : null,
+      loginTime: sessions[0] ? sessions[0].loginTime : null,
+      logoutTime: ended ? last.logoutTime : null,
+      totalWorkingMinutes,
+      distanceTravelledKm: totalKm,
+      numberOfStops: stops.length,
+      breakdownMinutes,
+      stopCategoriesCount,
+      isComplete: ended,
+    };
+  }
 
-    // 4. Update or create DailySummary
-    const summary = await DailySummary.findOneAndUpdate(
-      { userId, dateString },
-      {
+  /**
+   * Work the day out again and save it, on the DailySummary and on the shift itself.
+   */
+  async generateOrUpdateSummary({ userId, dateString, sessionId }) {
+    if (!userId || !dateString) return null;
+    const day = await this.compute({ userId, dateString });
+    const b = day.breakdownMinutes;
+    const shift = sessionId || day.sessionId;
+    if (shift) {
+      // Only the figures: the shift itself may be changing at this moment.
+      await WorkdaySession.updateOne({ _id: shift }, {
         $set: {
-          sessionId: session ? session._id : null,
-          loginTime: session ? session.loginTime : null,
-          logoutTime: session ? session.logoutTime : null,
-          totalWorkingMinutes,
-          distanceTravelledKm: totalKm,
-          numberOfStops: stops.length,
-          breakdownMinutes,
-          stopCategoriesCount,
-          isComplete: session ? session.status === 'COMPLETED' : false
-        }
-      },
-      { upsert: true, new: true }
-    );
+          metrics: {
+            totalWorkingMinutes: day.totalWorkingMinutes,
+            distanceTravelledKm: day.distanceTravelledKm,
+            numberOfStops: day.numberOfStops,
+            officeMinutes: b.office,
+            travelMinutes: b.travel,
+            clientMinutes: b.client,
+            breakMinutes: b.break,
+            idleMinutes: b.idle,
+            unknownMinutes: b.unknown,
+          },
+        },
+      });
+    }
+    return await DailySummary.findOneAndUpdate({ userId, dateString }, { $set: day }, { upsert: true, returnDocument: 'after' });
+  }
 
-    return summary;
+  /**
+   * A saved day ready to show. Days saved before shifts were closed properly can hold more hours
+   * than anyone works in a day; those are worked out again for the screen, and the record is left as it is.
+   */
+  async fair(saved) {
+    if (!saved || (saved.totalWorkingMinutes || 0) <= 16 * 60) return saved;
+    const day = await this.compute({ userId: saved.userId?._id || saved.userId, dateString: saved.dateString });
+    return { ...saved, ...day };
   }
 }
 

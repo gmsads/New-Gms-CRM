@@ -165,7 +165,7 @@ async function record(link, payment, doc) {
     const left = order ? (order.grandTotal || 0) - (order.totalPaid || 0) : 0;
     done = (await recordPayment({
       orderId: String(link.order), amount, method: 'Razorpay', reference: payment.id, proofUrl: link.shortUrl || 'https://dashboard.razorpay.com/app/paymentlinks', proofType: 'Receipt',
-      paymentType: !order?.totalPaid && amount < left ? 'Advance' : amount >= left ? 'Final' : 'Partial', notes: `Paid online (${str(payment.method, 30) || 'Razorpay'})`,
+      paymentType: !order?.totalPaid && amount < left ? 'Advance' : amount >= left ? 'Final' : 'Partial', confirmExtra: true, notes: `Paid online (${str(payment.method, 30) || 'Razorpay'})`,
     }, { _id: link.createdBy, name: 'Razorpay', role: 'SYSTEM' })).payment;
     fresh = true;
   } else {

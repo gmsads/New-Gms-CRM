@@ -4,6 +4,7 @@
 // Stages: waiting -> scheduled -> onsite -> signoff -> done. "Delayed" is a flag on any stage.
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
+const jobTiming = require('../../services/jobTiming');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
 const { CLOSED, serviceOpen: inService, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
@@ -438,19 +439,21 @@ exports.getReports = async (req, res) => {
       ],
     }).select('orderNumber clientSnapshot lineItems deliveryDate').populate('lineItems.serviceWorkflow.serviceExecutiveId', 'name').lean();
     const byFitter = {}; const reasons = {}; const finished = [];
-    let onTime = 0; let days = 0; let timed = 0; let delays = 0;
+    let onTime = 0; let withDue = 0; let imported = 0; let days = 0; let timed = 0; let delays = 0;
     for (const o of orders) {
       o.lineItems.forEach((li) => {
         const sw = li.serviceWorkflow || {};
         const name = sw.serviceExecutiveId?.name || (sw.vendorId ? 'Vendor' : 'Labour team');
         (sw.delays || []).filter((d) => within(d.at)).forEach((d) => { delays++; reasons[d.reason || 'Other'] = (reasons[d.reason || 'Other'] || 0) + 1; });
         if (!within(sw.completedAt)) return;
+        if (!jobTiming.doneHere(sw)) { imported++; return; }
         const due = li.deliveryDate || o.deliveryDate;
-        const ok = !due || new Date(sw.completedAt) <= endOfDay(due);
+        const ok = jobTiming.onTime(sw.completedAt, due);
         const handed = (li.productionWorkflow?.auditLogs || []).filter((l) => l.action === 'Handed to service').slice(-1)[0]?.timestamp;
         const d = handed ? Math.max(0, (new Date(sw.completedAt) - new Date(handed)) / 864e5) : null;
-        const f = (byFitter[name] = byFitter[name] || { name, finished: 0, onTime: 0, days: 0, timed: 0, delays: 0 });
+        const f = (byFitter[name] = byFitter[name] || { name, finished: 0, onTime: 0, withDue: 0, days: 0, timed: 0, delays: 0 });
         f.finished++; if (ok) { f.onTime++; onTime++; }
+        if (ok !== null) { f.withDue++; withDue++; }
         if (d !== null) { f.days += d; f.timed++; days += d; timed++; }
         f.delays += (sw.delays || []).length;
         finished.push({ orderNumber: o.orderNumber, description: li.description, client: o.clientSnapshot?.company || o.clientSnapshot?.name || '', fitter: name, finishedAt: sw.completedAt, due, onTime: ok, days: d, acceptedBy: sw.clientConfirmation?.name || '' });
@@ -460,7 +463,7 @@ exports.getReports = async (req, res) => {
     res.json({
       success: true,
       data: {
-        from, to, finished: finished.length, onTime, delays, avgDays: timed ? days / timed : null,
+        from, to, finished: finished.length, onTime, withDue, imported, delays, avgDays: timed ? days / timed : null,
         reasons: Object.entries(reasons).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
         byFitter: Object.values(byFitter).map((f) => ({ ...f, avgDays: f.timed ? f.days / f.timed : null })).sort((a, b) => b.finished - a.finished),
         jobs: finished.slice(0, 200),

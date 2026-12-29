@@ -10,6 +10,7 @@ const DailySummary = require('../models/dailySummary.model');
 const LocationSegment = require('../models/locationSegment.model');
 const User = require('../../../domains/users/user.model'); // adjust path to User
 const routeAnalyzer = require('./routeAnalyzer.service');
+const workdaySummaryService = require('./workdaySummary.service');
 
 class AnalyticsService {
   /**
@@ -30,7 +31,7 @@ class AnalyticsService {
       .lean();
 
     const dateString = new Date().toISOString().split('T')[0];
-    const activeSessions = await WorkdaySession.find({ dateString }).lean();
+    const activeSessions = await WorkdaySession.find({ dateString }).sort({ loginTime: 1 }).lean();
     const sessionMap = new Map(activeSessions.map(s => [s.userId.toString(), s]));
 
     const liveData = users.map(u => {
@@ -55,9 +56,9 @@ class AnalyticsService {
         stopsCount = session.metrics?.numberOfStops || 0;
         workingMinutes = session.metrics?.totalWorkingMinutes || 0;
 
-        if (session.status === 'COMPLETED') {
+        if (session.status !== 'ACTIVE') {
           status = 'Shift Ended (Logged Out)';
-        } else if (session.status === 'ACTIVE') {
+        } else {
           const diffSec = lastSeen ? (Date.now() - new Date(lastSeen).getTime()) / 1000 : 9999;
           if (diffSec > 900) {
             status = 'Idle / Signal Lost (>15m)';
@@ -93,10 +94,10 @@ class AnalyticsService {
     if (!userId || !dateString) return null;
 
     const session = await WorkdaySession.findOne({ userId, dateString }).lean();
-    const summary = await DailySummary.findOne({ userId, dateString }).lean();
+    const summary = await workdaySummaryService.fair(await DailySummary.findOne({ userId, dateString }).lean());
     const events = await TimelineEvent.find({ userId, dateString }).sort({ timestamp: 1 }).lean();
     const stops = await StopHistory.find({ userId, dateString }).sort({ arrivalTime: 1 }).lean();
-    const playback = await routeAnalyzer.getRoutePlaybackData({ userId, dateString, sessionId: session?._id });
+    const playback = await routeAnalyzer.getRoutePlaybackData({ userId, dateString });
 
     return {
       session,
@@ -148,7 +149,7 @@ class AnalyticsService {
         .sort({ dateString: -1 })
         .limit(500)
         .lean();
-      return summaries.map(s => ({
+      return (await Promise.all(summaries.map((s) => workdaySummaryService.fair(s)))).map(s => ({
         employee: s.userId,
         date: s.dateString,
         clientMinutes: s.breakdownMinutes?.client || 0,
@@ -164,7 +165,7 @@ class AnalyticsService {
         .sort({ dateString: -1 })
         .limit(500)
         .lean();
-      return summaries;
+      return Promise.all(summaries.map((s) => workdaySummaryService.fair(s)));
     } else if (reportType === 'Route Replay Report') {
       const sessions = await WorkdaySession.find(query)
         .populate('userId', 'name email role department')

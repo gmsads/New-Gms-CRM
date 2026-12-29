@@ -4,6 +4,7 @@
 // Stages: queue -> printing -> qc -> ready -> handed (to service). "Delayed" is a flag on any stage.
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
+const jobTiming = require('../../services/jobTiming');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
 const MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'PRODUCTION_MANAGER', 'OPERATION_MANAGER'];
@@ -411,21 +412,23 @@ exports.getReports = async (req, res) => {
     }).select('orderNumber clientSnapshot lineItems deliveryDate').populate('lineItems.productionWorkflow.productionExecutiveId', 'name').lean();
     const within = (d) => d && new Date(d) >= from && new Date(d) <= to;
     const byExec = {}; const byDay = {}; const finished = [];
-    let started = 0; let reworks = 0; let onTime = 0; let hours = 0; let timed = 0;
+    let started = 0; let reworks = 0; let onTime = 0; let withDue = 0; let imported = 0; let hours = 0; let timed = 0;
     for (const o of orders) {
       o.lineItems.forEach((li) => {
         const pw = li.productionWorkflow || {};
+        if (!jobTiming.doneHere(pw)) { if (within(pw.actualCompletion)) imported++; return; }
         const who = pw.productionExecutiveId?.name || 'Not assigned';
-        const e = (byExec[who] = byExec[who] || { name: who, finished: 0, onTime: 0, reworks: 0, hours: 0, timed: 0 });
+        const e = (byExec[who] = byExec[who] || { name: who, finished: 0, onTime: 0, withDue: 0, reworks: 0, hours: 0, timed: 0 });
         if (within(pw.startedAt)) { started++; const k = new Date(pw.startedAt).toISOString().slice(0, 10); (byDay[k] = byDay[k] || { date: k, started: 0, finished: 0 }).started++; }
         const rw = (pw.reworkHistory || []).filter((r) => within(r.requestedAt)).length;
         reworks += rw; e.reworks += rw;
         if (!within(pw.actualCompletion)) return;
         const due = li.deliveryDate || o.deliveryDate;
-        const ok = !due || new Date(pw.actualCompletion) <= endOfDay(due);
+        const ok = jobTiming.onTime(pw.actualCompletion, due);
         const h = pw.startedAt ? Math.max(0, (new Date(pw.actualCompletion) - new Date(pw.startedAt)) / 36e5) : null;
         finished.push({ orderNumber: o.orderNumber, description: li.description, client: o.clientSnapshot?.company || o.clientSnapshot?.name || '', exec: who, finishedAt: pw.actualCompletion, due, onTime: ok, hours: h, reworks: pw.reworkCount || 0 });
         e.finished++; if (ok) { e.onTime++; onTime++; }
+        if (ok !== null) { e.withDue++; withDue++; }
         if (h !== null) { e.hours += h; e.timed++; hours += h; timed++; }
         const k = new Date(pw.actualCompletion).toISOString().slice(0, 10);
         (byDay[k] = byDay[k] || { date: k, started: 0, finished: 0 }).finished++;
@@ -435,7 +438,7 @@ exports.getReports = async (req, res) => {
     res.json({
       success: true,
       data: {
-        from, to, started, finished: finished.length, onTime, reworks,
+        from, to, started, finished: finished.length, onTime, withDue, imported, reworks,
         avgHours: timed ? hours / timed : null,
         byExec: Object.values(byExec).filter((e) => e.finished || e.reworks).map((e) => ({ ...e, avgHours: e.timed ? e.hours / e.timed : null })).sort((a, b) => b.finished - a.finished),
         byDay: Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date)),

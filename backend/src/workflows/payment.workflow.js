@@ -40,12 +40,6 @@ const recordPayment = async (data, user, session = null) => {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw Object.assign(new Error('Enter a payment amount greater than zero.'), { statusCode: 400 });
   }
-  const cleanProofUrl = await saveBase64ToFileIfDataUrl(proofUrl, 'payments/proofs');
-  // Managers open the proof link with window.open(); only web links and uploaded files are allowed.
-  if (cleanProofUrl && !isSafeLink(cleanProofUrl)) {
-    throw Object.assign(new Error('The payment proof must be an uploaded file or a web link.'), { statusCode: 400 });
-  }
-
   // Load order
   if (!require('mongoose').isValidObjectId(orderId)) throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
   const order = await Order.findById(orderId).session(session);
@@ -67,6 +61,25 @@ const recordPayment = async (data, user, session = null) => {
       new Error(`Cannot record payment. Order status is: ${order.status}`),
       { statusCode: 422 }
     );
+  }
+
+  // More than the order still owes is usually a typing mistake, so ask first. Payments waiting for
+  // verification count too. The person can still record it: clients do sometimes pay extra.
+  const waiting = order.paymentRecords.filter((p) => p.status === 'Pending').reduce((s, p) => s + p.amount, 0);
+  const left = Math.max(0, Math.round((balanceLeft - waiting) * 100) / 100);
+  const extra = Math.round((amount - left) * 100) / 100;
+  if (extra > 1 && String(data.confirmExtra) !== 'true') {
+    const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
+    throw Object.assign(
+      new Error(`This is ${inr(extra)} more than this order still owes (${inr(left)}${waiting ? `, after ${inr(waiting)} waiting for verification` : ''}).`),
+      { statusCode: 409, code: 'PAYMENT_OVER_BALANCE', data: { left, waiting, extra } }
+    );
+  }
+
+  const cleanProofUrl = await saveBase64ToFileIfDataUrl(proofUrl, 'payments/proofs');
+  // Managers open the proof link with window.open(); only web links and uploaded files are allowed.
+  if (cleanProofUrl && !isSafeLink(cleanProofUrl)) {
+    throw Object.assign(new Error('The payment proof must be an uploaded file or a web link.'), { statusCode: 400 });
   }
 
   // Create Payment document
@@ -101,7 +114,7 @@ const recordPayment = async (data, user, session = null) => {
 
   order.addTimelineEvent(
     'Payment Recorded',
-    `₹${amount} via ${method} — awaiting manager verification. Payment ID: ${payment.paymentNumber}`,
+    `₹${amount} via ${method} — awaiting manager verification. Payment ID: ${payment.paymentNumber}${extra > 1 ? `. ₹${extra} more than the order owed` : ''}`,
     user
   );
 

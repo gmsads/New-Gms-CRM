@@ -5,6 +5,7 @@ const Followup = require('../sales/followups/followup.model');
 const Appointment = require('../sales/appointments/appointment.model');
 const Order = require('../orders/order.model');
 const Payment = require('../payments/payment.model');
+const { moneyTotals } = require('../../services/orderAttention');
 const { normalizePhone, normalizeCompanyName } = require('../../utils/normalization');
 
 class Client360Service {
@@ -135,24 +136,9 @@ class Client360Service {
     const orders = await this.getOrdersByPhoneAndCompany(phone, activeCompanyFilter);
     const orderIds = orders.map(o => o._id);
     
-    // 2. Get payments for these specific orders
-    const payments = await Payment.find({ order: { $in: orderIds }, isDeleted: { $ne: true } }).lean();
-
-    let totalOrderValue = 0;
+    // 2. Money from the orders themselves: they hold every verified payment, imported ones too
     const totalOrders = orders.length;
-
-    orders.forEach(o => {
-      totalOrderValue += (o.totalAmount || o.grandTotal || 0);
-    });
-
-    let totalPaid = 0;
-    payments.forEach(p => {
-      if (['Completed', 'Approved', 'Success'].includes(p.status)) {
-        totalPaid += (p.amount || 0);
-      }
-    });
-
-    const outstanding = totalOrderValue - totalPaid;
+    const { value: totalOrderValue, received: totalPaid, due: outstanding } = await moneyTotals(Order, { _id: { $in: orderIds } });
 
     return {
       requiresBusinessSelection: false,

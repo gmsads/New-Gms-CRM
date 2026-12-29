@@ -7,6 +7,7 @@
  * back for changes), in the viewer's time zone, using the same Month / Year / Custom windows
  * as the Performance page.
  */
+const jobTiming = require('./jobTiming');
 const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
 const { periodWindow } = require('./performanceReport.service');
@@ -85,7 +86,7 @@ async function loadJobs(designerId) {
 // A job is late when it is still open after its due date, or was finished after it.
 const dueEnd = (due) => (due ? new Date(new Date(due).setHours(23, 59, 59, 999)) : null);
 const isLateOpen = (j, now) => !DONE.includes(j.status) && j.due && dueEnd(j.due) < now;
-const finishedOnTime = (j) => !j.due || new Date(j.completedAt) <= dueEnd(j.due);
+const finishedOnTime = (j) => jobTiming.onTime(j.completedAt, j.due);
 
 async function designStats({ designerId, period, tz = 'Asia/Kolkata' }) {
   const now = new Date();
@@ -98,6 +99,7 @@ async function designStats({ designerId, period, tz = 'Asia/Kolkata' }) {
   const completed = jobs.filter((j) => DONE.includes(j.status) && within(j.completedAt, win));
   const revisionSteps = jobs.flatMap((j) => j.history.filter((h) => h.status === 'Revision Requested' && within(h.at, win)).map((h) => ({ job: j, at: h.at })));
   const onTime = completed.filter(finishedOnTime);
+  const withDue = completed.filter((j) => j.due); // without a due date there is nothing to be on time for
   const firstTime = completed.filter((j) => j.revisionCount === 0);
   const turnaround = completed
     .map((j) => hours(j.startedAt || j.assignedAt, j.completedAt))
@@ -132,7 +134,8 @@ async function designStats({ designerId, period, tz = 'Asia/Kolkata' }) {
       completed: completed.length,
       revisions: revisionSteps.length,
       onTime: onTime.length,
-      onTimeRate: completed.length ? Math.round((onTime.length / completed.length) * 100) : null,
+      withDue: withDue.length,
+      onTimeRate: withDue.length ? Math.round((onTime.length / withDue.length) * 100) : null,
       firstTimeRate: completed.length ? Math.round((firstTime.length / completed.length) * 100) : null,
       avgTurnaroundHours: avgHours == null ? null : round1(avgHours),
       fastestHours: turnaround.length ? round1(Math.min(...turnaround)) : null,

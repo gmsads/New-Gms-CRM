@@ -224,6 +224,7 @@ export const useOrderFlow = (user, onSaved) => {
       setTimeout(() => setToastMsg(null), 3000);
       if (onSaved) onSaved();
     } catch (err) {
+      if (err.code === 'PAYMENT_OVER_BALANCE') return err.message; // the form asks before sending it again
       setToastMsg(err.message || 'Payment submission failed');
       setTimeout(() => setToastMsg(null), 4000);
     } finally {

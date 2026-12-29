@@ -27,13 +27,14 @@ class TimelineEngine {
       const dateString = timestamp.toISOString().split('T')[0];
 
       // 1. Get or auto-initialize active workday session if employee is logged in and working
-      let session = await workdaySessionService.getActiveSession(userId);
+      let session = await workdaySessionService.sessionFor(userId, timestamp);
+      if (session === false) return; // sent late, from a day that is already over
       if (!session) {
         // If ping came in but session not explicitly created today, auto-create one
         session = await workdaySessionService.onEmployeeLogin({
           _id: userId,
           role: pingDoc.role || 'FIELD_EXEC'
-        });
+        }, {}, timestamp);
         if (!session) return;
       }
 
@@ -55,6 +56,11 @@ class TimelineEngine {
       };
       if (pingDoc.batteryLevel) session.batteryAtEnd = pingDoc.batteryLevel;
       await session.save();
+
+      // The place the person was at ends when they set off, so the journey is not counted there too.
+      if (movement.isMoving && movement.distanceKm > 0.050) {
+        await LocationSegment.updateMany({ sessionId, endTime: null, segmentType: { $in: ['STOP', 'IDLE'] } }, { $set: { endTime: timestamp } });
+      }
 
       // 4. Run Stop Detection
       const stopResult = await stopDetector.processStopDetection({

@@ -32,7 +32,7 @@ exports.list = async (req, res) => {
     const filter = {};
 
     if (status && status !== 'All')             filter.status             = status;
-    if (paymentStatus && paymentStatus !== 'All')      filter.paymentStatus      = paymentStatus;
+    if (paymentStatus && paymentStatus !== 'All' && paymentStatus !== 'Extra') filter.paymentStatus = paymentStatus;
     if (designStatus && designStatus !== 'All')       filter.designStatus       = designStatus;
     if (verificationStatus && verificationStatus !== 'All') filter.verificationStatus = verificationStatus;
     if (orderType && orderType !== 'All')            filter.orderType          = { $regex: new RegExp(`^${escapeRegex(orderType)}$`, 'i') };
@@ -130,6 +130,7 @@ exports.list = async (req, res) => {
     }
     const group = orderGroups.groupConditions(req.query.clientGroup);
     if (group) and.push(...group);
+    if (paymentStatus === 'Extra') and.push({ $expr: attention.PAID_EXTRA }, { status: { $nin: attention.CANCELLED } });
     if (req.query.pay === 'received') filter.paymentStatus = { $in: ['Paid', 'Partial'] };
     if (req.query.pay === 'due') filter.paymentStatus = { $in: ['Unpaid', 'Partial', null] };
     if (req.query.live === 'true' && !filter.status) filter.status = { $nin: ['Cancelled', 'Canceled'] };
@@ -170,11 +171,7 @@ exports.list = async (req, res) => {
     // Money for every order that matches the filters, not only this page. Designers never see money.
     let totals = null;
     if (req.query.withTotals === 'true' && req.user.role !== 'DESIGNER') {
-      const [t] = await Order.aggregate([
-        { $match: Order.find(filter).cast(Order) },
-        { $group: { _id: null, value: { $sum: '$grandTotal' }, received: { $sum: '$totalPaid' } } },
-      ]);
-      totals = { value: t?.value || 0, received: t?.received || 0 };
+      totals = await attention.moneyTotals(Order, Order.find(filter).cast(Order));
     }
 
     // _id keeps orders of the same date in one fixed order, so no order repeats or goes missing between pages.
@@ -373,7 +370,7 @@ exports.bulkImport = async (req, res) => {
     const BATCH_SIZE = 25;
     for (let i = 0; i < records.length; i += BATCH_SIZE) await Promise.all(records.slice(i, i + BATCH_SIZE).map(save));
 
-    res.status(201).json({ success: true, successCount, failedCount: errors.length, errors, unknownExecutives: [...unknownExecutives] });
+    res.status(201).json({ success: true, successCount, failedCount: errors.length, errors, unknownExecutives: [...unknownExecutives], noGst: records.filter((r) => r.order.lineItems.every((i) => !i.gstRate)).length });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -963,7 +960,8 @@ exports.addPayment = async (req, res) => {
       proofType,
       reference,
       paymentType,
-      notes
+      notes,
+      confirmExtra: req.body.confirmExtra
     }, req.user);
 
     res.status(201).json({
@@ -972,7 +970,7 @@ exports.addPayment = async (req, res) => {
       data: { payment, order }
     });
   } catch (err) {
-    res.status(err.statusCode || 500).json({ success: false, message: err.message });
+    res.status(err.statusCode || 500).json({ success: false, message: err.message, code: err.code, data: err.data });
   }
 };
 

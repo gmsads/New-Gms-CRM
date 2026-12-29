@@ -79,7 +79,7 @@ export default function MyPerformance() {
                 </p>
               </div>
               <div className="grid gap-6 sm:grid-cols-3">
-                <Ring value={s.onTimeRate} tone="#46AF7E" label="On time" sub={s.completed ? `${s.onTime} of ${s.completed} by the due date` : 'Nothing finished yet'} />
+                <Ring value={s.onTimeRate} tone="#46AF7E" label="On time" sub={s.withDue ? `${s.onTime} of ${s.withDue} with a due date` : s.completed ? 'No due dates on these' : 'Nothing finished yet'} />
                 <Ring value={s.firstTimeRate} tone="#EDA52E" label="Right first time" sub={s.completed ? 'Approved with no changes' : 'Nothing finished yet'} />
                 <div className="flex items-center gap-4">
                   <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-white/10"><Timer className="h-8 w-8 text-ink-100" aria-hidden="true" /></div>
@@ -161,7 +161,7 @@ export default function MyPerformance() {
                       <span className="tabular-nums text-paper-600">{turnaround(j.hours)}</span>
                       <span className="text-paper-600">{j.revisionCount ? `${j.revisionCount} ${j.revisionCount === 1 ? 'change' : 'changes'}` : 'No changes'}</span>
                       <span className="tabular-nums text-paper-500">Done {shortDate(j.completedAt)}</span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${j.onTime ? 'bg-go-50 text-go-700 ring-go-100' : 'bg-stop-50 text-stop-700 ring-stop-100'}`}>{j.onTime ? 'On time' : 'Late'}</span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${j.onTime === null ? 'bg-paper-50 text-paper-600 ring-paper-200' : j.onTime ? 'bg-go-50 text-go-700 ring-go-100' : 'bg-stop-50 text-stop-700 ring-stop-100'}`}>{j.onTime === null ? 'No due date' : j.onTime ? 'On time' : 'Late'}</span>
                     </div>
                   </li>
                 ))}

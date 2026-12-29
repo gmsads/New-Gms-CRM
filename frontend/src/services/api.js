@@ -128,6 +128,7 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false, size = 1
   let totalFailed = 0;
   const allErrors = [];
   const unknownExecutives = new Set();
+  let noGst = 0;
   const extra = { merged: 0, alreadyThere: 0, reassigned: 0 };
 
   for (const chunk of chunks) {
@@ -138,6 +139,7 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false, size = 1
       for (const k of Object.keys(extra)) extra[k] += res[k] || 0;
       if (Array.isArray(res.errors)) allErrors.push(...res.errors);
       (res.unknownExecutives || []).forEach((n) => unknownExecutives.add(n));
+      noGst += res.noGst || 0;
     } else {
       throw new Error(res?.message || 'Bulk import failed on chunk');
     }
@@ -149,7 +151,8 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false, size = 1
     failedCount: totalFailed,
     errors: allErrors,
     ...extra,
-    unknownExecutives: [...unknownExecutives]
+    unknownExecutives: [...unknownExecutives],
+    noGst
   };
 };
 

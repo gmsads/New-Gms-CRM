@@ -135,7 +135,7 @@ export const OrderList = ({
   hideCompleted,
   hideVerification,
   totalCount,
-  totals, // { value, received } of every order matching the filters; without it the shown orders are added up
+  totals, // { value, received, due, extra, cancelled } of every order matching the filters; without it the shown orders are added up
   page, // with perPage and onPage: the server sends one page at a time
   perPage,
   onPage,
@@ -272,7 +272,7 @@ export const OrderList = ({
     ];
     const matchSearch = !search || searchTerms.some(v => String(v || '').toLowerCase().includes(search.toLowerCase()));
     const matchType = typeFilter === 'All' || String(o.orderType || '').toLowerCase() === String(typeFilter).toLowerCase();
-    const matchPayment = paymentFilter === 'All' || o.paymentStatus === paymentFilter;
+    const matchPayment = paymentFilter === 'All' || (paymentFilter === 'Extra' ? getOrderProgress(o).extra > 0 : o.paymentStatus === paymentFilter);
     let matchMonth = true;
     if (monthFilter !== 'All Months') {
       const oMonth = new Date(o.createdAt || o.date || new Date()).toLocaleString('default', { month: 'long' });
@@ -394,6 +394,7 @@ export const OrderList = ({
                 <option value="Unpaid">Unpaid (Pending)</option>
                 <option value="Partial">Partial</option>
                 <option value="Paid">Paid</option>
+                <option value="Extra">Paid extra</option>
                 <option value="Refunded">Refunded</option>
               </select>
             </div>
@@ -439,10 +440,12 @@ export const OrderList = ({
             <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold ring-1 ring-inset ring-white/20 whitespace-nowrap">{onPage ? totalCount : filteredOrders.length} order{(onPage ? totalCount : filteredOrders.length) === 1 ? '' : 's'}</span>
           </div>
           {(() => {
-            const sumTotal = totals ? totals.value : filteredOrders.reduce((s, o) => s + (o.grandTotal || o.amount || 0), 0);
-            const sumPaid = totals ? totals.received : filteredOrders.reduce((s, o) => s + (o.totalPaid || 0), 0);
-            const sumDue = Math.max(0, sumTotal - sumPaid);
-            const pct = sumTotal > 0 ? Math.min(100, Math.round((sumPaid / sumTotal) * 100)) : 0;
+            const live = totals ? [] : filteredOrders.filter((o) => o.status !== 'Cancelled').map(getOrderProgress);
+            const add = (key) => (totals ? totals[key] || 0 : live.reduce((s, o) => s + o[key], 0));
+            const [sumTotal, sumPaid, sumDue] = totals ? [add('value'), add('received'), add('due')] : [add('total'), add('paid'), add('due')];
+            const sumExtra = add('extra');
+            const cancelled = totals ? totals.cancelled || 0 : filteredOrders.length - live.length;
+            const pct = sumTotal > 0 ? Math.max(0, Math.min(100, Math.round(((sumTotal - sumDue) / sumTotal) * 100))) : 0;
             return (
               <>
                 <dl className="mt-3 grid grid-cols-3 gap-2 sm:gap-6">
@@ -454,6 +457,13 @@ export const OrderList = ({
                   <div className="h-full rounded-full bg-go-400" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-1 text-[10px] text-ink-200">{pct}% collected</p>
+                {sumExtra > 1 && (
+                  <p className="mt-2 text-xs text-white">
+                    Received includes ₹{Math.round(sumExtra).toLocaleString('en-IN')} paid above the order value.
+                    {!compact && paymentFilter !== 'Extra' && <button type="button" onClick={() => setPaymentFilter('Extra')} className="ml-1.5 inline-flex min-h-8 items-center font-semibold underline underline-offset-2 print:hidden">See these orders</button>}
+                  </p>
+                )}
+                {cancelled > 0 && <p className="mt-1 text-xs text-ink-200">{cancelled} cancelled {cancelled === 1 ? 'order is' : 'orders are'} not counted in these amounts.</p>}
               </>
             );
           })()}
@@ -3214,6 +3224,7 @@ export const PaymentUploadModal = ({ order, onClose, onSubmit }) => {
   const [formData, setFormData] = useState({ amount: '', method: 'UPI', proofFile: null, proofUrl: '', reference: '', paymentType: 'Partial', notes: '' });
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [over, setOver] = useState(null); // the server's question when this is more than the order owes
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -3233,7 +3244,7 @@ export const PaymentUploadModal = ({ order, onClose, onSubmit }) => {
     }
     setLoading(true);
     try {
-      await onSubmit(formData);
+      setOver(await onSubmit(over ? { ...formData, confirmExtra: true } : formData) || null);
     } finally {
       setLoading(false);
     }
@@ -3266,7 +3277,7 @@ export const PaymentUploadModal = ({ order, onClose, onSubmit }) => {
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2">
               <label className="text-[10px] font-black uppercase text-slate-400 mb-1.5 block">Amount Collected (₹) *</label>
-              <input type="number" required value={formData.amount} onChange={e => setFormData({...formData, amount: e.target.value})} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold outline-none" />
+              <input type="number" required value={formData.amount} onChange={e => { setFormData({...formData, amount: e.target.value}); setOver(null); }} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold outline-none" />
             </div>
             <div>
               <label className="text-[10px] font-black uppercase text-slate-400 mb-1.5 block">Method *</label>
@@ -3330,9 +3341,15 @@ export const PaymentUploadModal = ({ order, onClose, onSubmit }) => {
             </div>
           </div>
           </div>
+          {over && (
+            <div role="alert" className="flex shrink-0 items-start gap-2 border-t border-gold-200 bg-gold-50 px-6 py-3 text-sm text-gold-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p>{over} Correct the amount above, or record it if the client really paid this much.</p>
+            </div>
+          )}
           <div className="p-6 border-t flex gap-3 shrink-0 bg-slate-50">
             <button type="button" onClick={onClose} className="flex-1 h-12 rounded-xl border bg-white text-sm font-bold hover:bg-slate-100 transition-colors">Cancel</button>
-            <button type="submit" disabled={loading} className="flex-[2] h-12 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors">{loading ? 'Uploading & Submitting...' : 'Submit Collection'}</button>
+            <button type="submit" disabled={loading} className="flex-[2] h-12 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors">{loading ? 'Uploading & Submitting...' : over ? 'Yes, record the extra' : 'Submit Collection'}</button>
           </div>
         </form>
       </div>
