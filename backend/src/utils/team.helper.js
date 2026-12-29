@@ -68,3 +68,16 @@ exports.getManagedUserIds = async (user) => {
   const more = await User.find({ $or: or }).select('_id').lean();
   return [...new Set([...ids.map(String), ...more.map((r) => String(r._id))])];
 };
+
+/**
+ * Whose clients a user may open: their team, and for a branch head everyone based at their
+ * branch, people who have left included, so their clients don't disappear. null means everyone.
+ */
+exports.getClientUserIds = async (user) => {
+  const ids = await exports.getAccessibleUserIds(user);
+  if (!ids || user.role !== 'BRANCH_HEAD' || !user.homeBranch) return ids;
+  const User = require('../domains/users/user.model');
+  const staff = await User.find({ homeBranch: user.homeBranch._id || user.homeBranch, isDeleted: { $in: [true, false, null] } })
+    .setOptions({ includeDeleted: true }).select('_id').lean();
+  return [...new Set([...ids.map(String), ...staff.map((s) => String(s._id))])];
+};

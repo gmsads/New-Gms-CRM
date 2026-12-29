@@ -182,7 +182,7 @@ const Client360Ledger = () => {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap py-3 px-6 text-sm font-medium border-b-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap py-3 px-6 text-sm font-medium border-b-2 transition-colors ${
               activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
             }`}
           >

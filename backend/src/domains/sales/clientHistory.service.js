@@ -4,7 +4,7 @@
  * quotations, orders and payments, merged into one newest-first history plus money totals.
  *
  * Visibility: full-access roles see any client. Everyone else sees a client only when someone
- * they can see (themselves or their team) owns or created one of that client's records.
+ * they can see (themselves, their team, or a branch head's branch) owns or created one of that client's records.
  */
 const Client = require('./client.model');
 const Prospect = require('./prospects/prospect.model');
@@ -17,9 +17,11 @@ const Lead = require('../telecrm/models/lead.model');
 const LeadCall = require('../telecrm/models/leadCall.model');
 const { connected: isConnected, talk: talkOf, tenDigits } = require('../telecrm/services/callRules');
 const LeadFollowup = require('../telecrm/models/leadFollowup.model');
-const { getAccessibleUserIds } = require('../../utils/team.helper');
+const { getClientUserIds } = require('../../utils/team.helper');
 
 const LIVE = { isDeleted: { $ne: true } };
+// Who handled a record, people who have left included: their clients still belong to the team and branch.
+const staff = (path) => ({ path, select: 'name', match: { isDeleted: { $in: [true, false, null] } }, options: { includeDeleted: true } });
 const idOf = (v) => (v && (v._id || v)) ? String(v._id || v) : null;
 const nameOf = (v) => (v && typeof v === 'object' ? v.name : null) || null;
 const num = (v) => Number(v) || 0;
@@ -40,10 +42,10 @@ async function getClientHistory(rawPhone, user) {
 
   const [clients, prospects, leads, apptsByPhone, ordersByPhone] = await Promise.all([
     Client.find({ ...LIVE, ...phoneOr('phone') }).lean(),
-    Prospect.find({ ...LIVE, $or: [phoneOr('phone'), phoneOr('alternateMobile')] }).populate('assignedTo', 'name').populate('createdBy', 'name').lean(),
-    Lead.find({ ...LIVE, ...phoneOr('phone') }).populate('assignedEmployee', 'name').populate('createdBy', 'name').lean(),
-    Appointment.find({ ...LIVE, ...phoneOr('phone') }).populate('assignedTo', 'name').populate('createdBy', 'name').lean(),
-    Order.find({ ...LIVE, ...phoneOr('clientSnapshot.phone') }).populate('salesExec', 'name').lean(),
+    Prospect.find({ ...LIVE, $or: [phoneOr('phone'), phoneOr('alternateMobile')] }).populate(staff('assignedTo')).populate(staff('createdBy')).lean(),
+    Lead.find({ ...LIVE, ...phoneOr('phone') }).populate(staff('assignedEmployee')).populate(staff('createdBy')).lean(),
+    Appointment.find({ ...LIVE, ...phoneOr('phone') }).populate(staff('assignedTo')).populate(staff('createdBy')).lean(),
+    Order.find({ ...LIVE, ...phoneOr('clientSnapshot.phone') }).populate(staff('salesExec')).lean(),
   ]);
 
   const prospectIds = prospects.map((p) => p._id);
@@ -51,9 +53,9 @@ async function getClientHistory(rawPhone, user) {
   const leadIds = leads.map((l) => l._id);
 
   const [moreOrders, moreAppts, quotations, followups, calls, leadFollowups] = await Promise.all([
-    Order.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate('salesExec', 'name').lean(),
-    Appointment.find({ ...LIVE, prospect: { $in: prospectIds } }).populate('assignedTo', 'name').populate('createdBy', 'name').lean(),
-    Quotation.find({ ...LIVE, prospect: { $in: prospectIds } }).populate('executive', 'name').lean(),
+    Order.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate(staff('salesExec')).lean(),
+    Appointment.find({ ...LIVE, prospect: { $in: prospectIds } }).populate(staff('assignedTo')).populate(staff('createdBy')).lean(),
+    Quotation.find({ ...LIVE, prospect: { $in: prospectIds } }).populate(staff('executive')).lean(),
     Followup.find({ ...LIVE, $or: [{ prospect: { $in: prospectIds } }, { client: { $in: clientIds } }] }).populate('performedBy', 'name').lean(),
     LeadCall.find({ $or: [{ leadId: { $in: leadIds } }, { prospectId: { $in: prospectIds } }, ...(tenDigits(phone) ? [{ phone10: tenDigits(phone) }] : [])] }).lean(),
     LeadFollowup.find({ leadId: { $in: leadIds } }).lean(),
@@ -70,7 +72,7 @@ async function getClientHistory(rawPhone, user) {
   if (!found) return { status: 404, message: 'No records for this number yet.' };
 
   // ── Who may see this client ────────────────────────────────────────────
-  const ids = await getAccessibleUserIds(user);
+  const ids = await getClientUserIds(user);
   if (ids) {
     const mine = new Set(ids.map(String));
     const owners = [
