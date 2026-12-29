@@ -178,13 +178,17 @@ export const TeamCard = ({ people, canOrders, onPick, className = '' }) => {
 
 /* ── Targets: each one on its own, never added up (monthly and yearly ones overlap) ─ */
 const MONEY_TARGETS = ['Revenue Target', 'Collection Target'];
-export const TargetsCard = ({ targets, own, className = '' }) => {
-  const rows = targets.map((t) => ({ ...t, pct: t.targetValue > 0 ? Math.round((t.achievedValue / t.targetValue) * 100) : 0 }));
+// The manager's own live targets have their own panel on top of the page (MyTargets), so this lists
+// the team's, or in the Own view only their targets that have already ended.
+export const TargetsCard = ({ targets, own, me, className = '' }) => {
+  const day0 = new Date().setHours(0, 0, 0, 0);
+  const rows = targets.filter((t) => (own ? new Date(t.endDate) < day0 : t.employeeId !== me)).map((t) => ({ ...t, pct: t.targetValue > 0 ? Math.round((t.achievedValue / t.targetValue) * 100) : 0 }));
   const show = (t, v) => (MONEY_TARGETS.includes(t.type) ? inr(v) : num(v));
   const day = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (own && !rows.length) return null;
   return (
-    <Card className={className} icon={Target} tint={C.green} title={own ? 'Your targets' : 'Team targets'} subtitle="Targets running in this period">
-      {!rows.length ? <Empty>{own ? 'No target has been set for you in this period.' : 'No targets have been set for your team in this period.'}</Empty> : (
+    <Card className={className} icon={Target} tint={C.green} title={own ? 'Your past targets' : 'Team targets'} subtitle={own ? 'Ended, from this period' : 'Targets running in this period'}>
+      {!rows.length ? <Empty>No targets have been set for your team in this period.</Empty> : (
         <ul className="space-y-3">
           {rows.slice(0, 6).map((t) => (
             <li key={t.id} className="flex items-center gap-3">

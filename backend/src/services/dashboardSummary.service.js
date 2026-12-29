@@ -332,6 +332,7 @@ exports.getSidebarBadges = async (user) => {
 // accessible team (getAccessibleUserIds); full-access roles see every sales role.
 const User = require('../domains/users/user.model');
 const Target = require('../domains/targets/target.model');
+const { withLiveProgress } = require('./targetProgress.service');
 
 const SALES_PEOPLE = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 const APPT_MET = ['SALE_CONFIRMED', 'LOST', 'FOLLOWUP_REQUIRED'];
@@ -416,18 +417,8 @@ exports.getTeamPerformance = async (user, q = {}) => {
     }).select('title targetType period startDate endDate targetValue achievedValue status employee').sort({ endDate: 1 }).lean(),
   ]);
 
-  // Revenue targets track live order value inside their own window, as /api/targets does.
-  if (s.canOrders) {
-    await Promise.all(targets.filter((t) => t.targetType === 'Revenue Target').map(async (t) => {
-      const [r] = await Order.aggregate([
-        { $match: { salesExec: t.employee, ...notCancelled } },
-        { $addFields: { _d: ORDER_DATE } },
-        { $match: { _d: range(t.startDate, t.endDate) } },
-        { $group: { _id: null, total: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
-      ]);
-      t.achievedValue = Math.max(t.achievedValue || 0, r?.total || 0);
-    }));
-  }
+  // The same live figures the person sees; sales only for viewers who may see order money.
+  await Promise.all(targets.filter((t) => s.canOrders || !['Revenue Target', 'Collection Target'].includes(t.targetType)).map(withLiveProgress));
 
   const byId = (rows) => new Map(rows.map((r) => [String(r._id), r]));
   const O = byId(orderRows); const P = byId(prospectRows); const A = byId(apptRows);

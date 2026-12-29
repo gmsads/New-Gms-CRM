@@ -508,10 +508,9 @@ exports.getDailyReports = async (req, res) => {
 exports.fieldSummary = async (req, res) => {
   try {
     const mongoose = require('mongoose');
-    const Target = require('../../domains/targets/target.model');
     const Appointment = require('../../domains/sales/appointments/appointment.model');
     const Order = require('../../domains/orders/order.model');
-    const { withLiveProgress } = require('./target.controller');
+    const { currentTargets } = require('../../services/targetProgress.service');
     const emp = req.query.employee || String(req.user._id);
     if (!mongoose.isValidObjectId(emp) || !inScope(await visitScope(req.user), emp)) {
       return res.status(403).json({ success: false, message: 'You can only see your own team.' });
@@ -534,8 +533,7 @@ exports.fieldSummary = async (req, res) => {
       Visit.find({ assignedTo: emp, status: notCancelled, $or: [{ scheduledDate: { $gte: dayStart, $lt: dayEnd } }, { 'checkIn.time': { $gte: dayStart, $lt: dayEnd } }] })
         .select('title clientName businessName location status scheduledDate scheduledTimeSlot purpose createdAt checkIn.time checkOut.time mediaUploads prospect').sort({ scheduledDate: 1 }).lean(),
       Visit.countDocuments({ assignedTo: emp, ...madeBetween(monthStart, monthEnd) }),
-      Target.find({ employee: emp, status: { $nin: ['Expired', 'Missed'] }, endDate: { $gte: dayStart } })
-        .populate('assignedBy', 'name role').sort({ endDate: 1 }).limit(10).lean(),
+      currentTargets(emp),
       Appointment.countDocuments({ assignedTo: emp, date: { $gte: dayStart }, status: { $in: ['PENDING', 'SCHEDULED', 'RESCHEDULED', 'IN_PROGRESS'] } }),
       Appointment.find({ assignedTo: emp, date: { $gte: dayStart, $lt: dayEnd } })
         .select('businessName contactPerson phone date time venue status meetingType createdBy')
@@ -548,7 +546,6 @@ exports.fieldSummary = async (req, res) => {
         .select('orderNumber clientSnapshot.name clientSnapshot.company grandTotal fieldShare status createdAt salesExec')
         .populate('salesExec', 'name').sort({ createdAt: -1 }).limit(50).lean(),
     ]);
-    const live = await Promise.all(targets.map(withLiveProgress));
     const count = (s) => todayVisits.filter((v) => s.includes(v.status)).length;
     const st = Object.fromEntries(apptStatus.map((r) => [r._id, r.n]));
     const sum = (keys) => keys.reduce((a, k) => a + (st[k] || 0), 0);
@@ -598,7 +595,7 @@ exports.fieldSummary = async (req, res) => {
           },
         },
         appointmentsUpcoming: apptsUpcoming,
-        targets: live,
+        targets: targets.filter((t) => t.started),
       },
     });
   } catch (err) {

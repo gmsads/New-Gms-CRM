@@ -2,11 +2,7 @@ const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const Target = require('../../domains/targets/target.model');
 const User = require('../../domains/users/user.model');
-const Order = require('../../domains/orders/order.model');
-const Visit = require('../../domains/field/visits/visit.model');
-const { madeBetween } = require('../../domains/field/visits/visitRules');
-const { creditedSales } = require('../../services/fieldCredit.service');
-const Appointment = require('../../domains/sales/appointments/appointment.model');
+const { withLiveProgress, myTargets, syncMonthBox } = require('../../services/targetProgress.service');
 const { getManagedUserIds } = require('../../utils/team.helper');
 
 // Who sees and manages whose targets. Executives see only their own. Everyone else
@@ -63,6 +59,7 @@ exports.assignTarget = async (req, res) => {
     });
 
     await target.save();
+    await syncMonthBox(target);
     res.status(201).json({ success: true, data: target, message: 'Target assigned successfully.' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -101,6 +98,7 @@ exports.updateTarget = async (req, res) => {
     });
 
     await target.save();
+    await syncMonthBox(target);
     res.json({ success: true, data: target, message: 'Target updated successfully.' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -141,27 +139,14 @@ exports.updateProgress = async (req, res) => {
   }
 };
 
-// Visits and appointments that count as done for a target.
-const APPT_DONE = ['SALE_CONFIRMED', 'LOST', 'FOLLOWUP_REQUIRED', 'CLIENT_NOT_AVAILABLE'];
-
-// Work out what the person has actually done in the target's dates, so nobody has to
-// type progress in by hand. A manual figure still wins if it is higher.
-async function withLiveProgress(target) {
-  const emp = target.employee?._id || target.employee;
-  if (!emp) return target;
-  const range = { $gte: target.startDate, $lte: target.endDate };
-  let actual = null;
-  if (target.targetType === 'Revenue Target') {
-    // Orders closed with a field executive are shared (see fieldCredit.service).
-    actual = await creditedSales(emp, target.startDate, target.endDate);
-  } else if (target.targetType === 'Client Visits Target') {
-    actual = await Visit.countDocuments({ assignedTo: emp, ...madeBetween(target.startDate, new Date(new Date(target.endDate).getTime() + 1)) });
-  } else if (target.targetType === 'Appointments Target') {
-    actual = await Appointment.countDocuments({ assignedTo: emp, status: { $in: APPT_DONE }, updatedAt: range });
+// My own targets for my dashboard: running now and still to start.
+exports.mine = async (req, res) => {
+  try {
+    res.json({ success: true, data: await myTargets(req.user._id) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
   }
-  if (actual !== null) target.achievedValue = Math.max(target.achievedValue || 0, actual);
-  return target;
-}
+};
 
 // List targets with advanced filtering and RBAC
 exports.listTargets = async (req, res) => {
@@ -306,5 +291,3 @@ exports.getAnalytics = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
-
-exports.withLiveProgress = withLiveProgress;

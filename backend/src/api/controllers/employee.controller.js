@@ -6,6 +6,9 @@ const User = require('../../domains/users/user.model');
 const Approval = require('../../domains/hr/approval.model');
 const Notification = require('../../domains/hr/notification.model');
 const { createAuditLog } = require('../../guards/audit.helper');
+const { getManagedUserIds } = require('../../utils/team.helper');
+const { setMonthSales } = require('../../services/targetProgress.service');
+const { dayKey } = require('../../domains/targets/targetDates');
 
 // ── Helper: notify admins ────────────────────────────────────────
 const notifyAdmins = async (type, title, message, relatedEntity) => {
@@ -403,8 +406,10 @@ exports.resetEmployeePassword = async (req, res) => {
 // ── PATCH /api/employees/:id/target ──────────────────────────────────────────
 exports.updateTarget = async (req, res) => {
   try {
-    const { target, month } = req.body;
-    if (target === undefined) return res.status(400).json({ message: 'Target value is required.' });
+    const value = Number(req.body.target);
+    const month = req.body.month || dayKey(new Date()).slice(0, 7);
+    if (req.body.target === undefined || req.body.target === '' || !Number.isFinite(value) || value < 0) return res.status(400).json({ message: 'Enter the target amount.' });
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ message: 'Choose a valid month.' });
 
     // Permissions check
     const allowedRoles = ['ADMIN', 'MD_CEO', 'SALES_MANAGER'];
@@ -415,9 +420,15 @@ exports.updateTarget = async (req, res) => {
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found.' });
 
+    const scope = await getManagedUserIds(req.user);
+    if (scope && !scope.includes(String(employee._id))) {
+      return res.status(403).json({ message: 'You can only assign targets to people on your team.' });
+    }
+
+    await setMonthSales(employee, value, month, req.user);
     const previousTarget = employee.monthlyTarget;
-    employee.monthlyTarget = Number(target);
-    if (month) employee.targetMonth = month;
+    employee.monthlyTarget = value;
+    employee.targetMonth = month;
     employee.lastModifiedBy = req.user._id;
     await employee.save();
 
@@ -425,13 +436,13 @@ exports.updateTarget = async (req, res) => {
       action: 'TARGET_ASSIGNED', performedBy: req.user,
       targetEmployee: employee,
       previousValue: { monthlyTarget: previousTarget },
-      newValue: { monthlyTarget: target, targetMonth: month },
+      newValue: { monthlyTarget: value, targetMonth: month },
       req,
     });
 
-    res.json({ success: true, message: `Target of ₹${target} assigned to ${employee.name}.`, employee });
+    res.json({ success: true, message: `Target of ₹${value} assigned to ${employee.name}.`, employee });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 };
 

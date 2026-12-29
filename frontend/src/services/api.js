@@ -263,6 +263,7 @@ export const analyticsApi = {
 };
 
 export const targetApi = {
+  mine:           (token)           => api.get('/targets/mine', token),
   list:           (params, token)   => api.get(`/targets?${new URLSearchParams(params)}`, token),
   analytics:      (params, token)   => api.get(`/targets/analytics?${new URLSearchParams(params)}`, token),
   assign:         (data, token)     => api.post('/targets', data, token),

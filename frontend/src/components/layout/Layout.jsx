@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
@@ -8,6 +8,10 @@ import ClientLedgerHost from '../clientLedger/ClientLedgerHost';
 import CallHost from '../../modules/calls/CallHost';
 import CallDock from '../../modules/calls/CallDock';
 import CheckInBar from './CheckInBar';
+import MyTargets from '../dashboard/MyTargets';
+
+// Home pages of the job roles. The shared dashboard places the targets itself.
+const JOB_HOMES = ['/design', '/production/manager', '/production/executive', '/service/manager/overview', '/service/executive', '/hr/dashboard', '/it'];
 
 const PageLoader = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[400px]">
@@ -20,6 +24,7 @@ const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { refreshProfile, user } = useAuth();
   const mainRef = useRef(null);
+  const { pathname } = useLocation();
   const staff = !['AGENT', 'VENDOR', 'CLIENT'].includes(user?.role);
   useTableCards(mainRef);
 
@@ -42,6 +47,7 @@ const Layout = () => {
             <Suspense fallback={<PageLoader />}>
               {/* Marks today's attendance from the person's location when they log in */}
               <CheckInBar />
+              {JOB_HOMES.includes(pathname.replace(/\/+$/, '')) && <MyTargets className="mx-auto mb-5 max-w-7xl" />}
               <div className="page-slot w-full min-w-0 block">
                 <Outlet />
               </div>

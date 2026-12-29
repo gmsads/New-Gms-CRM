@@ -8,6 +8,7 @@ router.use(protect);
 
 // Analytics & Dashboard (Place specific routes before generic /:id routes)
 router.get('/analytics', targetController.getAnalytics);
+router.get('/mine', targetController.mine);
 
 // Core CRUD
 router.post('/', targetController.assignTarget);

@@ -3,9 +3,9 @@ import DrillCalendar from '../components/ui/DrillCalendar';
 import { FIRST_YEAR } from '../utils/years';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { analyticsApi, targetApi, approvalApi, paymentApi } from '../services/api';
+import { analyticsApi, approvalApi, paymentApi } from '../services/api';
 import { formatINRConcise } from '../utils/numberFormatters';
-import { IndianRupee, ShoppingBag, Wallet, Hourglass, Users, CalendarCheck, Target, Inbox, ShieldCheck, Truck, ClipboardCheck, PhoneCall, Trophy } from 'lucide-react';
+import { IndianRupee, ShoppingBag, Wallet, Hourglass, Users, CalendarCheck, Inbox, ShieldCheck, Truck, ClipboardCheck, PhoneCall, Trophy } from 'lucide-react';
 import { ResponsivePage, EmptyState, SkeletonLoader } from '../components/ui/ResponsiveComponents';
 import { FunnelCard } from '../components/ui/dashCharts';
 import {
@@ -13,6 +13,7 @@ import {
   ClientMixCard, AppointmentsCard, TopPeopleCard, ProspectsCard,
 } from '../modules/admin/components/AdminCharts';
 import FieldVisitsCard from '../modules/field/FieldVisitsCard';
+import MyTargets from '../components/dashboard/MyTargets';
 import FieldTodayPanel from '../components/widgets/FieldTodayPanel';
 import { Board, BoardHeader, BoardError, NoTeamNote, WorkCard, TeamCard, TargetsCard, NextCard } from '../components/dashboard/ManagerBoard';
 import useDashScope from '../hooks/useDashScope';
@@ -35,7 +36,6 @@ const EMPTY_SUMMARY = { orders: [], products: [], orderTrend: [], prospects: [],
 const sumCount = (rows) => rows.reduce((s, r) => s + (r.count || 0), 0);
 const countWhere = (rows, pred) => rows.reduce((s, r) => s + (pred(r) ? (r.count || 0) : 0), 0);
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const MONEY_TARGETS = ['Revenue Target', 'Collection Target'];
 const CANCELLED = ['Cancelled', 'Canceled'];
 // Who gets the "Needs your attention" card, and which counts each role may ask for
 // (the same roles the sidebar uses for its approval and payment badges).
@@ -106,7 +106,6 @@ const UnifiedDashboard = () => {
   const [result, setResult] = useState({ key: undefined, summary: EMPTY_SUMMARY, board: null, error: '' });
   const [attempt, setAttempt] = useState(0);
   const summary = result.summary;
-  const [userTarget, setUserTarget] = useState(null);
 
   const now = new Date();
   const currentYear = now.getFullYear();
@@ -161,19 +160,6 @@ const UnifiedDashboard = () => {
     const len = upTo - period.from;
     return { from: new Date(period.from - len), to: new Date(period.from), upTo, label: 'vs the period just before' };
   }, [filterType, period]);
-
-  useEffect(() => {
-    if (roleHome || switches || !user?.token) return;
-    targetApi.list({ limit: 10, employee: user._id }, user.token).catch(() => ({ data: [] })).then((res) => {
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      const live = (res?.data || []).filter((t) => {
-        if (t.status !== 'Pending' && t.status !== 'In Progress') return false;
-        if (t.endDate) { const e = new Date(t.endDate); e.setHours(23, 59, 59, 999); if (e < today) return false; }
-        return true;
-      });
-      setUserTarget(live.find((t) => MONEY_TARGETS.includes(t.targetType)) || live[0] || null);
-    });
-  }, [roleHome, switches, user?.token, user?._id]);
 
   // Responses from an older period are dropped, so fast filter changes can't overwrite newer numbers.
   const summaryReq = useRef(0);
@@ -319,9 +305,6 @@ const UnifiedDashboard = () => {
 
   const hasAnyData = switches || summary.orders.length > 0 || prospects.length > 0 || appts.length > 0;
 
-  const fmtTarget = (v) => (MONEY_TARGETS.includes(userTarget?.targetType) ? formatINRConcise(v || 0) : Math.round(v || 0).toLocaleString('en-IN'));
-  const targetPct = userTarget?.targetValue > 0 ? Math.min(100, Math.round((userTarget.achievedValue / userTarget.targetValue) * 100)) : 0;
-
   // Change vs the comparison window; the current side stops today, as the window does.
   const before = sumRange(compare.from, compare.to);
   const change = (now, then) => (filterType === 'all' ? null : { pct: then > 0 ? Math.round(((now - then) / then) * 100) : null });
@@ -334,9 +317,7 @@ const UnifiedDashboard = () => {
     { key: 'got', label: 'Money received', value: formatINRConcise(received), note: `${revenue ? Math.round((received / revenue) * 100) : 0}% of order value`, change: change(received, before.revenue - before.due), ring: revenue ? Math.round((received / revenue) * 100) : 0, ringLabel: 'Collected', icon: Wallet, tint: '#16A34A', onClick: () => go('/orders', { pay: 'received', live: 'true' }, period, 'Money received') },
     { key: 'due', label: 'Money pending', value: formatINRConcise(pending), note: `${revenue ? Math.round((pending / revenue) * 100) : 0}% of order value · ${payCounts.partial + payCounts.unpaid} orders`, ring: revenue ? Math.round((pending / revenue) * 100) : 0, ringLabel: 'Pending', icon: Hourglass, tint: '#E6338F', onClick: () => go('/orders', { pay: 'due', live: 'true' }, period, 'Money pending') },
     { key: 'pro', label: 'Prospects', value: prospectTotal.toLocaleString('en-IN'), note: `${won} won · ${prospectTotal ? Math.round((won / prospectTotal) * 100) : 0}% win rate`, ring: prospectTotal ? Math.round((won / prospectTotal) * 100) : 0, ringLabel: 'Win rate', icon: Users, tint: '#7C6CF0', onClick: () => go('/prospects', {}, period, 'Prospects') },
-    userTarget && !switches
-      ? { key: 'tgt', label: isExec ? 'Your target' : 'Target', value: `${targetPct}%`, note: `${fmtTarget(userTarget.achievedValue)} of ${fmtTarget(userTarget.targetValue)} reached`, ring: Math.min(100, targetPct || 0), ringLabel: 'Target reached', icon: Target, tint: '#0891B2' }
-      : { key: 'apt', label: 'Appointments', value: apptTotal.toLocaleString('en-IN'), note: `${apptParts[0].value} done · ${apptParts[1].value} pending`, ring: apptTotal ? Math.round((apptParts[0].value / apptTotal) * 100) : 0, ringLabel: 'Done', icon: CalendarCheck, tint: '#0891B2', onClick: () => go('/appointments', {}, period, 'Appointments') },
+    { key: 'apt', label: 'Appointments', value: apptTotal.toLocaleString('en-IN'), note: `${apptParts[0].value} done · ${apptParts[1].value} pending`, ring: apptTotal ? Math.round((apptParts[0].value / apptTotal) * 100) : 0, ringLabel: 'Done', icon: CalendarCheck, tint: '#0891B2', onClick: () => go('/appointments', {}, period, 'Appointments') },
   ];
 
   // As of today: links carry no period, only the "needs attention" filter.
@@ -411,6 +392,8 @@ const UnifiedDashboard = () => {
         </header>
       )}
 
+      <MyTargets showEmpty={isExec || SALES_MANAGERS.includes(role)} />
+
       {user?.role === 'FIELD_EXEC' && <FieldTodayPanel from={period.from.toISOString()} to={period.to.toISOString()} label={periodText} />}
 
       {(switches || ['ADMIN', 'MD_CEO', 'CEO', 'COO'].includes(role)) && <FieldVisitsCard person={own ? user?._id : undefined} />}
@@ -439,7 +422,7 @@ const UnifiedDashboard = () => {
               <WorkCard className="xl:col-span-2" title={own ? 'What you did' : 'What your team did'} subtitle={`Work recorded ${periodText}`} items={salesWork(totals)} latest={board.latest} showWho={team}
                 emptyText={own ? 'Nothing recorded in this period yet. Calls, follow-ups, meetings and orders appear here as you do them.' : 'Your team has nothing recorded in this period yet.'} />
               <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-1 content-start min-w-0">
-                <TargetsCard targets={board.targets} own={own} />
+                <TargetsCard targets={board.targets} own={own} me={user?._id} />
                 <NextCard meetings={board.nextMeetings} own={own} todo={seesOrders ? [] : shownTodo} onAll={() => goNow('/appointments', { from: new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString() }, 'Meetings from today')} />
               </div>
             </div>

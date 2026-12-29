@@ -1,25 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  MapPin, CheckCircle2, Clock, Calendar, Target as TargetIcon, ChevronRight, RefreshCw,
+  MapPin, Calendar, ChevronRight, RefreshCw,
   Handshake, Footprints, Users, IndianRupee, Percent,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { visitApi } from '../../services/api';
 import { outcomeOf } from '../../modules/field/visitFormat';
 import { formatINRConcise } from '../../utils/numberFormatters';
-
-const DAY = 86400000;
-
-// How each kind of target reads to a field executive.
-const KIND = {
-  'Client Visits Target': { name: 'Visits', unit: 'visits', money: false },
-  'Appointments Target': { name: 'Meetings', unit: 'meetings', money: false },
-  'Revenue Target': { name: 'Sales credit', unit: '', money: true },
-  'Collection Target': { name: 'Collection', unit: '', money: true },
-};
-const kindOf = (t) => KIND[t.targetType] || { name: t.title || t.targetType, unit: '', money: false };
-const show = (k, v) => (k.money ? formatINRConcise(v || 0) : `${Math.round(v || 0)}${k.unit ? ` ${k.unit}` : ''}`);
 
 // Meeting statuses in plain words, with a tone for the chip.
 const MEETING = {
@@ -52,7 +40,7 @@ const OUTCOMES = [
 export default function FieldTodayPanel({ employeeId, from, to, label = 'this month' }) {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [state, setState] = useState({ loading: true, data: null, error: '', now: 0 });
+  const [state, setState] = useState({ loading: true, data: null, error: '' });
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -63,8 +51,8 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
     if (from) params.from = from;
     if (to) params.to = to;
     visitApi.fieldSummary(params, user.token)
-      .then((res) => { if (live) setState({ loading: false, data: res.data, error: '', now: Date.now() }); })
-      .catch((err) => { if (live) setState((s) => ({ ...s, loading: false, error: err.message || 'Could not load your field work.', now: Date.now() })); });
+      .then((res) => { if (live) setState({ loading: false, data: res.data, error: '' }); })
+      .catch((err) => { if (live) setState((s) => ({ ...s, loading: false, error: err.message || 'Could not load your field work.' })); });
     return () => { live = false; };
   }, [user?.token, employeeId, from, to, reload]);
 
@@ -82,7 +70,7 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
     );
   }
 
-  const { today, month, period, targets = [], appointmentsUpcoming = 0 } = state.data;
+  const { today, month, period, appointmentsUpcoming = 0 } = state.data;
   const pctToday = today.total ? Math.round((today.completed / today.total) * 100) : 0;
   const next = today.visits.find((v) => !v.made);
   const m = period.meetings;
@@ -91,9 +79,8 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Today + targets */}
-      <section aria-label="Today" className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
-        <div className="rounded-3xl bg-ink-900 text-white p-5 sm:p-6">
+      <section aria-label="Today" className="grid gap-x-10 rounded-3xl bg-ink-900 p-5 text-white sm:p-6 lg:grid-cols-2">
+        <div>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold">Today in the field</h2>
             <span className="text-xs text-ink-200 tabular-nums">{month.completed} visits this month</span>
@@ -121,8 +108,11 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
             </button>
           </div>
 
+        </div>
+
+        <div>
           {/* Today's assigned meetings: the first thing to plan the day around */}
-          <h3 className="mt-6 text-xs font-semibold text-ink-200">Meetings assigned for today</h3>
+          <h3 className="mt-6 lg:mt-1 text-xs font-semibold text-ink-200">Meetings assigned for today</h3>
           {today.appointments.length === 0 ? (
             <p className="mt-2 text-sm text-ink-100">No meetings assigned for today.</p>
           ) : (
@@ -165,43 +155,7 @@ export default function FieldTodayPanel({ employeeId, from, to, label = 'this mo
               </ul>
             </>
           )}
-        </div>
-
-        <div className="rounded-3xl border border-paper-200 bg-white p-5 sm:p-6">
-          <h2 className="text-base font-semibold text-paper-900 flex items-center gap-2"><TargetIcon className="h-4 w-4 text-ink-600" /> Your targets</h2>
-          {targets.length === 0 ? (
-            <p className="mt-4 text-sm text-paper-600">No target set yet. Your sales manager or branch head sets it, and it will show here.</p>
-          ) : (
-            <ul className="mt-4 space-y-5">
-              {targets.map((t) => {
-                const k = kindOf(t);
-                const done = t.achievedValue || 0;
-                const goal = t.targetValue || 0;
-                const pct = goal ? Math.min(100, Math.round((done / goal) * 100)) : 0;
-                const left = Math.max(0, goal - done);
-                const daysLeft = Math.max(1, Math.ceil((new Date(t.endDate) - state.now) / DAY));
-                return (
-                  <li key={t._id}>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-semibold text-paper-900">{k.name}</span>
-                      <span className="text-sm tabular-nums text-paper-700"><b className="text-paper-900">{k.money ? show(k, done) : Math.round(done)}</b> of {show(k, goal)}</span>
-                    </div>
-                    <div className="mt-2 h-2 rounded-full bg-paper-100 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${k.name} target`}>
-                      <div className={`h-full rounded-full ${pct >= 100 ? 'bg-go-500' : pct >= 50 ? 'bg-ink-600' : 'bg-gold-500'}`} style={{ width: `${pct}%` }} />
-                    </div>
-                    <p className="mt-1.5 text-xs text-paper-600">
-                      {left === 0
-                        ? <span className="inline-flex items-center gap-1 text-go-700 font-semibold"><CheckCircle2 className="h-3.5 w-3.5" /> Target reached</span>
-                        : <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {show(k, left)} to go, {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left{k.money ? '' : ` (about ${Math.ceil(left / daysLeft)} a day)`}</span>}
-                    </p>
-                    {k.money && <p className="mt-0.5 text-xs text-paper-500">Counts half the value of every order from clients you met.</p>}
-                    <p className="mt-0.5 text-xs text-paper-500">Set by {t.assignedBy?.name || 'your manager'}{t.assignedBy?.role ? `, ${t.assignedBy.role.replace(/_/g, ' ').toLowerCase()}` : ''}</p>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <button type="button" onClick={() => navigate('/field')} className="mt-5 min-h-10 text-sm font-semibold text-ink-700 inline-flex items-center gap-1 hover:underline">
+          <button type="button" onClick={() => navigate('/field')} className="mt-4 min-h-11 text-sm font-semibold text-white inline-flex items-center gap-1 hover:underline">
             All my visits <ChevronRight className="h-4 w-4" />
           </button>
         </div>

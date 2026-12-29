@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { windowOf } = require('./targetDates');
 
 const targetHistorySchema = new mongoose.Schema({
   action: { type: String, required: true }, // e.g., 'CREATED', 'UPDATED', 'PROGRESS_UPDATED'
@@ -119,25 +120,13 @@ targetSchema.virtual('achievementScore').get(function() {
 targetSchema.set('toJSON', { virtuals: true });
 targetSchema.set('toObject', { virtuals: true });
 
-// Pre-save hook to auto-update status based on achievedValue and dates
+// The status always follows the figures and the dates, so raising a reached target or
+// extending an ended one opens it again. The last day counts in full.
 targetSchema.pre('save', function() {
-  const now = new Date();
-  
-  if (this.achievedValue >= this.targetValue && this.targetValue > 0) {
-    if (this.achievedValue > this.targetValue) {
-      this.status = 'Overachieved';
-    } else {
-      this.status = 'Achieved';
-    }
-  } else if (this.endDate < now && this.status !== 'Achieved' && this.status !== 'Overachieved') {
-    if (this.achievedValue > 0) {
-      this.status = 'Missed';
-    } else {
-      this.status = 'Expired';
-    }
-  } else if (this.achievedValue > 0 && this.achievedValue < this.targetValue && this.status === 'Pending') {
-    this.status = 'In Progress';
-  }
+  const reached = this.targetValue > 0 && this.achievedValue >= this.targetValue;
+  if (reached) this.status = this.achievedValue > this.targetValue ? 'Overachieved' : 'Achieved';
+  else if (this.endDate && windowOf(this).end <= new Date()) this.status = this.achievedValue > 0 ? 'Missed' : 'Expired';
+  else this.status = this.achievedValue > 0 ? 'In Progress' : 'Pending';
 });
 
 module.exports = mongoose.model('Target', targetSchema);
