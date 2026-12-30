@@ -767,7 +767,7 @@ export const TopPeopleCard = ({ rows, onPick, className = '' }) => {
                     </span>
                     <span className="mt-1 flex justify-between text-[11px] text-slate-600 tabular-nums">
                       <span>{r.orders} orders</span>
-                      <span>{r.due > 0 ? `${inr(r.due)} pending` : 'All paid'}</span>
+                      <span>{r.due > 0 ? `${inr(r.due)} pending` : 'Nothing pending'}</span>
                     </span>
                   </span>
                 </button>

@@ -159,7 +159,7 @@ export const TeamCard = ({ people, canOrders, onPick, className = '' }) => {
               </span>
               {canOrders && (
                 <span className="block min-w-0 lg:flex-1">
-                  <span className="hidden items-baseline justify-between gap-2 lg:flex"><span className="text-sm font-bold tabular-nums text-slate-900">{inr(p.revenue)}</span><span className="text-xs text-slate-600">{p.due > 0 ? `${inr(p.due)} pending` : p.revenue ? 'All paid' : ''}</span></span>
+                  <span className="hidden items-baseline justify-between gap-2 lg:flex"><span className="text-sm font-bold tabular-nums text-slate-900">{inr(p.revenue)}</span><span className="text-xs text-slate-600">{p.due > 0 ? `${inr(p.due)} pending` : p.revenue ? 'Nothing pending' : ''}</span></span>
                   <span className="block h-2 overflow-hidden rounded-full bg-slate-200/70 lg:mt-1.5"><span className="block h-full rounded-full bg-gradient-to-r from-[#4BE3FF] to-[#0E8FC6]" style={{ width: `${((p.revenue || 0) / max) * 100}%` }} /></span>
                   {p.due > 0 && <span className="mt-1 block text-xs text-slate-600 lg:hidden">{inr(p.due)} pending</span>}
                 </span>

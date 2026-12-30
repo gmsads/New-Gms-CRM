@@ -226,6 +226,7 @@ exports.list = async (req, res) => {
         delete o.paymentRecords;
         delete o.advanceRequired;
         delete o.advancePaid;
+        o.timeline = withoutMoney(o.timeline);
         return o;
       });
     }
@@ -325,6 +326,7 @@ exports.getOne = async (req, res) => {
       delete orderObj.paymentRecords;
       delete orderObj.advanceRequired;
       delete orderObj.advancePaid;
+      orderObj.timeline = withoutMoney(orderObj.timeline);
       if (orderObj.quotation) delete orderObj.quotation.totalAmount;
     }
 
@@ -333,6 +335,11 @@ exports.getOne = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// The order's history also names amounts and settlement reasons, so designers get it without those lines.
+function withoutMoney(timeline) {
+  return (timeline || []).filter((t) => !/payment|settle|refund|advance/i.test(t.event || '') && !/₹|Rs\.?\s?\d/i.test(t.detail || ''));
+}
 
 // ── POST /api/orders/bulk ───────────────────────────────────────────────────────
 // Old orders from Excel. Reading the sheet lives in services/orderImport.service.js.
