@@ -20,7 +20,7 @@ const Lead = require('../domains/telecrm/models/lead.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
 const self = require('./selfAttendance.service');
 const { performanceUserIds } = require('../utils/performanceScope');
-const { CANCELLED, DAY_MS } = require('./orderAttention');
+const { CANCELLED, NOT_HELD, DAY_MS } = require('./orderAttention');
 
 const { MADE, CONNECTED_IF } = require('../domains/telecrm/services/callRules');
 const SALES_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'TELE_EXEC', 'TELECALLER', 'TELE_SALES', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
@@ -72,7 +72,7 @@ async function prospectJourneys(prospects) {
   const [appts, quotes, orders] = await Promise.all([
     Appointment.find({ ...LIVE, prospect: { $in: pids } }).select('prospect status cancellationRemark closingRemark date').lean(),
     Quotation.find({ ...LIVE, prospect: { $in: pids } }).select('prospect status totalAmount createdAt').lean(),
-    Order.find({ ...LIVE, status: { $nin: CANCELLED }, $or: [{ prospect: { $in: pids } }, { _id: { $in: linkedOrderIds } }] })
+    Order.find({ ...LIVE, ...NOT_HELD, status: { $nin: CANCELLED }, $or: [{ prospect: { $in: pids } }, { _id: { $in: linkedOrderIds } }] })
       .select('prospect grandTotal createdAt paymentRecords.status paymentRecords.amount').lean(),
   ]);
   const byOrderId = new Map(orders.map((o) => [String(o._id), o]));
@@ -240,7 +240,7 @@ exports.getConversionReport = async (viewer, fromKey, toKey, now = new Date()) =
   const rows = all.filter((r) => r.p.createdAt >= start && r.p.createdAt < end);
 
   // Orders in the period that never had a prospect (repeat or walk-in business).
-  const dMatch = { ...LIVE, status: { $nin: CANCELLED }, createdAt: { $gte: start, $lt: end }, prospect: null };
+  const dMatch = { ...LIVE, ...NOT_HELD, status: { $nin: CANCELLED }, createdAt: { $gte: start, $lt: end }, prospect: null };
   if (!sc.all) dMatch.salesExec = { $in: sc.ids };
   const linkedIds = new Set(prospects.map((p) => idStr(p.linkedOrderId)).filter(Boolean));
   const direct = (await Order.find(dMatch).select('_id grandTotal').lean()).filter((o) => !linkedIds.has(String(o._id)));

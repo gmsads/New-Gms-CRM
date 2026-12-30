@@ -9,7 +9,7 @@ module.exports = [
   'status', 'orderNumber', 'timeline', 'notificationsSent',
   // money (recomputed from line items and verified payments)
   'paymentRecords', 'totalPaid', 'advancePaid', 'balanceDue', 'paymentStatus', 'advanceRequired',
-  'settledAmount', 'settlements',
+  'settledAmount', 'settlements', 'settleRequests', 'clientHold',
   'subtotal', 'totalDiscount', 'totalGST', 'grandTotal',
   // approvals and verification
   'advanceApproved', 'advanceApprovedBy',

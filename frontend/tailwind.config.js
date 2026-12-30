@@ -1,12 +1,13 @@
 /** @type {import('tailwindcss').Config} */
 
 // GMS design system. The app hard-codes Tailwind color names in ~170 files, so the
-// palette is applied by remapping those scales onto four families:
+// palette is applied by remapping those scales onto these families:
 //   ink     - the logo's indigo-to-azure blues: every action, link and selection
 //   paper   - cool neutrals for text, lines and surfaces
 //   go      - success / money received
 //   gold    - warning / money pending
-//   stop    - error / destructive
+//   stop    - error / destructive / money still to be paid
+//   settle  - settlements: money given up. The one real purple (Tailwind's own purple is mapped to ink)
 // Measured from the logo: indigo (#393185) through royal blue (#2559A7) to azure (#1479C2).
 const ink = {
   50: '#EFF4FB', 100: '#DDE8F6', 200: '#BCD2EE', 300: '#8DB4E2', 400: '#4F8ED2',
@@ -27,6 +28,10 @@ const gold = {
 const stop = {
   50: '#FDF2F2', 100: '#FCE3E3', 200: '#F9CACA', 300: '#F3A3A3', 400: '#EA7070',
   500: '#DC4545', 600: '#C42F2F', 700: '#A32626', 800: '#872424', 900: '#712323', 950: '#3D0E0E',
+};
+const settle = {
+  50: '#F8F3FD', 100: '#EFE3FB', 200: '#DFC8F6', 300: '#C79FED', 400: '#A96BDE',
+  500: '#8E43CB', 600: '#7A2FB5', 700: '#652596', 800: '#53207A', 900: '#431C62', 950: '#290D40',
 };
 
 export default {
@@ -49,7 +54,7 @@ export default {
       fontWeight: { bold: '650', extrabold: '700', black: '700' },
       letterSpacing: { tighter: '-0.025em', tight: '-0.012em', wide: '0.005em', wider: '0.01em', widest: '0.02em' },
       colors: {
-        ink, paper, go, gold, stop,
+        ink, paper, go, gold, stop, settle,
         slate: paper, gray: paper,
         blue: ink, indigo: ink, violet: ink, purple: ink, sky: ink, cyan: ink, teal: ink,
         emerald: go, green: go,

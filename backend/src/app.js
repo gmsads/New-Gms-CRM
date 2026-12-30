@@ -199,6 +199,7 @@ mountModule('/api/orders', './api/routes/order.routes');
 mountModule('/api/invoices', './api/routes/invoice.routes');
 mountModule('/api/payments', './api/routes/payment.routes');
 mountModule('/api/finance-review', './api/routes/financeReview.routes');
+mountModule('/api/client-approvals', './api/routes/clientApproval.routes');
 mountModule('/api/analytics', './api/routes/analytics.routes');
 
 // ── Operations Module ─────────────────────────────────────────────────────────

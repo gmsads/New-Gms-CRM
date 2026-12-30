@@ -336,15 +336,53 @@ const orderSchema = new mongoose.Schema({
   settlements: [{
     amount: { type: Number, required: true },
     reason: { type: String, required: true, maxlength: 500 },
+    fault: { type: String, enum: ['OURS', 'CLIENT', 'BOTH'] }, // whose fault the loss was; older rows have none
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     byName: String,
     byRole: String,
     at: { type: Date, default: Date.now },
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // set when it was above the asker's limit
+    approvedByName: String,
     undoneAt: Date,
     undoneBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     undoneByName: String,
     undoneReason: { type: String, maxlength: 500 },
   }],
+  // Settlements above the asker's limit. The balance stays pending until CEO, MD or Admin approves.
+  settleRequests: [{
+    amount: { type: Number, required: true },
+    reason: { type: String, required: true, maxlength: 500 },
+    fault: { type: String, enum: ['OURS', 'CLIENT', 'BOTH'], required: true },
+    status: { type: String, enum: ['Waiting', 'Approved', 'Rejected', 'Cancelled'], default: 'Waiting' },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    byName: String,
+    byRole: String,
+    at: { type: Date, default: Date.now },
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    decidedByName: String,
+    decidedAt: Date,
+    note: { type: String, maxlength: 500 },
+  }],
+  // The client has old dues or an earlier settlement, so this order needs a yes (see clientRisk.service).
+  clientHold: {
+    type: new mongoose.Schema({
+      status: { type: String, enum: ['Waiting', 'Approved', 'Rejected'] },
+      amount: Number, // overdue + settled, compared with the approver's limit
+      overdue: Number,
+      settled: Number,
+      ours: Number, // the settled part that was our fault
+      orderValue: Number,
+      withProspect: Boolean, // the linked prospect's own numbers were checked too
+      askedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      askedByName: String,
+      askedAt: Date,
+      decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      decidedByName: String,
+      decidedAt: Date,
+      note: { type: String, maxlength: 500 },
+    }, { _id: false }),
+    default: undefined,
+  },
 
   paymentStatus: {
     type: String,
@@ -458,9 +496,15 @@ orderSchema.index({ salesExec: 1, status: 1 });
 orderSchema.index({ handledBy: 1 }, { sparse: true });
 orderSchema.index({ 'clientSnapshot.phone': 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ 'clientHold.status': 1 }, { sparse: true });
+orderSchema.index({ 'settleRequests.status': 1 }, { sparse: true });
 
 // ─── Pre-save logic ────────────────────────────────────────────────────────────
 orderSchema.pre('save', async function () {
+  // Whatever tried to move it, a held order does not start before someone approves the client.
+  if (['Waiting', 'Rejected'].includes(this.clientHold?.status) && !['Draft', 'Pending_Approval', 'Cancelled'].includes(this.status)) {
+    throw Object.assign(new Error('This order is waiting for client approval, because the client has old dues.'), { statusCode: 409, status: 409 });
+  }
 
   // Compute line item amounts
   let subtotal = 0, totalDiscount = 0, totalGST = 0;

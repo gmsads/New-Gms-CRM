@@ -17,7 +17,7 @@ const Appointment = require('../domains/sales/appointments/appointment.model');
 const { getAccessibleUserIds } = require('../utils/team.helper');
 const { PERMISSIONS } = require('../guards/role.guard');
 const lineStage = require('./lineStage');
-const { DAY_MS, CANCELLED, AGE_BUCKETS, LATE_MATCH } = require('./orderAttention');
+const { DAY_MS, CANCELLED, NOT_HELD, AGE_BUCKETS, LATE_MATCH } = require('./orderAttention');
 
 const EXEC_ROLES = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'];
 const toOid = (ids) => ids.map((id) => new mongoose.Types.ObjectId(String(id)));
@@ -53,12 +53,12 @@ const visibleIds = (user, scope) => (scope === 'own' ? [String(user._id)] : getA
 async function getScopes(user, scope = null) {
   const ids = await visibleIds(user, scope);
   const oids = ids ? toOid(ids) : null;
-  const order = {};
+  const order = { ...NOT_HELD }; // an order whose client is not approved yet is not a sale
   // Late orders and money still due are work to do, so orders handed over to them count there too.
-  let orderWork = {};
+  let orderWork = { ...NOT_HELD };
   if (oids) {
     order.salesExec = { $in: oids };
-    orderWork = orderScope(oids);
+    orderWork = { ...NOT_HELD, ...orderScope(oids) };
     if (EXEC_ROLES.includes(user.role)) { order.status = { $ne: 'Pending_Approval' }; orderWork.status = order.status; }
   }
   return {

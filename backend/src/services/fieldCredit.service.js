@@ -121,7 +121,7 @@ const creditExpr = (empId) => ({
 /** Total sales credit for one person between two dates (orders not cancelled). */
 async function creditedSales(empId, from, to) {
   const id = new mongoose.Types.ObjectId(String(empId));
-  const match = { $or: [{ salesExec: id }, { fieldExec: id }], status: { $nin: ['Cancelled', 'Canceled'] } };
+  const match = { $or: [{ salesExec: id }, { fieldExec: id }], status: { $nin: ['Cancelled', 'Canceled'] }, ...require('./orderAttention').NOT_HELD };
   if (from || to) match.createdAt = { ...(from && { $gte: new Date(from) }), ...(to && { $lte: new Date(to) }) };
   const [row] = await Order().aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: creditExpr(id) } } }]);
   return row?.total || 0;

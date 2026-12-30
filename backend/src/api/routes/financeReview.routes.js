@@ -4,7 +4,7 @@ const Payment = require('../../domains/payments/payment.model');
 const RefundCase = require('../../domains/finance/refundCase.model');
 const { protect, authorize, requirePermission } = require('../../guards/auth.guard');
 const { logActivity } = require('../../utils/audit.logger');
-const { CANCELLED } = require('../../services/orderAttention');
+const { CANCELLED, NOT_HELD } = require('../../services/orderAttention');
 const { bad, pagination, dateRange, searchRegex } = require('../../utils/reviewQuery');
 // Transactions, refunds, revenue and order stages for the office. Nothing here moves money or changes a balance.
 const readFinance = authorize('ADMIN', 'MD_CEO', 'COO', 'ACCOUNTS');
@@ -133,7 +133,7 @@ router.patch('/refunds/:id', requestFinance, safe(async (req, res) => {
 router.get('/revenue', readReports, safe(async (req, res) => {
   const range = dateRange(req.query);
   // Same rule as the order value on the Admin dashboard: every order that is not cancelled.
-  const match = { ...activeOrder, status: { $ne: 'Cancelled' } };
+  const match = { ...activeOrder, ...NOT_HELD, status: { $ne: 'Cancelled' } };
   if (range) match.createdAt = range;
   const rows = await Order.aggregate([
     { $match: match },
@@ -149,29 +149,39 @@ router.get('/settlements', requestFinance, safe(async (req, res) => {
   const range = dateRange(req.query), search = searchRegex(req.query);
   const filter = { ...activeOrder, status: { $nin: CANCELLED }, settledAmount: { $gt: 0 } };
   if (search) filter.$or = [{ orderNumber: search }, { 'clientSnapshot.name': search }, { 'clientSnapshot.company': search }];
+  const fault = ['OURS', 'CLIENT', 'BOTH', 'NONE'].includes(req.query.fault) ? req.query.fault : '';
   const all = req.query.all === 'true'; // the Excel file holds every row, not one page
+  const part = (f) => ({ $sum: { $cond: [{ $eq: ['$live.fault', f] }, '$givenUp', 0] } });
+  const byFault = { ours: part('OURS'), client: part('CLIENT'), both: part('BOTH') };
+  const digits = { $reduce: { input: { $regexFindAll: { input: { $ifNull: ['$clientSnapshot.phone', ''] }, regex: '[0-9]' } }, initialValue: '', in: { $concat: ['$$value', '$$this.match'] } } };
   const [result] = await Order.aggregate([
     { $match: filter },
+    { $set: { phone10: digits } },
+    { $set: { phone10: { $cond: [{ $gte: [{ $strLenCP: '$phone10' }, 10] }, { $substrCP: ['$phone10', { $max: [0, { $subtract: [{ $strLenCP: '$phone10' }, 10] }] }, 10] }, ''] } } },
     { $set: { live: { $filter: { input: '$settlements', cond: { $not: ['$$this.undoneAt'] } } } } },
     // Less than what was typed when the client paid part of it later.
     { $set: { share: { $divide: ['$settledAmount', { $max: [{ $sum: '$live.amount' }, 0.01] }] } } },
     { $unwind: '$live' },
     { $set: { givenUp: { $round: [{ $multiply: ['$live.amount', '$share'] }, 2] } } },
     ...(range ? [{ $match: { 'live.at': range } }] : []),
+    ...(fault ? [{ $match: { 'live.fault': fault === 'NONE' ? null : fault } }] : []),
     { $sort: { 'live.at': -1, 'live._id': 1 } },
     { $facet: {
-      sums: [{ $group: { _id: null, total: { $sum: 1 }, amount: { $sum: '$givenUp' }, orders: { $addToSet: '$_id' } } }, { $set: { orders: { $size: '$orders' } } }],
+      sums: [{ $group: { _id: null, total: { $sum: 1 }, amount: { $sum: '$givenUp' }, orders: { $addToSet: '$_id' }, ...byFault } }, { $set: { orders: { $size: '$orders' } } }],
       people: [{ $group: { _id: '$salesExec', amount: { $sum: '$givenUp' }, orders: { $addToSet: '$_id' } } }, { $set: { orders: { $size: '$orders' } } },
         { $sort: { amount: -1, _id: 1 } }, { $limit: 50 },
         { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'u' } }, { $project: { amount: 1, orders: 1, name: { $first: '$u.name' } } }],
+      // One client's losses together, known by the last 10 digits of the mobile number, or the name when there is none.
+      clients: [{ $group: { _id: { $cond: [{ $gt: [{ $strLenCP: '$phone10' }, 0] }, '$phone10', { $toLower: { $ifNull: ['$clientSnapshot.company', '$clientSnapshot.name'] } }] }, company: { $first: { $ifNull: ['$clientSnapshot.company', ''] } }, name: { $first: '$clientSnapshot.name' }, phone: { $first: '$phone10' }, amount: { $sum: '$givenUp' }, orders: { $addToSet: '$_id' }, ...byFault } },
+        { $set: { orders: { $size: '$orders' } } }, { $sort: { amount: -1, _id: 1 } }, { $limit: all ? 1000 : 50 }],
       rows: [...(all ? [{ $limit: 5000 }] : [{ $skip: skip }, { $limit: limit }]),
         { $lookup: { from: 'users', localField: 'salesExec', foreignField: '_id', as: 'u' } },
         { $project: { _id: 0, id: '$live._id', orderId: '$_id', orderNumber: 1, clientName: '$clientSnapshot.name', company: '$clientSnapshot.company',
-          value: '$grandTotal', received: '$totalPaid', amount: '$givenUp', balance: '$balanceDue', reason: '$live.reason', by: '$live.byName', at: '$live.at', executive: { $first: '$u.name' } } }]
+          value: '$grandTotal', received: '$totalPaid', amount: '$givenUp', balance: '$balanceDue', reason: '$live.reason', fault: '$live.fault', by: '$live.byName', approvedBy: '$live.approvedByName', at: '$live.at', executive: { $first: '$u.name' } } }]
     } }
   ]);
-  const s = result?.sums[0] || { total: 0, amount: 0, orders: 0 };
-  res.json({ rows: result?.rows || [], people: result?.people || [], total: s.total, amount: s.amount, orders: s.orders, page, pages: Math.ceil(s.total / limit) });
+  const s = result?.sums[0] || { total: 0, amount: 0, orders: 0, ours: 0, client: 0, both: 0 };
+  res.json({ rows: result?.rows || [], people: result?.people || [], clients: result?.clients || [], ours: s.ours, client: s.client, both: s.both, total: s.total, amount: s.amount, orders: s.orders, page, pages: Math.ceil(s.total / limit) });
 }));
 router.get('/workflow', readReports, safe(async (req, res) => {
   const range = dateRange(req.query), match = { ...activeOrder };

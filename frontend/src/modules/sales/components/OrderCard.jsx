@@ -11,6 +11,8 @@ const TONE = {
   done: 'bg-go-50 text-go-700 ring-go-200',
   warn: 'bg-gold-50 text-gold-800 ring-gold-200',
   work: 'bg-ink-50 text-ink-700 ring-ink-200',
+  due: 'bg-stop-50 text-stop-700 ring-stop-200',
+  settled: 'bg-settle-50 text-settle-700 ring-settle-200',
 };
 
 /**
@@ -36,7 +38,7 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-paper-200 bg-white shadow-[0_1px_2px_rgb(20_22_58/0.06),0_8px_24px_-12px_rgb(20_22_58/0.18)]"
     >
       {/* Left edge shows overall state at a glance */}
-      <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${p.completed ? 'bg-go-500' : p.attention ? 'bg-gold-500' : 'bg-ink-600'}`} />
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${p.tone === 'due' ? 'bg-stop-500' : p.tone === 'settled' ? 'bg-settle-600' : p.completed ? 'bg-go-500' : p.attention ? 'bg-gold-500' : 'bg-ink-600'}`} />
 
       {/* Who and what */}
       <button type="button" onClick={() => onView?.(order)} className="text-left px-4 pt-4 pb-3 pl-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 rounded-t-2xl">
@@ -103,7 +105,7 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper-200" role="progressbar" aria-valuenow={p.paidPct} aria-valuemin={0} aria-valuemax={100} aria-label="Payment collected">
           <div className="h-full rounded-full bg-go-500" style={{ width: `${p.paidPct}%` }} />
         </div>
-        <p className="mt-1 text-[10px] text-paper-500">{p.paidPct}% collected{p.settled > 0 ? `, ${inr(p.settled)} settled` : ''}</p>
+        <p className="mt-1 text-[10px] text-paper-500">{p.paidPct}% collected{p.settled > 0 && <span className="font-semibold text-settle-700">, {inr(p.settled)} settled</span>}</p>
       </div>
 
       {/* Delivery, owner and anything waiting on someone */}

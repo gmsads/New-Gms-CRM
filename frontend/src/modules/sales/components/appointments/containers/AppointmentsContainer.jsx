@@ -5,6 +5,7 @@ import { useAuth } from '../../../../../context/AuthContext';
 import { AssignAppointmentModal, UpdateAppointmentRemarkModal, CreateOrderModal } from '../../Panels';
 import { orderApi } from '../../../../../services/api';
 import { appointmentApi } from '../../../../../services/api';
+import { heldMessage } from '../../../../../utils/settle';
 import { useLocation } from 'react-router-dom';
 import DashFilterNote from '../../../../../components/ui/DashFilterNote';
 import { readDash, inDashPeriod, dashPerson, APPT_GROUPS } from '../../../../../utils/dashLink';
@@ -53,6 +54,7 @@ export const AppointmentsContainer = ({ globalFilters, isTeamMode }) => {
         }
         setShowCreateOrder(null);
         reload();
+        if (heldMessage(order)) alert(heldMessage(order));
       }
     } catch (err) {
       alert(err.message || 'Failed to create order');

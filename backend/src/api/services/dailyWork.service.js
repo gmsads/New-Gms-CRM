@@ -47,7 +47,7 @@ exports.getEnterpriseDailyWork = async (dateStr, departmentFilter = null, user =
 
     // 2. Sales - Orders
     Order.aggregate([
-      { $match: { createdAt: { $gte: start, $lte: end } } },
+      { $match: { ...require('../../services/orderAttention').NOT_HELD, createdAt: { $gte: start, $lte: end } } },
       { 
         $group: {
           _id: '$salesExec',

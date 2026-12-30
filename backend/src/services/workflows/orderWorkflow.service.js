@@ -8,9 +8,12 @@ const domainEvents = require('../../core/events/domainEvents');
 
 const mongoose = require('mongoose');
 const safeBody = require('../../utils/safeBody');
+const { isHeld } = require('../orderAttention');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
 const { isDesignChoice, applyDesignChoice, mergeLineItems } = require('../../domains/orders/designChoice');
 const { finishSnapshot, cleanAddress, hasAddress, addressText, realGst } = require('../../utils/customerDetails');
+
+const clientApproval = require('../clientApproval.service');
 
 class OrderWorkflowService {
   async confirmOrder(orderId, user, reqContext = {}) {
@@ -25,7 +28,7 @@ class OrderWorkflowService {
       await auditWorkflow.trackUpdate('Order', orderId, user._id, oldOrder, order.toObject(), reqContext);
       
       const eventBusInternal = require('./eventBus');
-      eventBusInternal.emit('ORDER_CONFIRMED', { order, user, reqContext });
+      if (!isHeld(order)) eventBusInternal.emit('ORDER_CONFIRMED', { order, user, reqContext });
 
       await session.commitTransaction();
       session.endSession();
@@ -105,6 +108,8 @@ class OrderWorkflowService {
         keepIds: new Set((oldOrder.lineItems || []).map((l) => String(l._id))),
       });
       order.addTimelineEvent('Order Updated', `Updated by ${user.name}`, user);
+      // A different client, or a bigger order than the one approved, needs a fresh look.
+      const recheck = await clientApproval.recheckAfterEdit(order, oldOrder, user);
       await order.save({ session });
 
       // An approval still waiting must show the new amount.
@@ -122,6 +127,7 @@ class OrderWorkflowService {
       
       await session.commitTransaction();
       session.endSession();
+      if (recheck) await clientApproval.tellApprovers(order, user);
 
       // Check if delivery date or timeline was updated
       const oldDateStr = oldOrder.deliveryDate ? new Date(oldOrder.deliveryDate).toISOString() : null;

@@ -22,11 +22,11 @@ const worker = new Worker('cacheWarmingQueue', async (job) => {
     // 1. Sales Stats
     const [todaySales, monthlySales, activeProspects] = await Promise.all([
       Order.aggregate([
-        { $match: { createdAt: { $gte: today }, status: { $ne: 'Cancelled' } } },
+        { $match: { createdAt: { $gte: today }, status: { $ne: 'Cancelled' }, ...require('../orderAttention').NOT_HELD } },
         { $group: { _id: null, total: { $sum: '$financials.totalAmount' }, count: { $sum: 1 } } }
       ]),
       Order.aggregate([
-        { $match: { createdAt: { $gte: firstDayOfMonth }, status: { $ne: 'Cancelled' } } },
+        { $match: { createdAt: { $gte: firstDayOfMonth }, status: { $ne: 'Cancelled' }, ...require('../orderAttention').NOT_HELD } },
         { $group: { _id: null, total: { $sum: '$financials.totalAmount' } } }
       ]),
       Prospect.countDocuments({ status: { $in: ['New', 'Contacted', 'Proposal_Sent'] } })

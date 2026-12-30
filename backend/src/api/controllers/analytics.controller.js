@@ -5,11 +5,12 @@ const User = require('../../domains/users/user.model');
 const OrderApproval = require('../../domains/approvals/approval.model');
 const Payment = require('../../domains/payments/payment.model');
 const mongoose = require('mongoose');
+const { NOT_HELD } = require('../../services/orderAttention');
 
 exports.getDashboardStats = async (req, res) => {
   try {
     const { month, year, area } = req.query;
-    const filter = { status: { $ne: 'Cancelled' } };
+    const filter = { status: { $ne: 'Cancelled' }, ...NOT_HELD };
 
     // ... [existing temporal and area filter logic remains] ...
 
@@ -127,7 +128,7 @@ exports.getDashboardStats = async (req, res) => {
 
       // Monthly Stats (Last 3 Months)
       Order.aggregate([
-        { $match: { status: { $ne: 'Cancelled' }, createdAt: { $gte: startDate3m, $lt: endDate3m } } },
+        { $match: { status: { $ne: 'Cancelled' }, ...NOT_HELD, createdAt: { $gte: startDate3m, $lt: endDate3m } } },
         {
           $group: {
             _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
@@ -139,7 +140,7 @@ exports.getDashboardStats = async (req, res) => {
 
       // Weekly Stats (Current Month)
       Order.aggregate([
-        { $match: { status: { $ne: 'Cancelled' }, createdAt: { $gte: startDate1m, $lt: endDate1m } } },
+        { $match: { status: { $ne: 'Cancelled' }, ...NOT_HELD, createdAt: { $gte: startDate1m, $lt: endDate1m } } },
         {
           $group: {
             _id: { day: { $dayOfMonth: '$createdAt' } },

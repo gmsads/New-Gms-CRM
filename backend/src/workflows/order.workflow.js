@@ -15,6 +15,9 @@ const Order = require('../domains/orders/order.model');
 const Prospect = require('../domains/sales/prospects/prospect.model');
 const OrderApproval = require('../domains/approvals/approval.model');
 const { assignRoundRobin } = require('../domains/hr/assignment.service');
+const { isHeld } = require('../services/orderAttention');
+
+const HELD_MESSAGE = 'This order is waiting for client approval, because the client has old dues or an earlier settlement.';
 
 // ─── Valid order status transitions ──────────────────────────────────────────
 const ORDER_TRANSITIONS = {
@@ -96,6 +99,10 @@ const confirmOrder = async (orderId, user) => {
   if (order.grandTotal <= 0) {
     throw Object.assign(new Error('Order has no line items or zero value.'), { statusCode: 422 });
   }
+
+  // A client with old dues or an earlier settlement: nothing below happens until someone approves.
+  const clientApproval = require('../services/clientApproval.service');
+  if (await clientApproval.holdBeforeConfirm(order, user)) return order;
 
   const totalAdvanceProvided = order.paymentRecords
     .filter(p => p.status === 'Verified' || p.status === 'Pending')
@@ -198,6 +205,7 @@ const confirmOrder = async (orderId, user) => {
 const updateOrderStatus = async (orderId, targetStatus, user, extraData = {}) => {
   const order = await Order.findById(orderId);
   if (!order) throw Object.assign(new Error('Order not found.'), { statusCode: 404 });
+  if (isHeld(order) && targetStatus !== 'Cancelled') throw Object.assign(new Error(HELD_MESSAGE), { statusCode: 409 });
 
   const { valid, reason, forced } = validateOrderTransition(order.status, targetStatus, user.role);
   if (!valid) throw Object.assign(new Error(reason), { statusCode: 422, code: 'INVALID_ORDER_TRANSITION' });
@@ -383,8 +391,9 @@ const validateOrderStatusMiddleware = async (req, res, next) => {
     const { status: targetStatus } = req.body;
     if (!targetStatus) return res.status(400).json({ message: 'target status required.' });
 
-    const order = await Order.findById(req.params.id).select('status designRequired designStatus');
+    const order = await Order.findById(req.params.id).select('status designRequired designStatus clientHold');
     if (!order) return res.status(404).json({ message: 'Order not found.' });
+    if (isHeld(order) && targetStatus !== 'Cancelled') return res.status(409).json({ message: HELD_MESSAGE });
 
     const { valid, reason } = validateOrderTransition(order.status, targetStatus, req.user.role);
     if (!valid) {

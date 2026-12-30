@@ -41,7 +41,7 @@ exports.list = async (req, res) => {
     if (status && status !== 'All')             filter.status             = status;
     // Fully unpaid + partially paid = total pending ("Due"). A cancelled order owes nothing, so it is in none of them.
     const OWING = { Unpaid: ['Unpaid', null], Partial: ['Partial'], Due: ['Unpaid', 'Partial', null] }[paymentStatus];
-    if (OWING) and.push({ paymentStatus: { $in: OWING }, status: { $nin: attention.CANCELLED } });
+    if (OWING) and.push({ paymentStatus: { $in: OWING }, status: { $nin: attention.CANCELLED }, ...attention.NOT_HELD });
     else if (paymentStatus && paymentStatus !== 'All' && paymentStatus !== 'Extra') filter.paymentStatus = paymentStatus;
     if (designStatus && designStatus !== 'All')       filter.designStatus       = designStatus;
     if (verificationStatus && verificationStatus !== 'All') filter.verificationStatus = verificationStatus;
@@ -148,7 +148,7 @@ exports.list = async (req, res) => {
     const now = new Date();
     const owed = attention.ageFilter(String(req.query.age || ''), now);
     if (owed) and.push(owed);
-    if (req.query.owed === 'true') and.push({ balanceDue: { $gt: 0 }, status: { $nin: attention.CANCELLED } });
+    if (req.query.owed === 'true') and.push({ balanceDue: { $gt: 0 }, status: { $nin: attention.CANCELLED }, ...attention.NOT_HELD });
     if (req.query.late === 'true') and.push(attention.LATE_MATCH(now));
     if (req.query.waiting === 'approval') and.push({ status: 'Pending_Approval' });
     if (req.query.client) {
@@ -223,6 +223,8 @@ exports.list = async (req, res) => {
         delete o.balanceDue;
         delete o.settledAmount;
         delete o.settlements;
+        delete o.settleRequests;
+        delete o.clientHold;
         delete o.paymentRecords;
         delete o.advanceRequired;
         delete o.advancePaid;
@@ -323,6 +325,8 @@ exports.getOne = async (req, res) => {
       delete orderObj.balanceDue;
       delete orderObj.settledAmount;
       delete orderObj.settlements;
+      delete orderObj.settleRequests;
+      delete orderObj.clientHold;
       delete orderObj.paymentRecords;
       delete orderObj.advanceRequired;
       delete orderObj.advancePaid;
@@ -338,7 +342,7 @@ exports.getOne = async (req, res) => {
 
 // The order's history also names amounts and settlement reasons, so designers get it without those lines.
 function withoutMoney(timeline) {
-  return (timeline || []).filter((t) => !/payment|settle|refund|advance/i.test(t.event || '') && !/₹|Rs\.?\s?\d/i.test(t.detail || ''));
+  return (timeline || []).filter((t) => !/payment|settle|refund|advance|client approv/i.test(t.event || '') && !/₹|Rs\.?\s?\d/i.test(t.detail || ''));
 }
 
 // ── POST /api/orders/bulk ───────────────────────────────────────────────────────
@@ -557,6 +561,8 @@ exports.create = async (req, res) => {
       }
 
       order.addTimelineEvent('Order Created', `Draft created by ${req.user.name}`, req.user);
+      // The client picked on the form is checked by their own numbers too, in case another number was typed.
+      if (body.prospect) await require('../../services/clientRisk.service').holdIfNeeded(order, req.user, { prospect: linked });
 
       // Validate before taking a number: the counter is outside the transaction, so an order
       // rejected at save time used to burn its number and leave gaps (e.g. 1001, 1003).
@@ -644,6 +650,7 @@ exports.verifyOrder = async (req, res) => {
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'You are not authorized to verify orders.' });
     }
+    if (attention.isHeld(order)) return res.status(409).json({ success: false, message: 'This client has old dues. The order needs client approval first.' });
     if (order.verificationStatus !== 'Pending') {
       return res.status(400).json({ success: false, message: 'Order is not pending verification.' });
     }
@@ -963,7 +970,7 @@ exports.approveAdvance = async (req, res) => {
 
     res.json({ success: true, data: confirmedOrder });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 };
 
@@ -987,7 +994,7 @@ exports.stats = async (req, res) => {
       Order.countDocuments({ ...filter, status: 'Completed' }),
       Order.countDocuments({ ...filter, status: 'Cancelled' }),
       Order.aggregate([
-        { $match: { ...filter, paymentStatus: { $in: ['Partial', 'Paid', 'Settled'] } } },
+        { $match: { ...filter, ...attention.NOT_HELD, paymentStatus: { $in: ['Partial', 'Paid', 'Settled'] } } },
         { $group: { _id: null, totalRevenue: { $sum: '$totalPaid' }, totalGrandTotal: { $sum: '$grandTotal' } } },
       ]),
       User.findById(req.user._id).select('monthlyTarget targetMonth'),
@@ -1042,6 +1049,21 @@ exports.addPayment = async (req, res) => {
     });
   } catch (err) {
     res.status(err.statusCode || 500).json({ success: false, message: err.message, code: err.code, data: err.data });
+  }
+};
+
+// GET /api/orders/client-check?phone=&alternate=&gst=&company=&prospect=&exclude=
+// Does this client owe money, or was an earlier order settled? The form warns before the order is sent.
+exports.clientCheck = async (req, res) => {
+  try {
+    const q = Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 200) : '']));
+    const isId = (v) => /^[a-f0-9]{24}$/i.test(v || '');
+    const linked = isId(q.prospect) ? await Prospect.findById(q.prospect).select('phone alternateMobile gstNumber assignedTo createdBy').lean() : null;
+    const prospect = linked && await canSeeProspect(req.user, linked) ? linked : null;
+    const data = await require('../../services/clientRisk.service').check({ phone: q.phone, alternateMobile: q.alternate, gstin: q.gst, company: q.company }, { prospect, exclude: isId(q.exclude) ? q.exclude : undefined });
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'The client could not be checked.' });
   }
 };
 

@@ -19,6 +19,7 @@ const eventBus = require('../core/events/eventBus.service');
 const domainEvents = require('../core/events/domainEvents');
 const { saveBase64ToFileIfDataUrl } = require('../utils/fileStorage.helper');
 const { getAccessibleUserIds } = require('../utils/team.helper');
+const { isHeld } = require('../services/orderAttention');
 
 const SALES_SCOPED = ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 // http(s) links and server paths (/uploads/...) only: no javascript:, data: or other schemes.
@@ -189,7 +190,8 @@ const verifyPayment = async (paymentId, user) => {
     );
 
     // If order was pending approval and advance now sufficient → confirm it
-    if (order.status === 'Pending_Approval') {
+    // (a client with old dues still needs approval, however much is paid)
+    if (order.status === 'Pending_Approval' && !isHeld(order)) {
       const verifiedTotal = order.paymentRecords
         .filter(p => p.status === 'Verified')
         .reduce((s, p) => s + p.amount, 0);

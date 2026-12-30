@@ -1,3 +1,5 @@
+import { isHeld } from '../../../utils/settle';
+
 // Where an order is in its journey, for the order cards.
 const DESIGN_DONE = ['Completed', 'Client-Design Approved'];
 const PRODUCTION_DONE = ['Completed', 'Production Completed', 'Ready For Service'];
@@ -45,7 +47,10 @@ export function getOrderProgress(order) {
   const alerts = [];
   if ((order.paymentRecords || []).some((r) => r.status === 'Pending')) alerts.push('Payment waiting for accounts to verify');
   if (extra) alerts.push(`₹${extra.toLocaleString('en-IN')} received above the order value`);
-  if (order.verificationStatus === 'Pending') alerts.push('Order waiting for manager verification');
+  const held = isHeld(order) && order.status !== 'Cancelled';
+  if (held) alerts.push(order.clientHold.status === 'Waiting' ? 'Client has old dues or an earlier settlement. Work starts after approval' : `Client not approved${order.clientHold.note ? `: ${order.clientHold.note}` : ''}`);
+  if ((order.settleRequests || []).some((q) => q.status === 'Waiting')) alerts.push('Settlement waiting for CEO or MD approval');
+  if (!held && order.verificationStatus === 'Pending') alerts.push('Order waiting for manager verification');
 
   // "Pending" until someone starts, then "In ..."
   const designStarted = items.some((it) => !['Assigned', undefined, null, ''].includes(designOf(it)) && !DESIGN_DONE.includes(designOf(it)));
@@ -55,12 +60,14 @@ export function getOrderProgress(order) {
   let stageLabel;
   let tone = 'work';
   if (order.status === 'Cancelled') { stageLabel = 'Cancelled'; tone = 'warn'; }
+  else if (held) { stageLabel = order.clientHold.status === 'Waiting' ? 'Client approval' : 'Not approved'; tone = 'due'; }
+  else if (completed && settled > 0) { stageLabel = 'Settled'; tone = 'settled'; }
   else if (completed) { stageLabel = 'Completed'; tone = 'done'; }
   else if (!verified) { stageLabel = 'Awaiting approval'; tone = 'warn'; }
   else if (!designDone) stageLabel = designStarted ? 'In design' : 'Design pending';
   else if (!productionDone) stageLabel = printStarted ? 'In printing' : 'Printing pending';
   else if (!serviceDone) stageLabel = 'Service pending';
-  else { stageLabel = 'Payment due'; tone = 'warn'; }
+  else { stageLabel = 'Payment due'; tone = 'due'; }
 
-  return { steps, total, paid, due, settled, extra, paidPct, alerts, completed, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };
+  return { steps, total, paid, due, settled, extra, paidPct, alerts, completed, held, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };
 }

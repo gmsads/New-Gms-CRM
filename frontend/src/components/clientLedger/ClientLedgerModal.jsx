@@ -5,6 +5,7 @@ import {
   X, Phone, MessageCircle, ExternalLink, Mail, MapPin, Receipt, Tag, CalendarDays, UserRound, Copy, Check,
   PhoneCall, PhoneMissed, CalendarClock, Handshake, FileText, ShoppingBag, IndianRupee, StickyNote, Sparkles, UserPlus,
 } from 'lucide-react';
+import ClientRecord from '../common/ClientRecord';
 import { PeopleLines } from '../common/OrderPeople';
 import { stateText } from '../../utils/orderPeople';
 import { useAuth } from '../../context/AuthContext';
@@ -167,7 +168,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                 <Figure label="Total ordered" value={inr(m.ordered)} note={`${m.orders} order${m.orders === 1 ? '' : 's'}`} />
                 <Figure label="Paid" value={inr(m.paid)} tone="text-go-700" note="Checked by accounts" />
                 <Figure label="Awaiting check" value={inr(m.awaiting)} tone={m.awaiting ? 'text-gold-700' : 'text-paper-400'} note="Uploaded, not yet verified" />
-                <Figure label="Still due" value={inr(m.due)} tone={m.due ? 'text-stop-700' : 'text-paper-400'} note={m.settled ? `${inr(m.settled)} settled` : undefined} />
+                <Figure label="Still due" value={inr(m.due)} tone={m.due ? 'text-stop-700' : 'text-paper-400'} note={m.settled ? <span className="font-semibold text-settle-700">{inr(m.settled)} settled</span> : undefined} />
                 <Figure label="Quoted" value={inr(m.quoted)} tone="text-paper-700" note={`${m.quotations} quotation${m.quotations === 1 ? '' : 's'}`} />
               </section>
 
@@ -231,6 +232,7 @@ export default function ClientLedgerModal({ target, onClose }) {
 
                 {/* Who + orders */}
                 <aside className="px-5 sm:px-7 py-5 md:border-r border-t md:border-t-0 border-paper-100 space-y-6 bg-white" aria-label="Client details">
+                  {d.record?.orders > 0 && <ClientRecord record={d.record} />}
                   <div>
                     <h3 className="text-sm font-semibold text-paper-900">Contact</h3>
                     <div className="mt-1 divide-y divide-paper-100">
@@ -273,7 +275,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                               <span>{dt(o.date)}</span>
                               <span className="tabular-nums">
                                 <span className="text-paper-900">{inr(o.total)}</span>
-                                {o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.total > 0 ? <span className="text-go-700"> · {o.settled > 0 ? 'settled' : 'paid'}</span> : null}
+                                {o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.settled > 0 ? <span className="text-settle-700"> · {inr(o.settled)} settled</span> : o.total > 0 ? <span className="text-go-700"> · paid</span> : null}
                               </span>
                             </div>
                             <PeopleLines order={o} className="mt-1 text-xs text-paper-600" />

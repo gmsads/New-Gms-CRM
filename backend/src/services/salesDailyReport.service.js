@@ -21,7 +21,7 @@ const { madeBetween } = require('../domains/field/visits/visitRules');
 const Attendance = require('../domains/hr/attendance.model');
 const self = require('./selfAttendance.service');
 const { performanceUserIds } = require('../utils/performanceScope');
-const { CANCELLED, DAY_MS } = require('./orderAttention');
+const { CANCELLED, NOT_HELD, DAY_MS } = require('./orderAttention');
 const { isLate, lateMinutes } = require('./lateness');
 // Same rule as the performance score: a call counts as connected from this many seconds.
 const { MADE, CONNECTED_IF, TALK, connected: isConnected, talk: talkOf } = require('../domains/telecrm/services/callRules');
@@ -96,7 +96,7 @@ async function activityRows(ids, start, end, now = new Date()) {
       { $group: { _id: '$executive', quotations: { $sum: 1 }, quoteValue: { $sum: { $ifNull: ['$totalAmount', 0] } }, last: { $max: '$createdAt' } } },
     ]),
     Order.aggregate([
-      { $match: { ...LIVE, salesExec: { $in: ids }, status: { $nin: CANCELLED }, createdAt: win } },
+      { $match: { ...LIVE, ...NOT_HELD, salesExec: { $in: ids }, status: { $nin: CANCELLED }, createdAt: win } },
       { $group: { _id: '$salesExec', orders: { $sum: 1 }, orderValue: { $sum: { $ifNull: ['$grandTotal', 0] } }, last: { $max: '$createdAt' } } },
     ]),
     Order.aggregate([
@@ -231,7 +231,7 @@ async function timelineFor(uid, win, start, end, dueBefore, att) {
     Followup.find({ ...LIVE, scheduledAt: { $gte: start, $lt: dueBefore }, status: { $in: ['Missed', 'Scheduled'] } })
       .select('scheduledAt type prospect performedBy').populate('prospect', 'name company assignedTo').limit(1000).lean(),
     Quotation.find({ ...LIVE, executive: uid, createdAt: win }).select('quotationId totalAmount status createdAt prospect').populate('prospect', 'name company').lean(),
-    Order.find({ ...LIVE, salesExec: uid, status: { $nin: CANCELLED }, createdAt: win }).select('orderNumber grandTotal advancePaid createdAt clientSnapshot').lean(),
+    Order.find({ ...LIVE, ...NOT_HELD, salesExec: uid, status: { $nin: CANCELLED }, createdAt: win }).select('orderNumber grandTotal advancePaid createdAt clientSnapshot').lean(),
     Order.aggregate([
       { $match: { ...LIVE, status: { $nin: CANCELLED }, 'paymentRecords.receivedAt': win } },
       { $unwind: '$paymentRecords' },

@@ -24,7 +24,7 @@ const Attendance = require('../domains/hr/attendance.model');
 const Target = require('../domains/targets/target.model');
 const User = require('../domains/users/user.model');
 const self = require('./selfAttendance.service');
-const { CANCELLED, LATE_MATCH, DAY_MS } = require('./orderAttention');
+const { CANCELLED, NOT_HELD, LATE_MATCH, DAY_MS } = require('./orderAttention');
 const { isLate, lateMinutes } = require('./lateness');
 const { getDepartments } = require('./departmentDailyReport.service');
 // Same rule as the performance score: a call counts as connected from this many seconds.
@@ -33,6 +33,7 @@ const { MADE, CONNECTED_IF, TALK } = require('../domains/telecrm/services/callRu
 const TZ = 'Asia/Kolkata';
 const LIVE = { isDeleted: { $ne: true } };
 const NOT_CANCELLED = { status: { $nin: CANCELLED } };
+const SOLD = { ...NOT_CANCELLED, ...NOT_HELD }; // order counts and values; money received uses NOT_CANCELLED
 const ORDER_DATE = { $ifNull: ['$createdAt', { $ifNull: ['$date', '$orderDate'] }] };
 const PROSPECT_DATE = { $ifNull: ['$createdAt', { $ifNull: ['$date', '$updatedAt'] }] };
 const APPT_DATE = { $ifNull: ['$date', { $ifNull: ['$createdAt', '$startTime'] }] };
@@ -50,7 +51,7 @@ const nextMonthKey = (key) => { const [y, m] = key.split('-').map(Number); retur
 const win = (from, to) => ({ $gte: from, $lt: to });
 
 const sumOrders = (from, to) => Order.aggregate([
-  { $match: { ...LIVE, ...NOT_CANCELLED } },
+  { $match: { ...LIVE, ...SOLD } },
   { $addFields: { _d: ORDER_DATE } },
   { $match: { _d: win(from, to) } },
   { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
@@ -103,7 +104,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     sumOrders(monthStart, cutoff),
     sumCollected(monthStart, cutoff),
     Order.aggregate([
-      { $match: { ...LIVE, ...NOT_CANCELLED } },
+      { $match: { ...LIVE, ...SOLD } },
       { $addFields: { _d: ORDER_DATE } },
       { $match: { _d: win(start, end) } },
       { $sort: { grandTotal: -1 } },
@@ -120,7 +121,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     ]),
     // Money still owed on live orders, as of now; and how much of it is over 60 days old.
     Order.aggregate([
-      { $match: { ...LIVE, ...NOT_CANCELLED, balanceDue: { $gt: 0 } } },
+      { $match: { ...LIVE, ...SOLD, balanceDue: { $gt: 0 } } },
       { $addFields: { _d: ORDER_DATE } },
       {
         $group: {
@@ -177,7 +178,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
     Order.countDocuments({ verificationStatus: 'Pending' }),
     Leave.countDocuments({ status: 'PENDING' }),
     Order.aggregate([
-      { $match: { ...LIVE, ...NOT_CANCELLED } },
+      { $match: { ...LIVE, ...SOLD } },
       { $addFields: { _d: ORDER_DATE } },
       { $match: { _d: win(trendStart, end) } },
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$_d', timezone: TZ } }, value: { $sum: { $ifNull: ['$grandTotal', 0] } }, count: { $sum: 1 } } },
@@ -223,7 +224,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
   const teamIds = team.map((p) => p._id);
   const [tOrders, tCash, tCalls, tAppts, tQuotes] = await Promise.all([
     Order.aggregate([
-      { $match: { ...LIVE, ...NOT_CANCELLED, salesExec: { $in: teamIds } } },
+      { $match: { ...LIVE, ...SOLD, salesExec: { $in: teamIds } } },
       { $addFields: { _d: ORDER_DATE } },
       { $match: { _d: win(start, end) } },
       { $group: { _id: '$salesExec', orders: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
@@ -264,7 +265,7 @@ exports.getOwnerDailyReport = async (dateKey, now = new Date()) => {
       const span = Math.max(1, new Date(t.endDate) - new Date(t.startDate));
       const share = Math.min(1, Math.max(0, (cutoff - new Date(t.startDate)) / span));
       const [r] = await Order.aggregate([
-        { $match: { ...LIVE, ...NOT_CANCELLED, salesExec: p._id } },
+        { $match: { ...LIVE, ...SOLD, salesExec: p._id } },
         { $addFields: { _d: ORDER_DATE } },
         { $match: { _d: win(new Date(t.startDate), new Date(Math.min(cutoff, new Date(t.endDate)))) } },
         { $group: { _id: null, total: { $sum: { $ifNull: ['$grandTotal', 0] } } } },

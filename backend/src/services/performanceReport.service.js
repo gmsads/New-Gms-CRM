@@ -147,7 +147,7 @@ async function collect(userId, win) {
 
   const [orders, payments, prospects, appts, followups, quotes, attendance, targets, leadsAssigned, calls] = await Promise.all([
     Order.aggregate([
-      { $match: { salesExec: id, orderType: { $ne: 'Historical' } } },
+      { $match: { ...require('./orderAttention').NOT_HELD, salesExec: id, orderType: { $ne: 'Historical' } } },
       { $addFields: { _d: { $ifNull: ['$createdAt', { $ifNull: ['$date', '$orderDate'] }] } } },
       { $match: { _d: inMonth } },
       { $group: { _id: { status: '$status', type: { $toLower: { $ifNull: ['$orderType', ''] } } }, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },

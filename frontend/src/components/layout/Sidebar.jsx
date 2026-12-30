@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Megaphone, CheckSquare, Settings,
-  PieChart, Sunrise, ClipboardList, Navigation, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
+  PieChart, Sunrise, ClipboardList, Navigation, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck, ShieldAlert,
   Clock, ShoppingCart, Calendar, IndianRupee, Handshake, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, UserMinus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen,
@@ -11,7 +11,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import useDesignRole from '../../modules/design/useDesignRole';
-import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, employeeDeleteApi, promotionApi, clientUpdatesApi, inboxApi } from '../../services/api';
+import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, employeeDeleteApi, clientApprovalApi, promotionApi, clientUpdatesApi, inboxApi } from '../../services/api';
 import { isTeamLead, titleOf } from '../../utils/positions';
 import { canSendNotices, handlesIssues } from '../../modules/support/supportRoles';
 
@@ -77,6 +77,7 @@ const menuConfig = [
   { title: 'Design Assets',    icon: Palette,         path: '/design',    roles: ['ADMIN','DESIGNER','OPERATION_EXEC'] },
   { title: 'Design Team',      icon: Users,           path: '/design/assign', roles: ['CEO','COO','BRANCH_HEAD','OPERATION_MANAGER'] },
   { title: 'Vendor Approvals', icon: ShieldCheck,     path: '/vendor-approvals', roles: ['CEO','COO','BRANCH_HEAD'] },
+  { title: 'Client Approvals', icon: ShieldAlert,     path: '/client-approvals', roles: ['BRANCH_HEAD'] },
   { title: 'Employee Deletes', icon: UserMinus,       path: '/employee-deletes', roles: ['BRANCH_HEAD'] },
   { title: 'Promotions',       icon: TrendingUp,      path: '/promotions', roles: ['BRANCH_HEAD'] },
   { title: 'Tasks',            icon: CheckSquare,     path: '/tasks',     roles: ['ALL'] },
@@ -253,6 +254,7 @@ const adminMenuConfig = [
     path: '/finance',
     subItems: [
       { title: 'Payment Verification', path: '/approvals/payment-verification', icon: ShieldCheck },
+      { title: 'Client Approvals', path: '/client-approvals', icon: ShieldAlert },
       { title: 'Advance Payment Approvals', path: '/approvals/advance-payments', icon: ShieldCheck },
       { title: 'Invoices', path: '/invoice-management/list', icon: FileText },
       { title: 'Transactions', path: '/finance/transactions', icon: IndianRupee },
@@ -466,6 +468,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const [approvalCount, setApprovalCount] = useState(0);            // orders + leaves waiting
   const [advanceApprovalCount, setAdvanceApprovalCount] = useState(0); // orders only (advance payment)
   const [vendorApprovalCount, setVendorApprovalCount] = useState(0);   // vendors + vehicles added by the service team
+  const [clientApprovalCount, setClientApprovalCount] = useState(0); // clients with old dues, big settlements
   const [deleteCount, setDeleteCount] = useState(0);   // HR's requests to delete an employee
   const [promoteCount, setPromoteCount] = useState(0); // HR's requests to promote or change a role
   const [issueCount, setIssueCount] = useState(0);
@@ -514,6 +517,10 @@ const Sidebar = ({ isOpen, setOpen }) => {
             setAdvanceApprovalCount(res.details?.orders ?? 0);
           }
         }).catch(console.error);
+      }
+
+      if (['ADMIN', 'MD_CEO', 'ACCOUNTS', 'BRANCH_HEAD', 'SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role)) {
+        clientApprovalApi.count(token).then(res => setClientApprovalCount(res.data || 0)).catch(console.error);
       }
 
       // ── Vendors and vehicles waiting for approval
@@ -630,6 +637,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     ...(user.role === 'FIELD_EXEC' ? [{ title: 'Assigned Appointments', icon: Calendar, path: '/assigned-appointments', badge: null }] : []),
     { title: 'Orders',        icon: ShoppingCart,    path: '/orders',      badge: null },
     { title: 'Approvals',     icon: ShieldCheck,     path: '/approvals',   badge: approvalCount > 0 ? approvalCount.toString() : null },
+    { title: 'Client Approvals', icon: ShieldAlert,  path: '/client-approvals', badge: clientApprovalCount > 0 ? String(clientApprovalCount) : null },
     { title: 'Catalog',       icon: FileText,        path: '/brochures',   badge: null },
     { title: 'Quotations',    icon: Quote,           path: '/quotations',  badge: null },
     { title: 'Leaves',        icon: Calendar,        path: '/leaves',    badge: null },
@@ -648,6 +656,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Cash Book',     icon: BookOpen,      path: '/finance/cash-book', badge: null },
     { title: 'Transactions',  icon: IndianRupee,   path: '/finance/transactions', badge: null },
     { title: 'Refunds',       icon: IndianRupee,   path: '/finance/refunds', badge: null },
+    { title: 'Client Approvals', icon: ShieldAlert, path: '/client-approvals', badge: clientApprovalCount > 0 ? String(clientApprovalCount) : null },
     { title: 'Settlements',   icon: Handshake,     path: '/finance/settlements', badge: null },
     { title: 'Revenue Reports', icon: BarChart2,   path: '/analytics/revenue', badge: null },
     { title: 'Salaries',      icon: Wallet,        path: '/payroll', badge: null },
@@ -880,6 +889,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Field Visits', icon: Truck, path: '/field', badge: null },
     { title: 'Orders',        icon: ShoppingCart,    path: '/orders',      badge: null },
     { title: 'Approvals',     icon: ShieldCheck,     path: '/manager/my-approvals',   badge: approvalCount > 0 ? approvalCount.toString() : null },
+    { title: 'Client Approvals', icon: ShieldAlert,  path: '/client-approvals', badge: clientApprovalCount > 0 ? String(clientApprovalCount) : null },
     { title: 'Catalog',       icon: FileText,        path: '/brochures',   badge: null },
     { title: 'Quotations',    icon: Quote,           path: '/quotations',  badge: null },
     { title: 'Leaves',        icon: Calendar,        path: '/leaves',    badge: null },
@@ -1001,6 +1011,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           'Advance Payment Approvals': advanceApprovalCount,
           'Order Verification': orderVerificationCount,
           'Vendor Approvals': vendorApprovalCount,
+          'Client Approvals': clientApprovalCount,
           'Employee Deletes': deleteCount,
           'Promotions': promoteCount,
         };
@@ -1036,6 +1047,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           if (item.title === 'Approvals') return { ...item, badge: approvalCount > 0 ? approvalCount.toString() : null };
           if (item.title === 'Appointments') return { ...item, badge: appointmentCount > 0 ? appointmentCount.toString() : null };
           if (item.title === 'Vendor Approvals') return { ...item, badge: vendorApprovalCount > 0 ? String(vendorApprovalCount) : null };
+          if (item.title === 'Client Approvals') return { ...item, badge: clientApprovalCount > 0 ? String(clientApprovalCount) : null };
           if (item.title === 'Promotions') return { ...item, badge: promoteCount > 0 ? String(promoteCount) : null };
           if (item.title === 'Employee Deletes') return { ...item, badge: deleteCount > 0 ? String(deleteCount) : null };
           return item;

@@ -22,7 +22,7 @@ const { PERFORMANCE_MANAGER_ROLES } = require('../utils/performanceScope');
 const { getTeamPerformance, cleanScope, visibleIds } = require('./dashboardSummary.service');
 const { activityRows } = require('./salesDailyReport.service');
 const { fieldScope } = require('./fieldTracking.service');
-const { CANCELLED, DAY_MS } = require('./orderAttention');
+const { CANCELLED, NOT_HELD, DAY_MS } = require('./orderAttention');
 const { orderScope } = require('../domains/orders/orderOwner');
 
 const LIVE = { isDeleted: { $ne: true } };
@@ -48,7 +48,7 @@ async function latestWork(ids, start, until, now, canOrders) {
     LeadCall.find({ ...LIVE, ...MADE, callerId: who, startTime: win }).select('startTime durationSeconds callStatus timeSource contactName companyName nameHidden callerId leadId').sort({ startTime: -1 }).limit(LATEST).populate('leadId', 'contactPerson companyName').lean(),
     Followup.find({ ...LIVE, status: 'Completed', completedAt: win, performedBy: who }).select('completedAt type outcome performedBy prospect').sort({ completedAt: -1 }).limit(LATEST).populate('prospect', 'name company').lean(),
     Quotation.find({ ...LIVE, executive: who, createdAt: win }).select('quotationId totalAmount createdAt executive prospect').sort({ createdAt: -1 }).limit(LATEST).populate('prospect', 'name company').lean(),
-    !canOrders ? [] : Order.find({ ...LIVE, salesExec: who, status: { $nin: CANCELLED }, createdAt: win }).select('orderNumber grandTotal createdAt clientSnapshot salesExec').sort({ createdAt: -1 }).limit(LATEST).lean(),
+    !canOrders ? [] : Order.find({ ...LIVE, ...NOT_HELD, salesExec: who, status: { $nin: CANCELLED }, createdAt: win }).select('orderNumber grandTotal createdAt clientSnapshot salesExec').sort({ createdAt: -1 }).limit(LATEST).lean(),
     !canOrders ? [] : Order.aggregate([
       { $match: { ...LIVE, status: { $nin: CANCELLED }, paymentRecords: { $elemMatch: { receivedAt: win, receivedBy: who } } } },
       { $project: { paymentRecords: 1, orderNumber: 1, clientSnapshot: 1 } },

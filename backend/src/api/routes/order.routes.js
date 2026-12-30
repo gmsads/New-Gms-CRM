@@ -20,6 +20,7 @@ router.use(protect);
 router.get('/',        can('orders:read'),   ctrl.list);
 router.get('/search',  can('orders:read'),   ctrl.searchClient);
 router.get('/returning', can('orders:read'), ctrl.returningClient);
+router.get('/client-check', can('orders:create'), ctrl.clientCheck);
 router.get('/stats',   can('orders:read'),   ctrl.stats);
 router.get('/:id',     can('orders:read'),   ownSalesOrder, ctrl.getOne);
 
@@ -89,9 +90,10 @@ router.patch('/:id/client-details',
 router.delete('/:id', can('orders:delete'), loadAndVerifyOrderAccess, ctrl.deleteOrder);
 router.post('/:id/payments', can('orders:update'), ownSalesOrder, ctrl.addPayment);
 
-// The client will not pay the rest: Accounts or Admin closes the balance. A decision about money, so no one else.
+// The client will not pay the rest: Admin, Accounts or the branch head closes the balance, each up to a limit.
+// Above the limit it becomes a request for CEO, MD or Admin (see clientApproval.routes).
 const settlement = require('../controllers/settlement.controller');
-router.post('/:id/settle', authorize('ADMIN', 'ACCOUNTS'), settlement.settle);
+router.post('/:id/settle', authorize('ADMIN', 'ACCOUNTS', 'BRANCH_HEAD'), settlement.settle);
 router.post('/:id/settle/:rowId/undo', authorize('ADMIN', 'ACCOUNTS'), settlement.undo);
 
 const links = require('../controllers/paymentLink.controller');

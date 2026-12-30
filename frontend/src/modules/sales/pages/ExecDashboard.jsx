@@ -124,8 +124,19 @@ const MetricCard = ({ title, value, total, subtext, icon: Icon, color, trend, on
 };
 
 // ── Modals Renderer Helper ──────────────────────────────────────────────────
+/** What happened after saving, on every page that uses these pop-ups. */
+const FlowMessage = ({ text }) => (text ? (
+  <div role="status" className="fixed inset-x-4 top-20 z-[110] mx-auto flex max-w-md items-start gap-3 rounded-2xl bg-ink-950 px-5 py-4 text-sm font-semibold text-white shadow-2xl sm:left-auto sm:right-8 sm:mx-0">
+    {/fail|cannot|error|required|invalid|not allowed|must/i.test(text)
+      ? <AlertCircle className="h-5 w-5 shrink-0 text-stop-400" aria-hidden="true" />
+      : <CheckCircle className="h-5 w-5 shrink-0 text-go-400" aria-hidden="true" />}
+    <span className="min-w-0 break-words">{text}</span>
+  </div>
+) : null);
+
 const ModalsRenderer = ({ prospectFlow, orderFlow, user, hideVerification }) => (
   <>
+    <FlowMessage text={prospectFlow.toastMsg || orderFlow.toastMsg} />
     {prospectFlow.showPhoneSearch && <PhoneSearchModal onClose={() => prospectFlow.setShowPhoneSearch(false)} onSearch={prospectFlow.handlePhoneSearch} />}
     {prospectFlow.showProspectDetails && (
       <ProspectDetailsModal 
@@ -447,16 +458,6 @@ const ExecDashboard = () => {
       <div className="mb-6">
         <TodayWorkWidget />
       </div>
-
-      {/* Global Toast */}
-      {(prospectFlow.toastMsg || orderFlow.toastMsg) && (
-        <div role="status" className="fixed top-24 right-8 z-[100] bg-slate-900 text-white px-8 py-4 rounded-[2rem] font-black shadow-2xl flex items-center gap-3 animate-in slide-in-from-right-8 border border-white/10">
-          {/fail|cannot|error|required|invalid|not allowed|must/i.test(prospectFlow.toastMsg || orderFlow.toastMsg)
-            ? <AlertCircle className="h-6 w-6 text-stop-400" aria-hidden="true" />
-            : <CheckCircle className="h-6 w-6 text-emerald-400" aria-hidden="true" />}
-          <span className="tracking-tight">{prospectFlow.toastMsg || orderFlow.toastMsg}</span>
-        </div>
-      )}
 
       {/* Enhanced Target Card (Hero Section) */}
       <div className="relative overflow-hidden rounded-[2rem] sm:rounded-[3rem] bg-slate-900 p-5 sm:p-8 lg:p-10 text-white shadow-2xl min-w-0">

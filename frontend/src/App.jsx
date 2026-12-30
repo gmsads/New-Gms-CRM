@@ -71,6 +71,7 @@ const TeamDataView = React.lazy(() => import('./modules/sales/pages/TeamDataView
 const Transactions = React.lazy(() => import('./modules/review/Transactions'));
 const Refunds = React.lazy(() => import('./modules/review/Refunds'));
 const Settlements = React.lazy(() => import('./modules/review/Settlements'));
+const ClientApprovals = React.lazy(() => import('./modules/review/ClientApprovals'));
 const RevenueReport = React.lazy(() => import('./modules/review/OrderReports').then(m => ({ default: m.RevenueReport })));
 const WorkflowReport = React.lazy(() => import('./modules/review/OrderReports').then(m => ({ default: m.WorkflowReport })));
 const AuditScreen = React.lazy(() => import('./modules/review/AuditScreen'));
@@ -331,6 +332,7 @@ const AppRoutes = () => {
           <Route path="finance/cash-book" element={guard(<ErrorBoundary><CashBook /></ErrorBoundary>, ['ACCOUNTS', 'ADMIN', 'MD_CEO', 'CEO', 'COO'])} />
           <Route path="finance/transactions" element={guard(<ErrorBoundary><Transactions /></ErrorBoundary>, ['ACCOUNTS', 'CEO', 'MD', 'COO'])} />
           <Route path="finance/refunds" element={guard(<ErrorBoundary><Refunds /></ErrorBoundary>, ['ACCOUNTS', 'CEO', 'MD', 'COO'])} />
+          <Route path="client-approvals" element={guard(<ErrorBoundary><ClientApprovals /></ErrorBoundary>, ['ACCOUNTS', 'BRANCH_HEAD', 'CEO', 'MD', 'SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER'])} />
           <Route path="finance/settlements" element={guard(<ErrorBoundary><Settlements /></ErrorBoundary>, ['ACCOUNTS', 'CEO', 'MD'])} />
           <Route path="hr/inactive" element={guard(<ErrorBoundary><InactiveEmployees /></ErrorBoundary>, ['HR', 'CEO', 'MD'])} />
           <Route path="analytics/revenue" element={guard(<ErrorBoundary><RevenueReport /></ErrorBoundary>, ['ACCOUNTS', 'CEO', 'MD', 'COO'], ['REPORTS_ACCESS'])} />

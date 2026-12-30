@@ -1,4 +1,5 @@
 import { orderClientFromQuotation, orderLinesFromQuotation } from '../../../utils/quotationToOrder';
+import { heldMessage } from '../../../utils/settle';
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -99,7 +100,7 @@ const QuotationManagementList = () => {
         if (res.success) {
           // Update Quotation Status to Converted to Order
           await quotationApi.updateStatus(q._id, { status: 'Converted to Order', orderId: res.data?._id }, user.token);
-          alert('Successfully converted to order!');
+          alert(heldMessage(res.data) || 'Successfully converted to order!');
           fetchQuotations();
         }
       } catch (err) {

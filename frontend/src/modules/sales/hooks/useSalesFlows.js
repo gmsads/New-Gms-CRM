@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { prospectApi, orderApi, paymentApi, brochureApi } from '../../../services/api';
+import { heldMessage } from '../../../utils/settle';
 import { customerAddresses, realGst } from '../../../utils/customer';
 
 export const useProspectFlow = (user, onSaved) => {
@@ -193,10 +194,10 @@ export const useOrderFlow = (user, onSaved) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await orderApi.create(formData, user?.token);
-      setToastMsg('Order created successfully!');
+      const held = heldMessage((await orderApi.create(formData, user?.token)).data);
+      setToastMsg(held || 'Order created successfully!');
       setShowCreateOrder(null);
-      setTimeout(() => setToastMsg(null), 3000);
+      setTimeout(() => setToastMsg(null), held ? 8000 : 3000);
       if (onSaved) onSaved();
     } catch (err) {
       console.error('[ORDER_SUBMIT_ERROR]', err);

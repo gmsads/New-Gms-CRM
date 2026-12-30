@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const OrderApproval = require('../../domains/approvals/approval.model');
 const Order    = require('../../domains/orders/order.model');
 const { createAuditLog } = require('../../guards/audit.helper');
+const { isHeld } = require('../../services/orderAttention');
 
 // ── GET /api/approvals ────────────────────────────────────────────────────────
 exports.list = async (req, res) => {
@@ -99,6 +100,9 @@ exports.approve = async (req, res) => {
     if (approval.status !== 'Pending') {
       return res.status(400).json({ success: false, message: `Request is already ${approval.status}` });
     }
+
+    const held = await Order.findById(approval.order).select('clientHold').lean();
+    if (isHeld(held)) return res.status(409).json({ success: false, message: 'This client has old dues. The order needs client approval first.' });
 
     // Update approval record
     approval.status     = 'Approved';

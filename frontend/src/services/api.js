@@ -185,6 +185,7 @@ export const followupApi = {
 export const orderApi = {
   list:           (params, token)   => api.get(`/orders?${new URLSearchParams(params)}`, token),
   searchClient:   (params, token)    => api.get(`/orders/search?${new URLSearchParams(params)}`, token),
+  clientCheck:    (params, token)   => api.get(`/orders/client-check?${new URLSearchParams(params)}`, token),
   returning:      (params, token)   => api.get(`/orders/returning?${new URLSearchParams(params)}`, token),
   get:            (id, token)       => api.get(`/orders/${id}`, token),
   stats:          (p1, p2) => {
@@ -381,6 +382,12 @@ export const inboxApi = {
   },
 };
 // HR asks to delete an employee; Admin, CEO, MD or the branch head decides.
+export const clientApprovalApi = {
+  count:  (token)                          => api.get('/client-approvals/count', token),
+  order:  (id, what, note, token)          => api.post(`/client-approvals/orders/${id}/${what}`, { note }, token),
+  settle: (id, request, what, note, token) => api.post(`/client-approvals/settle/${id}/${request}/${what}`, { note }, token),
+};
+
 export const employeeDeleteApi = {
   count:   (token)                   => api.get('/employee-removals/count', token),
   ask:     (employee, reason, token) => api.post('/employee-removals', { employee, reason }, token),

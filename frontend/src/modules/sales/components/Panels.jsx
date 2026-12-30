@@ -20,6 +20,8 @@ import Pager from '../../../components/ui/Pager';
 import { orderDelivery } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import SettlementCard from './SettlementCard';
+import ClientRiskNote from './ClientRiskNote';
+import { isTop } from '../../../utils/settle';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
 import CustomerInformationForm from '../../../components/common/CustomerInformationForm';
 import DateRangeFields from '../../../components/ui/DateRangeFields';
@@ -462,6 +464,7 @@ export const OrderList = ({
             const money = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
             const duePart = totals ? totals.duePartial || 0 : live.reduce((s, o) => s + (o.paid > 0 ? o.due : 0), 0);
             const cancelled = totals ? totals.cancelled || 0 : filteredOrders.length - live.length;
+            const held = totals?.held || 0;
             const pct = sumTotal > 0 ? Math.max(0, Math.min(100, Math.round(((sumTotal - sumDue - sumSettled) / sumTotal) * 100))) : 0;
             return (
               <>
@@ -483,6 +486,7 @@ export const OrderList = ({
                   </p>
                 )}
                 {cancelled > 0 && <p className="mt-1 text-xs text-ink-200">{cancelled} cancelled {cancelled === 1 ? 'order is' : 'orders are'} not counted in these amounts.</p>}
+                {held > 0 && <p className="mt-1 text-xs text-ink-200">{held} {held === 1 ? 'order is' : 'orders are'} waiting for client approval and not counted in these amounts.</p>}
               </>
             );
           })()}
@@ -1367,6 +1371,26 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     return () => { live = false; clearTimeout(t); };
   }, [clientId, phone10, existingOrder?._id, user?.token]);
 
+  // Does this client owe money on older orders, or was one settled? Then a new order needs approval first.
+  const [found, setFound] = useState(null);
+  const altPhone = String(formData.alternateMobile || '').replace(/\D/g, '');
+  const riskGst = realGst(formData.gstNumber) || '';
+  const riskCompany = (formData.company || '').trim();
+  const canCheck = Boolean(clientId || phone10.length >= 10 || riskGst || riskCompany);
+  React.useEffect(() => {
+    if (!user?.token || !canCheck) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      const params = { phone: phone10, alternate: altPhone, gst: riskGst, company: riskCompany };
+      if (clientId) params.prospect = clientId;
+      if (existingOrder?._id) params.exclude = existingOrder._id;
+      orderApi.clientCheck(params, user.token).then((r) => { if (live) setFound(r.data?.level === 'clear' ? null : r.data); }).catch(() => { if (live) setFound(null); });
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [clientId, phone10, altPhone, riskGst, riskCompany, canCheck, existingOrder?._id, user?.token]);
+  const risk = canCheck ? found : null;
+  const needsClientYes = risk?.level === 'stop' && !existingOrder && !isTop(user);
+
   // A returning client on a new order: switch to the renewal price list once.
   const switchedToRenewal = React.useRef(false);
   React.useEffect(() => {
@@ -1589,6 +1613,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
           <div className="bg-white p-5 rounded-xl border shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 border-b pb-2">2. Client Details</h3>
+            <ClientRiskNote risk={risk} needsYes={needsClientYes} />
             <CustomerInformationForm
               data={formData}
               errors={errors}
@@ -1917,14 +1942,15 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
         </div>
 
         <div className="px-5 bg-white"><FormProblems errors={errors} /></div>
+        {needsClientYes && <p className="border-t border-stop-200 bg-stop-50 px-5 py-2 text-xs font-semibold text-stop-800">This client has old dues. The order waits until it is approved.</p>}
         <div className="p-5 border-t shrink-0 flex gap-4 bg-white">
           <button onClick={onClose} className="h-11 px-8 rounded-xl border-2 border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
           <button
             onClick={handleFormSubmit}
             className="flex-1 h-11 rounded-xl text-white font-bold text-sm transition-all hover:opacity-90 flex items-center justify-center gap-2 shadow-sm"
-            style={{ background: advanceLow ? '#C42F2F' : '#18794D' }}
+            style={{ background: needsClientYes || advanceLow ? '#C42F2F' : '#18794D' }}
           >
-            {advanceLow ? '⚠ Request Manager Approval' : (existingOrder ? '✅ Update Order' : '✅ Submit & Create Order')}
+            {needsClientYes ? 'Send for approval' : advanceLow ? '⚠ Request Manager Approval' : (existingOrder ? '✅ Update Order' : '✅ Submit & Create Order')}
           </button>
         </div>
       </div>
@@ -2935,7 +2961,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
   const phone = order.clientSnapshot?.phone;
   const createdRaw = orderDay(order);
   const delivery = orderDelivery(order);
-  const stageTone = { done: 'bg-go-400/20 text-go-100 ring-go-300/40', warn: 'bg-gold-400/20 text-gold-100 ring-gold-300/40', work: 'bg-white/10 text-white ring-white/25' }[prog.tone];
+  const stageTone = { done: 'bg-go-400/20 text-go-100 ring-go-300/40', warn: 'bg-gold-400/20 text-gold-100 ring-gold-300/40', work: 'bg-white/10 text-white ring-white/25', due: 'bg-stop-400/25 text-stop-100 ring-stop-300/50', settled: 'bg-settle-400/30 text-settle-100 ring-settle-300/50' }[prog.tone];
   const itemStage = (label, raw, doneList) => {
     const v = raw && !/update pending|^pending$|^assigned$/i.test(raw) ? String(raw).replace(/_/g, ' ').replace(/^(Service|Production|Design) (?=Completed)/i, '') : 'Not started';
     const state = doneList.includes(raw) ? 'done' : v === 'Not started' ? 'todo' : 'work';
@@ -3041,7 +3067,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-100" role="progressbar" aria-valuenow={prog.paidPct} aria-valuemin={0} aria-valuemax={100} aria-label="Payment collected">
                 <div className="h-full rounded-full bg-go-500" style={{ width: `${prog.paidPct}%` }} />
               </div>
-              <p className="mt-1.5 text-[11px] text-paper-500">{prog.paidPct}% collected{prog.settled > 0 ? `, ${inr(prog.settled)} settled` : ''}{hasPendingPayment ? ', more waiting for accounts to verify' : ''}</p>
+              <p className="mt-1.5 text-[11px] text-paper-500">{prog.paidPct}% collected{prog.settled > 0 && <span className="font-semibold text-settle-700">, {inr(prog.settled)} settled</span>}{hasPendingPayment ? ', more waiting for accounts to verify' : ''}</p>
               <dl className="mt-4 space-y-1.5 border-t border-paper-100 pt-3 text-xs">
                 <div className="flex justify-between text-paper-600"><dt>Subtotal</dt><dd className="tabular-nums">{inr(order.subtotal)}</dd></div>
                 <div className="flex justify-between text-paper-600"><dt>GST</dt><dd className="tabular-nums">{inr(order.totalGST)}</dd></div>
@@ -3181,7 +3207,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
 
         {/* Actions */}
         <footer className="shrink-0 border-t border-paper-200 bg-white px-3 py-3 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {isVerifier && order.verificationStatus === 'Pending' && (
+          {isVerifier && !prog.held && order.verificationStatus === 'Pending' && (
             <button type="button" onClick={handleVerify} className="mb-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-go-600 text-sm font-bold text-white hover:bg-go-700">
               <ShieldCheck className="h-4 w-4" /> Verify order
             </button>
