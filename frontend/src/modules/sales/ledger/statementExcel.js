@@ -5,9 +5,14 @@ const asDate = (d) => (d ? new Date(Date.UTC(...d.split('-').map((n, i) => Numbe
 export async function saveExcel(s, { who, file }) {
   const XLSX = await import('xlsx');
   const book = XLSX.utils.book_new();
+  const PLAIN = ['S.No', 'Quantity', 'Discount %', 'GST %']; // counts, not money
   const add = (name, rows, widths) => {
     const sheet = XLSX.utils.aoa_to_sheet(rows, { cellDates: true, UTC: true });
-    Object.keys(sheet).forEach((k) => { const c = sheet[k]; if (c?.t === 'd') c.z = 'dd-mmm-yyyy'; else if (c?.t === 'n' && !/^A\d+$/.test(k)) c.z = '#,##0.##'; });
+    Object.keys(sheet).forEach((k) => {
+      const c = sheet[k]; if (k.startsWith('!')) return;
+      const { r, c: col } = XLSX.utils.decode_cell(k);
+      if (c.t === 'd') c.z = 'dd-mmm-yyyy'; else if (c.t === 'n' && !PLAIN.includes(rows[0][col]) && rows[r][0] !== 'Total orders') c.z = '#,##0.00';
+    });
     sheet['!cols'] = widths.map((wch) => ({ wch }));
     XLSX.utils.book_append_sheet(book, sheet, name);
   };

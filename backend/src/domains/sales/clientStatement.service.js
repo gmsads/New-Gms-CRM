@@ -61,7 +61,7 @@ function orderOf(o, docs) {
     id: String(o._id), number: o.orderNumber || '', date: day(o.orderDate || o.createdAt), status: o.status, type: text(o.orderType), poNumber: text(o.poNumber),
     business, businessKey: normalizeCompanyName(business) || 'client',
     counted: !NOT_SOLD.includes(o.status) && !isHeld(o), // the same orders as the client's payment record
-    why: cancelled ? 'Cancelled' : isHeld(o) ? 'Waiting for client approval' : o.status === 'Draft' ? 'Draft' : '',
+    why: cancelled ? 'Cancelled' : isHeld(o) ? (o.clientHold?.status === 'Rejected' ? 'Client not approved' : 'Waiting for client approval') : o.status === 'Draft' ? 'Draft' : '',
     deliveryDate: day(o.deliveryDate), deliveredAt: day(o.deliveredAt),
     subtotal: r2(num(o.subtotal)), discount: r2(num(o.totalDiscount)), gst: r2(num(o.totalGST)),
     value, received, settled, due: cancelled ? 0 : r2(dueOf(o)), extra: r2(Math.max(0, received - value)),

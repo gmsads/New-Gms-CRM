@@ -16,17 +16,30 @@ const INDIGO = [42, 36, 112]; const BLUE = [37, 89, 167]; const TEXT = [23, 27, 
 const LINE = [214, 219, 230]; const PANEL = [245, 247, 251]; const RED = [163, 38, 38]; const GREEN = [20, 97, 64]; const PURPLE = [101, 37, 150];
 
 // The built-in PDF letters cover English only. Other scripts are drawn as a picture.
-const tidy = (s) => String(s ?? '').replace(/₹/g, 'Rs. ').replace(/[–—−]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/[\u200b-\u200d\ufeff]/g, (c) => (c === '\u200b' || c === '\ufeff' ? '' : c)).trim();
+const tidy = (s) => String(s ?? '').replace(/₹/g, 'Rs. ').replace(/[–—−]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/•/g, '-').replace(/″/g, '"').replace(/′/g, "'").replace(/™/g, '(TM)').replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/[\u200b-\u200d\ufeff]/g, (c) => (c === '\u200b' || c === '\ufeff' ? '' : c)).trim();
 const foreign = (s) => [...s].some((c) => c.charCodeAt(0) > 255);
 const FONT = '"Inter","Noto Sans Telugu","Noto Sans Devanagari","Nirmala UI",sans-serif';
 
-function drawForeign(doc, text, x, y, { size, bold, color, width, align = 'left' }) {
-  const k = 6; // pixels for each point, sharp enough for print
-  const c = document.createElement('canvas'); const g = c.getContext('2d');
-  const font = `${bold ? 700 : 400} ${size * k}px ${FONT}`;
+const K = 6; // pixels for each point, sharp enough for print
+const fontOf = (size, bold) => `${bold ? 700 : 400} ${size * K}px ${FONT}`;
+/** Letters with their signs, so a Telugu or Hindi letter is never cut in the middle. */
+const letters = (s) => (Intl.Segmenter ? [...new Intl.Segmenter().segment(s)].map((x) => x.segment) : [s]);
+function wrapForeign(text, { size, bold, width }) {
+  const g = document.createElement('canvas').getContext('2d'); g.font = fontOf(size, bold);
+  const max = width ? width * 2.8346 * K : Infinity; const fits = (s) => g.measureText(s).width <= max;
+  return text.split('\n').flatMap((part) => {
+    const lines = []; let line = '';
+    const words = part.split(/\s+/).flatMap((w) => { if (fits(w)) return [w]; const bits = ['']; letters(w).forEach((l) => { if (bits.at(-1) && !fits(bits.at(-1) + l)) bits.push(''); bits[bits.length - 1] += l; }); return bits; });
+    words.forEach((w) => { const next = line ? `${line} ${w}` : w; if (line && !fits(next)) { lines.push(line); line = w; } else line = next; });
+    return [...lines, line];
+  });
+}
+const LEAD = 0.5; // mm between lines for each point of letter size: Indian scripts stand taller
+
+function drawForeign(doc, t, x, y, { size, bold, color, align = 'left' }) {
+  const k = K; const c = document.createElement('canvas'); const g = c.getContext('2d');
+  const font = fontOf(size, bold);
   g.font = font;
-  let t = text; const max = width ? width * 2.8346 * k : Infinity;
-  while (t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -1);
   const w = Math.ceil(g.measureText(t).width) + 4; const h = Math.ceil(size * k * 1.7);
   c.width = w; c.height = h;
   g.font = font; g.fillStyle = `rgb(${color.join(',')})`; g.textBaseline = 'alphabetic'; g.fillText(t, 2, size * k * 1.15);
@@ -49,7 +62,7 @@ const picture = async (url) => {
   try {
     const res = await fetch(url);
     const blob = await res.blob();
-    if (!res.ok || !/^image\/(png|jpe?g)$/.test(blob.type)) return null;
+    if (!res.ok || !blob.type.startsWith('image/')) return null;
     const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = data; });
     // A big logo would make a big file: 600 pixels is plenty on paper.
@@ -92,7 +105,7 @@ export function makePdf(kit, s, { sample = 'orders', landscape = false, showBank
 
   const put = (value, x, at, { size = 9, bold = false, color = TEXT, align = 'left', width } = {}) => {
     const t = tidy(value); if (!t) return 0;
-    if (foreign(t)) { drawForeign(doc, t, x, at, { size, bold, color, width, align }); return 1; }
+    if (foreign(t)) { const rows = wrapForeign(t, { size, bold, width }); rows.forEach((r, i) => drawForeign(doc, r, x, at + i * size * LEAD, { size, bold, color, align })); return rows.length > 1 ? rows.length * 1.25 : 1; }
     doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...color);
     const lines = width ? doc.splitTextToSize(t, width) : [t];
     doc.text(lines, x, at, { align }); return lines.length;
@@ -175,6 +188,9 @@ export function makePdf(kit, s, { sample = 'orders', landscape = false, showBank
   const right1 = { halign: 'right' };
   const signed = (n) => (n < 0 ? `${money(-n)} extra` : money(n));
   const table = (o) => {
+    // Every table has one column that takes the space left: needed to wrap Telugu or Hindi text.
+    const fixed = Object.values(o.columnStyles || {}).reduce((sum, c) => sum + (c.cellWidth || 0), 0);
+    const roomOf = (i) => (o.columnStyles?.[i]?.cellWidth || W - fixed) - 4.6;
     kit.autoTable(doc, {
       startY: y, margin: { left: L, right: 14, top: 18, bottom: 20 }, theme: 'plain', showFoot: 'lastPage', rowPageBreak: 'avoid',
       styles: { font: 'helvetica', fontSize: 9, cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 }, textColor: TEXT, valign: 'top', overflow: 'linebreak', ...(plainStyle ? { lineColor: [120, 125, 140], lineWidth: 0.15 } : {}) },
@@ -184,11 +200,14 @@ export function makePdf(kit, s, { sample = 'orders', landscape = false, showBank
       didParseCell: (d) => {
         if (d.section === 'head' && o.columnStyles?.[d.column.index]?.halign) d.cell.styles.halign = o.columnStyles[d.column.index].halign;
         const raw = d.cell.text.join(' ');
-        if (foreign(tidy(raw))) { d.cell.foreign = tidy(raw); d.cell.text = [' ']; } else d.cell.text = d.cell.text.map(tidy);
+        if (foreign(tidy(raw))) {
+          d.cell.foreign = wrapForeign(tidy(d.cell.text.join('\n')), { size: d.cell.styles.fontSize || 9, bold: d.cell.styles.fontStyle === 'bold', width: roomOf(d.column.index) });
+          d.cell.text = Array(Math.ceil(d.cell.foreign.length * 1.25)).fill(' '); // keeps the row tall enough
+        } else d.cell.text = d.cell.text.map(tidy);
         o.didParseCell?.(d);
       },
       didDrawCell: (d) => {
-        if (d.cell.foreign) drawForeign(doc, d.cell.foreign, d.cell.x + 2.2, d.cell.y + 5.4, { size: d.cell.styles.fontSize, bold: d.cell.styles.fontStyle === 'bold', color: TEXT, width: d.cell.width - 4.4 });
+        d.cell.foreign?.forEach((r, i) => drawForeign(doc, r, d.cell.x + 2.2, d.cell.y + 5.4 + i * d.cell.styles.fontSize * LEAD, { size: d.cell.styles.fontSize, bold: d.cell.styles.fontStyle === 'bold', color: TEXT }));
         if (!plainStyle && d.section === 'body' && d.column.index === 0) { doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(L, d.cell.y + d.cell.height, R, d.cell.y + d.cell.height); }
       },
     });
@@ -225,7 +244,10 @@ export function makePdf(kit, s, { sample = 'orders', landscape = false, showBank
       table({
         head: [['S.No', 'Order no', 'Order date', 'Services', 'Days', 'Order value\n(Rs.)', 'Paid\n(Rs.)', 'To pay\n(Rs.)']],
         body: s.pending.map((o, i) => row([String(i + 1), o.number, niceDate(o.date), servicesText(o), String(o.days), money(o.value), amt(o.paid), money(o.balance)], o.balance)),
-        foot: [row([{ content: 'Total to pay', colSpan: 7 }, { content: money(s.due), styles: right1 }], s.due)],
+        foot: [
+          row([{ content: s.extra > 0 ? 'Total of unpaid orders' : 'Total to pay', colSpan: 7 }, { content: money(s.due), styles: right1 }], s.due),
+          ...(s.extra > 0 ? [row([{ content: 'Less: paid extra on other orders', colSpan: 7 }, { content: `- ${money(s.extra)}`, styles: right1 }], 0), row([{ content: balanceWord(t.balance), colSpan: 7 }, { content: money(Math.abs(t.balance)), styles: right1 }], t.balance)] : []),
+        ],
         columnStyles: { 0: { cellWidth: 13.5 }, 1: { cellWidth: 31, fontStyle: 'bold' }, 2: { cellWidth: 23 }, 4: { ...right1, cellWidth: 13 }, 5: { ...right1, cellWidth: 25 }, 6: { ...right1, cellWidth: 23 }, 7: { ...right1, cellWidth: 25 } },
         didParseCell: tint(7),
       });
@@ -262,7 +284,7 @@ export function makePdf(kit, s, { sample = 'orders', landscape = false, showBank
   // ── Notes, then how to pay ──────────────────────────────────────────────
   const notes = [
     s.waiting > 0 && `Rs. ${money(s.waiting)} is received but not checked yet, so it is not counted above.`,
-    s.extra > 0 && s.due > 0 && `Rs. ${money(s.extra)} paid extra on some orders is taken off the balance. Unpaid orders alone come to Rs. ${money(s.due)}.`,
+    s.extra > 0 && s.due > 0 && sample !== 'pending' && `Rs. ${money(s.extra)} paid extra on some orders is taken off the balance. Unpaid orders alone come to Rs. ${money(s.due)}.`,
     s.cancelledPaid > 0 && `Rs. ${money(s.cancelledPaid)} was paid on cancelled orders. It is not counted above.`,
     !single && s.from && sample !== 'account' && 'The totals at the top include earlier orders.',
   ].filter(Boolean);
@@ -272,7 +294,7 @@ export function makePdf(kit, s, { sample = 'orders', landscape = false, showBank
     doc.setDrawColor(...(plainStyle ? TEXT : LINE)); doc.setLineWidth(0.3); doc.roundedRect(L, y, W, h, plainStyle ? 0 : 2, plainStyle ? 0 : 2);
     put('How to pay', L + 5, y + 6.5, { size: 10, bold: true, color: main });
     let by = y + 12.5; [...kit.bank, ...(kit.upi ? [['UPI ID', kit.upi]] : [])].forEach(([k, v]) => { put(k, L + 5, by, { size: 8.5, color: SOFT }); put(v, L + 34, by, { size: 9, bold: true }); by += 5; });
-    if (kit.qr) { const q = 27; doc.addImage(kit.qr.data, 'PNG', R - q - 5, y + 2, q, q / kit.qr.ratio, 'qr', 'FAST'); put('Scan to pay', R - 5 - q / 2, y + 31.5, { size: 7.5, color: SOFT, align: 'center' }); }
+    if (kit.qr) { const q = 27; const qw = Math.min(q, q * kit.qr.ratio); const qh = qw / kit.qr.ratio; doc.addImage(kit.qr.data, 'PNG', R - 5 - q / 2 - qw / 2, y + 2 + (q - qh) / 2, qw, qh, 'qr', 'FAST'); put('Scan to pay', R - 5 - q / 2, y + 31.5, { size: 7.5, color: SOFT, align: 'center' }); }
     y += h + 5;
   }
 
@@ -317,7 +339,7 @@ export async function printPdf(bytes, landscape) {
   document.body.appendChild(frame);
   const d = frame.contentDocument;
   const style = d.createElement('style');
-  style.textContent = `@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:0}html,body{margin:0}img{display:block;width:100%;break-after:page}img:last-child{break-after:auto}`;
+  style.textContent = `@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:0}html,body{margin:0}img{display:block;width:${landscape ? 297 : 210}mm;height:${landscape ? 209.6 : 296.6}mm;break-after:page}img:last-child{break-after:auto}`;
   d.head.appendChild(style);
   await Promise.all(pages.map((p) => new Promise((ok, no) => { const i = d.createElement('img'); i.onload = ok; i.onerror = no; i.src = p.url; d.body.appendChild(i); })));
   const clean = () => { frame.remove(); pages.forEach((p) => URL.revokeObjectURL(p.url)); };

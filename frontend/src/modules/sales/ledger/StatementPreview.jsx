@@ -34,9 +34,10 @@ export default function StatementPreview({ data, business = '', from = '', to = 
 
   useEffect(() => {
     let live = true;
-    prepare(data.company, due).then((k) => live && setKit(k)).catch(() => live && setError('The ledger could not be prepared. Check the internet and open it again.'));
+    // Money still being checked may already cover part of the balance, so the QR then asks for no fixed amount.
+    prepare(data.company, s.waiting > 0 ? 0 : due).then((k) => live && setKit(k)).catch(() => live && setError('The ledger could not be prepared. Check the internet and open it again.'));
     return () => { live = false; };
-  }, [data.company, due]);
+  }, [data.company, due, s.waiting]);
 
   const doc = useMemo(() => {
     if (!kit) return null;

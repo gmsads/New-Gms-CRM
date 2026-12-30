@@ -127,13 +127,12 @@ async function getClientHistory(rawPhone, user) {
   // ── Money ──────────────────────────────────────────────────────────────
   const liveOrders = orders.filter((o) => !['Cancelled', 'Draft'].includes(o.status) && !isHeld(o));
   const ordered = liveOrders.reduce((s, o) => s + num(o.grandTotal), 0);
-  const paid = payments.filter((p) => p.status === 'Verified').reduce((s, p) => s + num(p.amount), 0);
   const settled = liveOrders.reduce((s, o) => s + num(o.settledAmount), 0);
   const record = recordOf(orders);
   const awaiting = payments.filter((p) => p.status === 'Pending').reduce((s, p) => s + num(p.amount), 0);
   const quoted = quotations.reduce((s, q) => s + num(q.totalAmount || q.subtotal), 0);
-  // An order brought in from a sheet has its received money on the order, without a payment entry.
-  const money = { ordered, paid: Math.max(paid, record.received), awaiting, due: record.pending, settled, quoted, orders: liveOrders.length, quotations: quotations.length };
+  // Paid is the money on the counted orders, as in the client's ledger: imported money too, cancelled orders not.
+  const money = { ordered, paid: record.received, awaiting, due: record.pending, settled, quoted, orders: liveOrders.length, quotations: quotations.length };
 
   // ── One history, newest first ──────────────────────────────────────────
   const ev = [];
@@ -165,7 +164,7 @@ async function getClientHistory(rawPhone, user) {
 
   const orderRows = orders.sort(byNewest).map((o) => {
     const got = num(o.totalPaid);
-    return { _id: o._id, orderNumber: o.orderNumber, date: o.createdAt, status: o.status, total: num(o.grandTotal), paid: got, due: Math.max(0, num(o.grandTotal) - got - num(o.settledAmount)), settled: num(o.settledAmount), held: isHeld(o), items: (o.lineItems || []).length };
+    return { _id: o._id, orderNumber: o.orderNumber, date: o.orderDate || o.createdAt, status: o.status, total: num(o.grandTotal), paid: got, due: Math.max(0, num(o.grandTotal) - got - num(o.settledAmount)), settled: num(o.settledAmount), held: isHeld(o), items: (o.lineItems || []).length };
   });
 
   await orderPeople.attach(orderRows);
