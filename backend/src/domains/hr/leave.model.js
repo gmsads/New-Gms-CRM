@@ -51,6 +51,20 @@ const leaveSchema = new mongoose.Schema(
 
     // ── Leave balance check ────────────────────────────────
     leaveBalanceAtRequest: { type: Number }, // snapshot of balance when requested
+
+    // ── Who does the work meanwhile (services/leaveCover.service.js) ──
+    cover: {
+      scope: { type: String, enum: ['DUE', 'ALL', 'NONE'] }, // due in those days, all open work, or nothing moves
+      people: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      at: { type: Date },
+      movedAt: { type: Date },
+      moved: { type: Number },
+      problem: { type: String },
+      returnedAt: { type: Date },
+      remindedOn: { type: String },
+      busyAt: { type: Date },
+    },
   },
   { timestamps: true }
 );

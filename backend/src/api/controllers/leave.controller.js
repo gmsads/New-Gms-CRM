@@ -2,6 +2,7 @@ const Leave = require('../../domains/hr/leave.model');
 const User = require('../../domains/users/user.model');
 const Notification = require('../../domains/hr/notification.model');
 const { createAuditLog } = require('../../guards/audit.helper');
+const leaveCover = require('../../services/leaveCover.service');
 
 // Check annual leave balance
 const checkLeaveBalance = async (employeeId, leaveType, requestedDays) => {
@@ -118,7 +119,7 @@ exports.getLeaves = async (req, res) => {
 
     const skip = (page - 1) * limit;
     const [leaves, total] = await Promise.all([
-      Leave.find(filter).populate('employee', 'name department role').populate('hrReviewedBy', 'name').populate('adminReviewedBy', 'name').sort('-createdAt').skip(skip).limit(Number(limit)),
+      Leave.find(filter).populate('employee', 'name department role').populate('hrReviewedBy', 'name').populate('adminReviewedBy', 'name').populate('cover.people', 'name').sort('-createdAt').skip(skip).limit(Number(limit)),
       Leave.countDocuments(filter),
     ]);
     res.json({ leaves, total, page: Number(page), pages: Math.ceil(total / limit) });
@@ -150,6 +151,7 @@ exports.hrReviewLeave = async (req, res) => {
       priority: 'HIGH', relatedEntity: { entityType: 'Leave', entityId: leave._id },
     });
 
+    await leaveCover.afterReview(leave._id, req.user);
     res.json({ message: `Leave ${action === 'APPROVE' ? 'approved' : 'rejected'} by HR.`, leave });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -178,6 +180,7 @@ exports.adminOverrideLeave = async (req, res) => {
       priority: 'CRITICAL', relatedEntity: { entityType: 'Leave', entityId: leave._id },
     });
 
+    await leaveCover.afterReview(leave._id, req.user);
     res.json({ message: `Admin override applied: ${leave.status}`, leave });
   } catch (err) {
     res.status(500).json({ message: err.message });

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, CheckCircle, XCircle, Clock, AlertCircle } from 'lucide-react';
 import useApi from '../../../hooks/useApi';
 import EmptyState from '../../../components/ui/EmptyState';
+import { Link } from 'react-router-dom';
 
 const HRLeave = () => {
   const [activeTab, setActiveTab] = useState('PENDING');
@@ -112,6 +113,8 @@ const HRLeave = () => {
                             Reject
                           </button>
                         </div>
+                      ) : l.status.includes('APPROVED') && new Date(l.toDate) >= new Date(new Date().toDateString()) ? (
+                        <Link to="/handover?tab=leave" className="block text-center text-sm font-semibold text-ink-700 underline">{l.cover?.scope ? 'See cover' : 'Choose cover'}</Link>
                       ) : (
                         <div className="text-center text-xs font-bold text-slate-400">Processed</div>
                       )}

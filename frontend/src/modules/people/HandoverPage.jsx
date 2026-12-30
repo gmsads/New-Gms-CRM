@@ -10,6 +10,7 @@ import { Chip, Loaded, Page, Tabs } from '../review/parts';
 import { Notice, Nothing, Panel, Person } from './peopleParts';
 import { niceDay, plural, roleName } from './peopleUtils';
 import WorkOf from './WorkOf';
+import LeaveCover from './LeaveCover';
 
 const SHARERS = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'COO', 'HR', 'BRANCH_HEAD', 'SR_SALES_MANAGER', 'SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'];
 const SHOW = 8;
@@ -89,7 +90,7 @@ function Group({ g, token, onDone }) {
             {(people || []).map((p) => (
               <label key={p.id} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 ring-1 ${to.has(p.id) ? 'bg-ink-50 ring-ink-500' : 'bg-white ring-paper-200'}`}>
                 <input type="checkbox" className="h-5 w-5 shrink-0 accent-ink-600" checked={to.has(p.id)} onChange={() => setTo(flip(to, p.id))} />
-                <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold text-ink-950">{p.name}</span><span className="block text-xs text-paper-600">{roleName(p.role)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold text-ink-950">{p.name}</span><span className={`block text-xs ${p.leaveUntil ? 'text-stop-700' : 'text-paper-600'}`}>{p.leaveUntil ? `On leave until ${niceDay(p.leaveUntil)}` : roleName(p.role)}</span></span>
                 <span className="shrink-0 text-xs tabular-nums text-paper-600">{p.load} open</span>
               </label>
             ))}
@@ -150,12 +151,13 @@ export default function HandoverPage() {
   const [params, setParams] = useSearchParams();
   const [n, setN] = useState(0);
   const boss = SHARERS.includes(user?.role);
-  const tabs = boss ? [['share', 'To share out'], ['mine', 'Handed to me'], ['person', "One person's work"]] : [['mine', 'Handed to me']];
+  const tabs = boss ? [['share', 'To share out'], ['leave', 'On leave'], ['mine', 'Handed to me'], ['person', "One person's work"]] : [['mine', 'Handed to me']];
   const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : tabs[0][0];
   return (
     <Page icon={ArrowRightLeft} title="Work handover" text={boss ? 'Give the work of someone who left or is away to the rest of the team.' : 'Clients and jobs passed on to you.'} onRefresh={() => setN(n + 1)}>
       {boss && <Tabs label="Show" options={tabs} value={tab} onChange={(t) => setParams(t === tabs[0][0] ? {} : { tab: t })} />}
       {tab === 'share' && <Share key={n} token={user.token} />}
+      {tab === 'leave' && <LeaveCover key={n} token={user.token} onShare={() => setParams({})} />}
       {tab === 'mine' && <Mine key={n} />}
       {tab === 'person' && <Someone key={n} token={user.token} />}
     </Page>

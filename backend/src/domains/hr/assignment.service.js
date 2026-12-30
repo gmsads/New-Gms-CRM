@@ -1,5 +1,6 @@
 const User = require('../users/user.model');
 const Assignment = require('./assignment.model');
+const { onLeave } = require('../../utils/onLeave');
 
 /**
  * Finds the next available employee for a given role based on least recent assignment (Round Robin)
@@ -8,8 +9,11 @@ const Assignment = require('./assignment.model');
 exports.assignRoundRobin = async (roleType, orderId, taskId, assignedBy = null) => {
   try {
     // 1. Find all active users with the requested role
-    const candidates = await User.find({ role: roleType, status: 'ACTIVE', noticeUntil: null });
-    
+    const active = await User.find({ role: roleType, status: 'ACTIVE', noticeUntil: null });
+    const away = await onLeave(active.map((u) => u._id));
+    const here = active.filter((u) => !away.has(String(u._id)));
+    const candidates = here.length ? here : active; // everyone away: still give it to someone
+
     if (candidates.length === 0) {
       throw new Error(`No active employees found for role: ${roleType}`);
     }

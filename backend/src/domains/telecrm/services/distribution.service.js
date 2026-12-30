@@ -4,6 +4,11 @@ const User = require('../../users/user.model');
 const { AVAILABLE, canTakeWork } = require('../../../utils/available');
 const { getManagedUserIds } = require('../../../utils/team.helper');
 
+const { onLeave } = require('../../../utils/onLeave');
+
+/** Shared-out leads skip people who are on leave today. */
+const atWork = async (people) => { const away = await onLeave(people.map((p) => p._id)); return people.filter((p) => !away.has(String(p._id))); };
+
 const fail = (message) => Object.assign(new Error(message), { statusCode: 400 });
 /** Who this person may give leads to: Admin, MD and COO anyone, a manager their own team, everyone else only themselves. */
 const FULL = ['ADMIN', 'MD_CEO', 'COO'];
@@ -54,13 +59,13 @@ class DistributionService {
 
     if (method === 'Round Robin') {
       // Fetch active sales executives
-      const agents = await User.find({ 
+      const agents = await atWork(await User.find({ 
         role: { $in: ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER'] },
         ...AVAILABLE, ...mine,
-      }).select('_id').lean();
+      }).select('_id').lean());
 
       if (agents.length === 0) {
-        return { assignedCount: 0, message: 'No active sales executives found for Round Robin.' };
+        return { assignedCount: 0, message: 'No sales executive is at work today to take these leads.' };
       }
 
       const bulkOps = [];
@@ -91,13 +96,13 @@ class DistributionService {
     }
 
     if (method === 'Selected Executives' && selectedUserIds && selectedUserIds.length > 0) {
-      const agents = await User.find({ 
+      const agents = await atWork(await User.find({ 
         $and: [{ _id: { $in: selectedUserIds.map(String) } }, mine],
         ...AVAILABLE,
-      }).select('_id').lean();
+      }).select('_id').lean());
 
       if (agents.length === 0) {
-        return { assignedCount: 0, message: 'No active sales executives found among selected users.' };
+        return { assignedCount: 0, message: 'The people you picked are on leave or not active. Pick someone who is at work.' };
       }
 
       const bulkOps = [];

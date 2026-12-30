@@ -18,6 +18,7 @@ const Prospect = require('../domains/sales/prospects/prospect.model');
 const { KINDS, byKind, workOf, holdersOf } = require('./handoverKinds');
 const { AVAILABLE, canTakeWork } = require('../utils/available');
 const { getManagedUserIds } = require('../utils/team.helper');
+const { onLeave } = require('../utils/onLeave');
 
 const TOP = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'COO'];
 const EVERYONE = [...TOP, 'HR'];
@@ -48,12 +49,14 @@ const personById = (id) => User.findOne({ _id: id, isDeleted: { $in: [true, fals
 /** People this user may see and act for; null means everyone. */
 const scopeOf = async (user) => (EVERYONE.includes(user.role) ? null : (await getManagedUserIds(user)) || [String(user._id)]);
 
+const mayHandle = (owner, user) => !['ADMIN', 'MD_CEO', 'CEO', 'MD'].includes(owner.role) || ['ADMIN', 'MD_CEO'].includes(user.role);
+
 async function checkOwner(id, user) {
   const owner = await personById(cleanId(String(id)));
   if (!owner) throw fail('That person is no longer in the CRM.', 404);
   const ids = await scopeOf(user);
   if (ids && (String(owner._id) === String(user._id) || !ids.includes(String(owner._id)))) throw fail('This person is not in your team.', 403);
-  if (['ADMIN', 'MD_CEO', 'CEO', 'MD'].includes(owner.role) && !['ADMIN', 'MD_CEO'].includes(user.role)) throw fail('Only Admin or MD can hand over the work of an Admin or MD.', 403);
+  if (!mayHandle(owner, user)) throw fail('Only Admin or MD can hand over the work of an Admin or MD.', 403);
   return owner;
 }
 
@@ -65,7 +68,9 @@ async function managersFor(owner) {
   const order = [owner.reportingManager, ...teams.flatMap((t) => [t.manager, t.teamLeader]), ...heads.map((h) => h._id), ...admins.map((a) => a._id)].filter(Boolean).map(String);
   const ids = [...new Set(order)].filter((id) => id !== String(owner._id));
   const people = new Map((await User.find({ _id: { $in: ids } }).select('name role status noticeUntil').lean()).map((u) => [String(u._id), u]));
-  return ids.map((id) => people.get(id)).filter((u) => canTakeWork(u) && (TOP.includes(u.role) || MANAGERS.includes(u.role)));
+  const away = await onLeave(ids);
+  return ids.map((id) => people.get(id)).filter((u) => canTakeWork(u) && (TOP.includes(u.role) || MANAGERS.includes(u.role)))
+    .sort((a, b) => Number(away.has(String(a._id))) - Number(away.has(String(b._id)))); // a manager on leave comes last
 }
 
 /** A lane needs a manager who can open its screens: a sales manager cannot run print jobs. */
@@ -122,7 +127,8 @@ async function put(kind, items, from, to, actor) {
   const ops = items.map((i) => {
     const path = kind.line ? `lineItems.${i.line}.${kind.line}` : kind.path;
     const $set = { [path]: i.value ? oid(i.value) : null };
-    Object.entries(kind.set || {}).forEach(([k, f]) => { $set[k] = f(to); });
+    // Reports count a lead in the month it was given, and lending it for a few days is not giving it.
+    Object.entries(kind.set || {}).forEach(([k, f]) => { if (!(k === 'assignedDate' && i.reason === 'LENT')) $set[k] = f(to); });
     const update = { $set };
     const $push = { ...(kind.push && kind.push(from, to)), ...(isOrder && { timeline: note }) };
     if (Object.keys($push).length) update.$push = $push;
@@ -152,6 +158,30 @@ const readAll = async (id) => {
   for (const kind of KINDS) out.push({ kind, rows: await workOf(kind, id) });
   return out;
 };
+/**
+ * Leave moves only open work, never reporting lines or teams. For a short leave: every client with
+ * something due (or overdue) by `until`, with all of that client's open work, so whoever takes it can see it whole.
+ */
+const isDue = (r, until) => !!r.urgent || (!!r.dueAt && new Date(r.dueAt) <= until);
+const forLeave = (all, { scope, until }) => {
+  const open = all.filter((a) => !a.kind.past && a.kind.lane !== 'ROLE');
+  if (scope !== 'DUE') return open;
+  const due = new Set(open.flatMap((a) => a.rows.filter((r) => isDue(r, until)).map((r) => `${a.kind.lane}|${r.client}`)));
+  return open.map((a) => ({ ...a, rows: a.rows.filter((r) => due.has(`${a.kind.lane}|${r.client}`)) }));
+};
+/** What someone on leave has, for the manager who decides. */
+exports.dueWork = async (id, until) => {
+  const open = forLeave(await readAll(id), { scope: 'ALL' });
+  const moves = forLeave(open, { scope: 'DUE', until });
+  const n = (list) => list.reduce((s, a) => s + a.rows.length, 0);
+  const lanes = [...new Set(open.filter((a) => a.rows.length).map((a) => a.kind.lane))];
+  return {
+    open: n(open), due: open.reduce((s, a) => s + a.rows.filter((r) => isDue(r, until)).length, 0), dueMoves: n(moves),
+    noDate: open.filter((a) => a.kind.line).reduce((s, a) => s + a.rows.filter((r) => !r.dueAt).length, 0),
+    kinds: open.filter((a) => a.rows.length).map((a) => ({ title: a.kind.title, count: a.rows.length })),
+    lanes: lanes.map((lane) => ({ lane, count: n(open.filter((a) => a.kind.lane === lane)) })).sort((a, b) => b.count - a.count),
+  };
+};
 const summary = (all) => all.filter((a) => a.rows.length).map(({ kind, rows }) => ({ kind: kind.kind, title: kind.title, lane: kind.lane, past: !!kind.past, count: rows.length }));
 const clientsIn = (all, past) => new Set(all.filter((a) => a.kind.lane === 'SALES' && !!a.kind.past === past).flatMap((a) => a.rows.map((r) => r.client)));
 
@@ -176,12 +206,12 @@ exports.preview = async (id, user) => {
 };
 
 /** Used by the leaving and suspending steps too, which have checked the person already. */
-exports.moveToManager = async (owner, { reason, to }, actor) => {
+exports.moveToManager = async (owner, { reason, to, leave }, actor) => {
   const managers = await managersFor(owner);
   const main = to ? managers.find((m) => String(m._id) === String(to)) || await User.findOne({ _id: to, role: { $in: [...TOP, ...MANAGERS] }, ...AVAILABLE }).select('name role').lean() : managers[0];
   if (!main || String(main._id) === String(owner._id)) throw fail(to ? 'Pick a manager who is working and not leaving.' : 'There is no manager or Admin to take this work.');
   const lanes = await laneManagers(owner, main);
-  const all = await readAll(owner._id);
+  const all = leave ? forLeave(await readAll(owner._id), leave) : await readAll(owner._id);
   const now = new Date();
   const got = new Map(); // manager id -> { moved, clients }
   let moved = 0; let missed = 0;
@@ -211,7 +241,7 @@ exports.moveToManager = async (owner, { reason, to }, actor) => {
       // A person cannot report to themselves: if the new manager was in the leaver's team, they report one level up.
       const up = str(owner.reportingManager);
       const value = (r) => (kind.kind === 'REPORT' && String(r.record) === String(manager._id) ? (up && up !== String(manager._id) ? up : null) : String(manager._id));
-      ok = await put(kind, rows.map((r) => ({ ...r, expect: r.wasEmpty ? null : String(owner._id), value: value(r) })), owner, manager, actor);
+      ok = await put(kind, rows.map((r) => ({ ...r, reason, expect: r.wasEmpty ? null : String(owner._id), value: value(r) })), owner, manager, actor);
     }
     const lost = fresh.filter((f) => !ok.has(keyOf(f))).map((f) => f._id);
     if (lost.length) await HandoverItem.deleteMany({ _id: { $in: lost } });
@@ -227,13 +257,14 @@ exports.moveToManager = async (owner, { reason, to }, actor) => {
   }
   // Jobs that were waiting on this person to be shared, with nobody on them yet.
   await HandoverItem.updateMany({ manager: owner._id, state: 'WITH_MANAGER', holder: null }, { $set: { manager: lanes.DESIGN._id } });
-  await require('../domains/design/designSettings.model').updateMany({}, { $pull: { leads: owner._id } });
+  // Someone who is only away stays a design lead.
+  if (reason === 'EXIT') await require('../domains/design/designSettings.model').updateMany({}, { $pull: { leads: owner._id } });
 
   await tell([...got].filter(([id, g]) => g.moved && id !== String(actor._id)).map(([id, g]) => ({
     recipient: id, sender: actor._id, title: `${owner.name}'s work is with you`,
     message: `${owner.name} is ${reason === 'EXIT' ? 'leaving' : 'away'}. ${plural(g.clients.size, 'client')} to share out with your team.`, link: '/handover', priority: 'HIGH',
   })));
-  return { moved, missed, manager: brief(main), clients: [...got.values()].reduce((s, g) => s + g.clients.size, 0) };
+  return { moved, missed, manager: brief(main), lanes: [...new Set(all.filter((a) => a.rows.length && a.kind.lane !== 'ROLE').map((a) => a.kind.lane))], clients: [...got.values()].reduce((s, g) => s + g.clients.size, 0) };
 };
 
 exports.start = async (id, body, user) => {
@@ -319,16 +350,19 @@ exports.receivers = async (user, lane, owner) => {
   } else {
     for (const kind of KINDS.filter((k) => k.lane === lane)) for (const id of who) add([{ _id: id, n: (await workOf(kind, id)).length }]);
   }
-  return people.map((p) => ({ ...brief(p), load: load.get(String(p._id)) })).sort((a, b) => a.load - b.load || a.name.localeCompare(b.name));
+  const away = await onLeave(who);
+  return people.map((p) => ({ ...brief(p), load: load.get(String(p._id)), leaveUntil: away.get(String(p._id)) || null }))
+    .sort((a, b) => Number(!!a.leaveUntil) - Number(!!b.leaveUntil) || a.load - b.load || a.name.localeCompare(b.name));
 };
 
-exports.share = async (body, user) => {
+/** `planned`: people a manager chose for someone's leave get the work whichever manager it landed with. */
+exports.share = async (body, user, { planned = false } = {}) => {
   const owner = cleanId(body?.owner); const lane = String(body?.lane || '');
   const to = Array.isArray(body?.to) ? [...new Set(body.to.map((t) => cleanId(t)))] : [];
   if (!to.length) throw fail('Pick who gets this work.');
   const can = new Map((await exports.receivers(user, lane, owner)).map((p) => [p.id, p]));
   if (to.some((t) => !can.has(t))) throw fail('Someone you picked cannot take this work: they are leaving, not active, or not in your team.');
-  const filter = { ...(await inboxFilter(user)), owner: oid(owner), lane };
+  const filter = { ...(planned ? { state: 'WITH_MANAGER', reason: 'LENT' } : await inboxFilter(user)), owner: oid(owner), lane };
   if (!body.all) {
     if (!Array.isArray(body.clients) || !body.clients.length || body.clients.length > 2000 || body.clients.some((c) => typeof c !== 'string')) throw fail('Pick at least one client.');
     filter.client = { $in: body.clients };
@@ -388,6 +422,17 @@ exports.mine = async (user) => {
 
 // ── 3. Give back ────────────────────────────────────────────────────────────
 
+/** The next call the stand-in planned with a client goes back with that client. */
+async function bringCallBacks(kind, done, owner) {
+  const plan = { PROSPECT: ['FOLLOWUP', 'prospect'], LEAD: ['LEAD_FOLLOWUP', 'leadId'] }[kind.kind];
+  if (!plan) return;
+  const f = byKind[plan[0]];
+  const by = new Map();
+  done.filter((i) => i.holder).forEach((i) => by.set(str(i.holder), [...(by.get(str(i.holder)) || []), i.record]));
+  const lentOut = await HandoverItem.find({ owner: owner._id, kind: f.kind, reason: 'LENT', state: { $in: ['WITH_MANAGER', 'SHARED'] } }).distinct('record'); // these go back on their own
+  for (const [holder, records] of by) await f.model.updateMany({ $and: [f.mine(holder), { [plan[1]]: { $in: records } }, { _id: { $nin: lentOut } }] }, { $set: { [f.path]: owner._id, ...(f.set?.userName && { userName: owner.name }) } });
+}
+
 exports.returnWork = async (owner, actor) => {
   const items = await HandoverItem.find({ owner: owner._id, reason: 'LENT', state: { $in: ['WITH_MANAGER', 'SHARED'] } }).lean();
   let back = 0; const from = new Map();
@@ -412,6 +457,7 @@ exports.returnWork = async (owner, actor) => {
       }
     }
     const done = list.filter((i) => ok.has(keyOf(i)));
+    await bringCallBacks(kind, done, owner);
     done.forEach((i) => { if (i.holder) from.set(str(i.holder), (from.get(str(i.holder)) || 0) + 1); });
     if (done.length) await HandoverItem.bulkWrite(done.map((i) => ({ updateOne: { filter: { _id: i._id }, update: { $set: { holder: owner._id, state: 'BACK' }, $push: { log: { at: new Date(), by: actor._id, from: i.holder, to: owner._id } } } } })));
     const rest = list.filter((i) => !ok.has(keyOf(i))).map((i) => i._id);
@@ -425,7 +471,9 @@ exports.returnWork = async (owner, actor) => {
 exports.giveBack = async (id, user) => {
   const owner = await checkOwner(id, user);
   if (!canTakeWork(owner)) throw fail(`${owner.name} must be active, and not leaving, to get their work back.`);
-  return { ...(await exports.returnWork(owner, user)), employee: owner._id };
+  const r = await exports.returnWork(owner, user);
+  await require('./leaveCover.service').closed(owner._id);
+  return { ...r, employee: owner._id };
 };
 
 /** What happened to one person's work: how much went to whom. */
@@ -446,7 +494,7 @@ exports.record = async (id, user) => {
 
 exports.waitingFor = async (id) => (await dropStale(await HandoverItem.find({ state: 'WITH_MANAGER', $or: [{ owner: id }, { 'log.from': id }] }).select('kind record line holder').lean())).length;
 exports.openCount = async (id) => (await readAll(id)).filter((a) => !a.kind.setup).reduce((s, a) => s + a.rows.length, 0);
-exports.managersFor = managersFor;
+Object.assign(exports, { managersFor, checkOwner, scopeOf, mayHandle, inboxFilter });
 exports.USERS = USERS;
 /** People a manager may hand over for, for the pick list. */
 exports.team = async (user) => {

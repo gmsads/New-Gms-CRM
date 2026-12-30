@@ -3,6 +3,7 @@ const router = express.Router();
 const { protect, authorize } = require('../../guards/auth.guard');
 const { createAuditLog } = require('../../guards/audit.helper');
 const handover = require('../../services/handover.service');
+const leaveCover = require('../../services/leaveCover.service');
 
 router.use(protect);
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -25,6 +26,8 @@ router.get('/inbox', MANAGERS, send((r) => handover.inbox(r.user)));
 router.get('/team', MANAGERS, send((r) => handover.team(r.user)));
 router.get('/receivers', MANAGERS, send((r) => handover.receivers(r.user, String(r.query.lane || ''), String(r.query.owner || ''))));
 router.post('/share', MANAGERS, send((r) => handover.share(r.body, r.user), 'WORK_SHARED'));
+router.get('/leaves', MANAGERS, send((r) => leaveCover.list(r.user)));
+router.post('/leaves/:id', MANAGERS, send((r) => leaveCover.plan(r.params.id, r.body, r.user), 'WORK_HANDED_OVER'));
 router.get('/people/:id', MANAGERS, send((r) => handover.preview(r.params.id, r.user)));
 router.get('/people/:id/record', MANAGERS, send((r) => handover.record(r.params.id, r.user)));
 router.post('/people/:id/start', MANAGERS, send((r) => handover.start(r.params.id, r.body, r.user), 'WORK_HANDED_OVER'));

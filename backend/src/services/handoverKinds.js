@@ -66,7 +66,8 @@ const KINDS = [
     kind: 'LEAD', lane: 'SALES', title: 'Leads', model: Lead, path: 'assignedEmployee',
     mine: (id) => ({ ...LIVE, assignedEmployee: oid(id), currentStatus: { $nin: ['Converted', 'Lost', 'Not Interested'] } }),
     select: 'leadNumber companyName contactPerson phone currentStatus priority',
-    row: (d) => ({ ...who(d, d.phone, d.companyName, d.contactPerson), label: d.contactPerson || d.leadNumber, detail: [d.currentStatus, d.priority].filter(Boolean).join(', ') }),
+    // `urgent`: has no date but cannot wait: a lead nobody has called, a client waiting for a reply.
+    row: (d) => ({ ...who(d, d.phone, d.companyName, d.contactPerson), urgent: d.currentStatus === 'New', label: d.contactPerson || d.leadNumber, detail: [d.currentStatus, d.priority].filter(Boolean).join(', ') }),
     set: { assignedDate: () => new Date(), lockedBy: () => null, lockedUntil: () => null },
     push: (from, to) => ({ transferHistory: { fromUser: from._id, toUser: to?._id, transferredAt: new Date(), reason: 'Handover' } }),
   },
@@ -140,7 +141,7 @@ const KINDS = [
   {
     kind: 'CHAT', lane: 'SALES', title: 'WhatsApp chats', model: Conversation, path: 'assignedTo',
     mine: (id) => ({ assignedTo: oid(id) }), select: 'name phone needsReply lastInboundAt',
-    row: (d) => ({ ...who(d, d.phone, d.name, d.phone), label: 'WhatsApp chat', detail: d.needsReply ? 'Waiting for a reply' : '' }),
+    row: (d) => ({ ...who(d, d.phone, d.name, d.phone), urgent: !!d.needsReply, label: 'WhatsApp chat', detail: d.needsReply ? 'Waiting for a reply' : '' }),
   },
   {
     // Design jobs wait without a designer until someone is picked, as new jobs do.
