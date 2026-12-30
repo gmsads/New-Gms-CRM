@@ -216,4 +216,4 @@ async function holdersOf(kind, items) {
   return out;
 }
 
-module.exports = { KINDS, byKind: Object.fromEntries(KINDS.map((k) => [k.kind, k])), workOf, holdersOf };
+module.exports = { KINDS, byKind: Object.fromEntries(KINDS.map((k) => [k.kind, k])), workOf, holdersOf, ORDER_CLOSED, orderOpen };

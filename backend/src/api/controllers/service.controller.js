@@ -3,6 +3,7 @@
 // locked until printing is finished and checked (services/jobFlow.service.js holds that rule).
 // Stages: waiting -> scheduled -> onsite -> signoff -> done. "Delayed" is a flag on any stage.
 const { contactOf } = require('../../domains/orders/orderOwner');
+const orderPeople = require('../../services/orderPeople.service');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const jobTiming = require('../../services/jobTiming');
@@ -137,7 +138,8 @@ async function save(order) { order.markModified('lineItems'); await order.save()
 const forUser = (job, user) => { if (!isManager(user)) delete job.payment; return job; };
 async function returnFresh(res, order, index, message) {
   const fresh = await populated(Order.findById(order._id)).populate('lineItems.serviceWorkflow.auditLogs.updatedBy', 'name').lean();
-  res.json({ success: true, message, data: forUser(toJob(fresh, index, { withHistory: true }), res.req.user) });
+  const [data] = await orderPeople.attach([forUser(toJob(fresh, index, { withHistory: true }), res.req.user)], (j) => j.orderId);
+  res.json({ success: true, message, data });
 }
 
 const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -170,6 +172,7 @@ exports.getJobs = async (req, res) => {
     jobs.sort((a, b) => (a.schedule || a.due ? new Date(a.schedule || a.due) : Infinity) - (b.schedule || b.due ? new Date(b.schedule || b.due) : Infinity));
     // Nearest to being ready first: printing before design, then by due date.
     upcoming.sort((a, b) => (a.lock.at === 'printing' ? 0 : 1) - (b.lock.at === 'printing' ? 0 : 1) || (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity));
+    await orderPeople.attach([...jobs, ...upcoming], (j) => j.orderId);
     res.json({ success: true, count: jobs.length, data: jobs, upcoming, meta: { upcoming: upcoming.length } });
   } catch (err) { fail(res, err); }
 };
@@ -177,7 +180,8 @@ exports.getJobs = async (req, res) => {
 exports.getJob = async (req, res) => {
   try {
     const { order, index } = await loadJob(req, { history: true });
-    res.json({ success: true, data: forUser(toJob(order.toObject(), index, { withHistory: true }), req.user) });
+    const [data] = await orderPeople.attach([forUser(toJob(order.toObject(), index, { withHistory: true }), req.user)], (j) => j.orderId);
+    res.json({ success: true, data });
   } catch (err) { fail(res, err); }
 };
 

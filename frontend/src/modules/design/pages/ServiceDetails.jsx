@@ -8,6 +8,7 @@ import {
   MessageSquareText, MessageSquarePlus,
 } from 'lucide-react';
 import JobRemarks, { RemarkPreview } from '../JobRemarks';
+import { PeopleLines } from '../../../components/common/OrderPeople';
 import { useAuth } from '../../../context/AuthContext';
 import { designJobApi, designReportApi } from '../../../services/api';
 import { shortDate, dateTime, fileSize, isImage, waNumber, PRIORITY_DOT, mins, SIZE_LOOK } from '../reports/designFormat';
@@ -329,13 +330,13 @@ export default function ServiceDetails() {
             <p className="font-semibold text-ink-950">{title}</p>
             {job.client.company && job.client.name && <p className="text-sm text-paper-500">{job.client.name}</p>}
             {job.client.phone && <p className="mt-1 text-sm text-paper-600">{job.client.phone}</p>}
-            {job.salesExec?.name && <p className="mt-2 text-xs text-paper-500">Sold by {job.salesExec.name}</p>}
+            <PeopleLines order={job} className="mt-2 text-xs text-paper-600" />
             <div className="mt-4 flex gap-2">
               {job.client.phone && <a href={`tel:${job.client.phone}`} onClick={dial} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50"><Phone className="h-4 w-4" aria-hidden="true" />Call</a>}
               {job.client.phone && <a href={`https://wa.me/${waNumber(job.client.phone)}`} target="_blank" rel="noreferrer" className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-go-600 text-sm font-semibold text-white hover:bg-go-700"><MessageCircle className="h-4 w-4" aria-hidden="true" />WhatsApp</a>}
               {job.client.email && <a href={`mailto:${job.client.email}`} aria-label="Email the client" className="flex h-11 w-11 items-center justify-center rounded-xl text-ink-700 ring-1 ring-paper-200 hover:bg-ink-50"><Mail className="h-4 w-4" /></a>}
             </div>
-            {!job.client.phone && !job.client.email && <p className="mt-3 text-xs text-paper-400">No phone or email saved.{job.salesExec?.phone ? ` Ask ${job.salesExec.name}: ${job.salesExec.phone}` : ''}</p>}
+            {!job.client.phone && !job.client.email && <p className="mt-3 text-xs text-paper-400">No phone or email saved.{job.people?.contact?.phone ? ` Ask ${job.people.contact.name}: ${job.people.contact.phone}` : ''}</p>}
           </Section>
 
           {/* Remarks: delays, client issues, anything the team should know */}

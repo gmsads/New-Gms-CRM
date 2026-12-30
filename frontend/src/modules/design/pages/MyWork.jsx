@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { dial } from '../../../modules/calls/openCall';
 import { useSearchParams, Link } from 'react-router-dom';
 import { RefreshCw, FileText, Clock, CheckSquare, Search, Download, Phone, MessageCircle, ChevronRight, CalendarClock, MessageSquarePlus } from 'lucide-react';
+import { PeopleLines } from '../../../components/common/OrderPeople';
 import { useAuth } from '../../../context/AuthContext';
 import { designReportApi } from '../../../services/api';
 import JobRemarks, { RemarkPreview } from '../JobRemarks';
@@ -367,7 +368,7 @@ const MyWork = () => {
               ) : (
                 filtered.map((srv) => (
                   <tr key={`${srv.orderId}-${srv.itemIndex}`} className="border-b hover:bg-slate-50/50 transition-colors">
-                    <td className="px-4 py-4 font-bold text-slate-700">{srv.salesExecName}</td>
+                    <td className="px-4 py-4 min-w-[10rem] text-slate-700">{srv.people?.closer ? <PeopleLines order={srv} /> : srv.salesExecName}</td>
                     <td className="px-4 py-4 max-w-[8rem] break-all text-xs font-medium text-slate-900">{srv.orderNumber}</td>
                     <td className="px-4 py-4">
                       <p className="font-semibold text-slate-800">{srv.clientName}</p>

@@ -217,6 +217,7 @@ const ModalsRenderer = ({ prospectFlow, orderFlow, user, hideVerification }) => 
           orderFlow.setSelectedOrder(null);
           if (orderFlow.fetch) orderFlow.fetch();
         }}
+        onAssigned={() => orderFlow.fetch?.()}
         hideVerification={hideVerification}
       />
     )}
@@ -823,6 +824,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totals, setTotals] = useState(null);
+  const [needsPerson, setNeedsPerson] = useState(0);
   const latest = useRef(0); // only the newest request may fill the screen
   const [totalCount, setTotalCount] = useState(0);
   const [localFilters, setLocalFilters] = useState({});
@@ -849,6 +851,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
     if (customFilters.employee && customFilters.employee !== 'All Employees') params.salesExecName = customFilters.employee;
     if (customFilters.verificationStatus && customFilters.verificationStatus !== 'All') params.verificationStatus = customFilters.verificationStatus;
     if (customFilters.hideCompleted) params.hideCompleted = 'true';
+    if (customFilters.needsPerson) params.needsPerson = 'true';
     const who = dashPerson(dash, user);
     if (who) { params.salesExec = who; params.assignedTo = who; }
     // Filters from a dashboard chart click (period, product, job stage, client group, money).
@@ -869,6 +872,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
       setPage(wanted);
       setTotalCount(res.totalCount || 0);
       setTotals(res.totals || null);
+      setNeedsPerson(res.needsPerson || 0);
     } finally {
       if (mine === latest.current) setLoading(false);
     }
@@ -931,6 +935,7 @@ export const SalesOrders = ({ isTeamMode = false, globalFilters = {} }) => {
         onPage={fetchOrders}
         fetchAll={async () => (await orderApi.list(orderParams(localFilters), user.token)).data || []}
         totals={totals}
+        needsPerson={needsPerson}
         totalCount={totalCount}
         onFilterChange={setLocalFilters}
         serverSideFiltering={true}

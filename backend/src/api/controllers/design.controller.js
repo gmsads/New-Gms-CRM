@@ -1,4 +1,5 @@
 const { contactOf } = require('../../domains/orders/orderOwner');
+const orderPeople = require('../../services/orderPeople.service');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const DesignAsset = require('../../domains/design/asset.model');
@@ -80,6 +81,7 @@ exports.getServices = async (req, res) => {
       });
     });
 
+    await orderPeople.attach(services, (x) => x.orderId);
     res.json({ success: true, count: services.length, data: services });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -496,6 +498,7 @@ exports.getServiceDetail = async (req, res) => {
           address: order.clientSnapshot?.address || '',
         },
         salesExec: order.salesExec ? { name: order.salesExec.name, phone: order.salesExec.phone } : null,
+        people: (await orderPeople.peopleOf([order._id], { phone: true })).get(String(order._id)) || null,
         status: wf.currentStatus || 'Assigned',
         remarks: wf.remarks || [],
         workflowType: wf.workflowType || 'DESIGN_CREATED',

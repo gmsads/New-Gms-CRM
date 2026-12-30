@@ -1,6 +1,7 @@
 // Confirmed jobs that are not this team's turn yet. Everything can be read, nothing can be done:
 // production waits for design, service waits for printing.
 import { useState } from 'react';
+import { closerOf, stateText } from '../../utils/orderPeople';
 import { dial } from '../../modules/calls/openCall';
 import { Lock, Palette, Printer, Wrench, Check, ChevronDown, Phone, MapPin, UserRound, Search } from 'lucide-react';
 
@@ -44,7 +45,8 @@ function Row({ job, desk }) {
     ['Quantity', `${job.quantity || 1} ${job.unit || 'pcs'}`],
     job.size && ['Size', job.size],
     ['Due', due],
-    job.salesExec?.name && ['Salesperson', job.salesExec.name],
+    closerOf(job) && ['Closed by', [closerOf(job).name, stateText(closerOf(job)).toLowerCase()].filter(Boolean).join(', ')],
+    job.people?.needsPerson ? ['Handled by', 'Needs a new person'] : job.people?.handler && ['Handled by', job.people.handler.name],
   ].filter(Boolean);
   return (
     <li className="bg-paper-50/40">

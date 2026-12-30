@@ -132,16 +132,16 @@ function Mine() {
   );
 }
 
-function Someone({ token }) {
+function Someone({ token, first }) {
   const team = useApi('/handover/team');
   const people = team.data?.data || [];
-  const [id, setId] = useState('');
+  const [id, setId] = useState(first || '');
   const p = people.find((x) => x.id === id);
   return (
     <Panel title="One person's work">
       <FormError>{team.error}</FormError>
       <Field label="Person" className="max-w-md"><select className={inputCls} value={id} onChange={(e) => setId(e.target.value)}><option value="">Pick a person</option>{people.map((x) => <option key={x.id} value={x.id}>{x.name} ({roleName(x.role)})</option>)}</select></Field>
-      {p && <div className="mt-5 space-y-4"><Person p={p} /><WorkOf key={id} id={id} token={token} /></div>}
+      {id && <div className="mt-5 space-y-4">{p && <Person p={p} />}<WorkOf key={id} id={id} token={token} /></div>}
     </Panel>
   );
 }
@@ -159,7 +159,7 @@ export default function HandoverPage() {
       {tab === 'share' && <Share key={n} token={user.token} />}
       {tab === 'leave' && <LeaveCover key={n} token={user.token} onShare={() => setParams({})} />}
       {tab === 'mine' && <Mine key={n} />}
-      {tab === 'person' && <Someone key={n} token={user.token} />}
+      {tab === 'person' && <Someone key={n} token={user.token} first={params.get('id')} />}
     </Page>
   );
 }

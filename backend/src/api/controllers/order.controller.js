@@ -19,6 +19,8 @@ const orderGroups = require('../../services/orderGroups');
 const { applyDesignChoice } = require('../../domains/orders/designChoice');
 const { hasAddress, realGst, fillSnapshotFromProspect, finishSnapshot, missingOnProspect } = require('../../utils/customerDetails');
 const { readOrders, employeeFinder } = require('../../services/orderImport.service');
+const orderPeople = require('../../services/orderPeople.service');
+const { USERS: CAN_ASSIGN } = require('../../services/handover.service'); // who may give work to somebody else
 
 const getReqContext = (req) => ({
   ipAddress: req.ip,
@@ -58,7 +60,7 @@ exports.list = async (req, res) => {
       } else if (salesExecName && salesExecName !== 'All Employees') {
         const matchingUsers = await User.find({ name: salesExecName, _id: { $in: accessibleIds } }).select('_id').lean();
         if (matchingUsers.length > 0) {
-          filter.salesExec = { $in: matchingUsers.map(u => u._id) };
+          and.push(orderScope(matchingUsers.map(u => u._id))); // sold by them, or handed over to them
         } else {
           return res.json({ success: true, count: 0, totalCount: 0, hasMore: false, data: [] });
         }
@@ -76,7 +78,7 @@ exports.list = async (req, res) => {
       } else if (salesExecName && salesExecName !== 'All Employees') {
         const matchingUsers = await User.find({ name: salesExecName }).select('_id').lean();
         if (matchingUsers.length > 0) {
-          filter.salesExec = { $in: matchingUsers.map(u => u._id) };
+          and.push(orderScope(matchingUsers.map(u => u._id))); // sold by them, or handed over to them
         } else {
           return res.json({ success: true, count: 0, totalCount: 0, hasMore: false, data: [] });
         }
@@ -147,6 +149,7 @@ exports.list = async (req, res) => {
       const c = String(req.query.client);
       and.push({ $or: [{ 'clientSnapshot.phone': c }, { 'clientSnapshot.phone': null, 'clientSnapshot.name': c }] });
     }
+    if (req.query.needsPerson === 'true') and.push(await orderPeople.needsPersonFilter());
     if (and.length) filter.$and = [...(filter.$and || []), ...and];
 
     if (search) {
@@ -175,6 +178,11 @@ exports.list = async (req, res) => {
     if (req.query.withTotals === 'true' && req.user.role !== 'DESIGNER') {
       totals = await attention.moneyTotals(Order, Order.find(filter).cast(Order));
     }
+    // Of these orders, the open ones with nobody to look after them.
+    let needsPerson = null;
+    if (req.query.withTotals === 'true' && CAN_ASSIGN.includes(req.user.role)) {
+      needsPerson = await Order.countDocuments({ $and: [filter, await orderPeople.needsPersonFilter()] });
+    }
 
     // _id keeps orders of the same date in one fixed order, so no order repeats or goes missing between pages.
     let query = Order.find(filter).sort({ createdAt: -1, _id: -1 });
@@ -197,6 +205,7 @@ exports.list = async (req, res) => {
     }
 
     let orders = await query.lean();
+    if (req.query.minimal !== 'true') await orderPeople.attach(orders);
 
     // Sanitize financial data for Designers
     if (req.user.role === 'DESIGNER') {
@@ -218,6 +227,7 @@ exports.list = async (req, res) => {
       count: orders.length,
       totalCount: totalCount,
       ...(totals ? { totals } : {}),
+      ...(needsPerson !== null ? { needsPerson } : {}),
       hasMore: limitVal ? (skipVal + orders.length) < totalCount : false,
       data: orders
     });
@@ -293,6 +303,7 @@ exports.getOne = async (req, res) => {
     
     // Convert to plain object to allow deletion
     const orderObj = order.toObject ? order.toObject() : order;
+    await orderPeople.attach([orderObj], undefined, { history: true, assign: CAN_ASSIGN.includes(req.user.role) });
 
     // Sanitize financial data for Designers
     if (req.user.role === 'DESIGNER') {

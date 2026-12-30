@@ -5,6 +5,8 @@ import {
   X, Phone, MessageCircle, ExternalLink, Mail, MapPin, Receipt, Tag, CalendarDays, UserRound, Copy, Check,
   PhoneCall, PhoneMissed, CalendarClock, Handshake, FileText, ShoppingBag, IndianRupee, StickyNote, Sparkles, UserPlus,
 } from 'lucide-react';
+import { PeopleLines } from '../common/OrderPeople';
+import { stateText } from '../../utils/orderPeople';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
@@ -103,6 +105,7 @@ export default function ClientLedgerModal({ target, onClose }) {
 
   const name = p.name || target.name || p.company || target.company || phone;
   const company = p.company || target.company;
+  const owner = [p.owner, p.ownerInfo?.name === p.owner && stateText(p.ownerInfo).toLowerCase()].filter(Boolean).join(', ');
   const initial = (String(name).trim()[0] || 'C').toUpperCase();
   const full = phone.length === 10 ? `91${phone}` : phone;
 
@@ -127,7 +130,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                 {p.interestLevel && <span className="rounded-full bg-white/5 px-2 py-0.5 text-ink-100 ring-1 ring-inset ring-white/15">{p.interestLevel}</span>}
               </div>
               <h2 id="client-ledger-title" className="mt-1.5 text-xl sm:text-2xl font-semibold tracking-tight truncate">{name}</h2>
-              <p className="text-sm text-ink-200 truncate">{[company !== name && company, p.city, p.owner && `Handled by ${p.owner}`].filter(Boolean).join(' · ') || ' '}</p>
+              <p className="text-sm text-ink-200 truncate">{[company !== name && company, p.city, p.owner && `Handled by ${owner}`].filter(Boolean).join(' · ') || ' '}</p>
             </div>
             <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="h-9 w-9 shrink-0 rounded-full grid place-items-center text-ink-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50">
               <X className="h-5 w-5" />
@@ -245,7 +248,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                       {p.gst && <Detail icon={Receipt} label="GST">{p.gst}</Detail>}
                       {p.source && <Detail icon={Tag} label="Came from">{p.source}</Detail>}
                       {p.firstSeen && <Detail icon={CalendarDays} label="First contact">{dt(p.firstSeen)}</Detail>}
-                      {p.owner && <Detail icon={UserRound} label="Handled by">{p.owner}</Detail>}
+                      {p.owner && <Detail icon={UserRound} label="Handled by">{owner}</Detail>}
                       {p.requirement && (
                         <Detail icon={Sparkles} label="Needs">
                           {[p.requirement.service || p.requirement.type, p.requirement.quantity, p.requirement.budget && `budget ${/^\d+$/.test(String(p.requirement.budget)) ? inr(p.requirement.budget) : p.requirement.budget}`, p.requirement.timeline].filter(Boolean).join(' · ') || '—'}
@@ -273,6 +276,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                                 {o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.total > 0 ? <span className="text-go-700"> · paid</span> : null}
                               </span>
                             </div>
+                            <PeopleLines order={o} className="mt-1 text-xs text-paper-600" />
                           </li>
                         ))}
                       </ul>

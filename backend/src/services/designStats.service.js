@@ -7,6 +7,7 @@
  * back for changes), in the viewer's time zone, using the same Month / Year / Custom windows
  * as the Performance page.
  */
+const orderPeople = require('./orderPeople.service');
 const jobTiming = require('./jobTiming');
 const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
@@ -198,6 +199,7 @@ async function clientBoard({ designerId }) {
   });
   // Clients who need a nudge first: waiting longest, then changes asked, then late.
   clients.sort((a, b) => (b.longestWaitDays - a.longestWaitDays) || (b.revisions - a.revisions) || (b.late - a.late) || (b.open - a.open));
+  await orderPeople.attach(clients, (c) => c.jobs[0]?.orderId);
   return {
     clients,
     totals: {

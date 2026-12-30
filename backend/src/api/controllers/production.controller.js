@@ -3,6 +3,7 @@
 // locked until its design is done (services/jobFlow.service.js holds that rule).
 // Stages: queue -> printing -> qc -> ready -> handed (to service). "Delayed" is a flag on any stage.
 const { contactOf } = require('../../domains/orders/orderOwner');
+const orderPeople = require('../../services/orderPeople.service');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const jobTiming = require('../../services/jobTiming');
@@ -128,7 +129,8 @@ async function returnFresh(res, order, index, message) {
   let q = Order.findById(order._id);
   for (const [p, s] of POPULATE) q = q.populate(p, s);
   const fresh = await q.populate('lineItems.productionWorkflow.auditLogs.updatedBy', 'name').lean();
-  res.json({ success: true, message, data: toJob(fresh, index, { withHistory: true }) });
+  const [data] = await orderPeople.attach([toJob(fresh, index, { withHistory: true })], (j) => j.orderId);
+  res.json({ success: true, message, data });
 }
 
 // ── GET /api/production/jobs  (?assignedToMe=true for executives) ──────────────
@@ -165,6 +167,7 @@ exports.getProductionJobs = async (req, res) => {
     const byDue = (a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity);
     jobs.sort(byDue);
     upcoming.sort(byDue);
+    await orderPeople.attach([...jobs, ...upcoming], (j) => j.orderId);
     res.json({ success: true, count: jobs.length, data: jobs, upcoming, meta: { comingFromDesign: upcoming.length } });
   } catch (err) { fail(res, err); }
 };
@@ -173,7 +176,8 @@ exports.getProductionJobs = async (req, res) => {
 exports.getJob = async (req, res) => {
   try {
     const { order, index } = await loadJob(req, { history: true });
-    res.json({ success: true, data: toJob(order.toObject(), index, { withHistory: true }) });
+    const [data] = await orderPeople.attach([toJob(order.toObject(), index, { withHistory: true })], (j) => j.orderId);
+    res.json({ success: true, data });
   } catch (err) { fail(res, err); }
 };
 

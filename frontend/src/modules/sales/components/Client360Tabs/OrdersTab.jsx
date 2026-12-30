@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useClient360 } from '../../services/client360Service';
+import { PeopleLines } from '../../../../components/common/OrderPeople';
 import { ResponsiveTableWrapper } from '../../../../components/ui/ResponsiveComponents';
 
 const OrdersTab = ({ phone, company }) => {
@@ -34,7 +35,7 @@ const OrdersTab = ({ phone, company }) => {
               <tr>
                 <th className="px-4 py-3 rounded-tl-lg">Order No</th>
                 <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Sales Exec</th>
+                <th className="px-4 py-3">Sales</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Amount</th>
                 <th className="px-4 py-3 rounded-tr-lg">Action</th>
@@ -45,7 +46,7 @@ const OrdersTab = ({ phone, company }) => {
                 <tr key={order._id} className="hover:bg-slate-50/50">
                   <td className="px-4 py-3 font-medium text-slate-900">{order.orderNumber || order._id.substring(0,8)}</td>
                   <td className="px-4 py-3 text-slate-500">{new Date(order.createdAt).toLocaleDateString()}</td>
-                  <td className="px-4 py-3 text-slate-600">{order.salesExecutive?.name || order.createdBy?.name || 'System'}</td>
+                  <td className="px-4 py-3 text-slate-600">{order.people?.closer || order.people?.handler ? <PeopleLines order={order} /> : 'Not recorded'}</td>
                   <td className="px-4 py-3">
                     <span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium">
                       {order.status}

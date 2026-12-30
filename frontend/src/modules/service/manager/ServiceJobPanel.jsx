@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { dial } from '../../../modules/calls/openCall';
 import { X, ArrowRightLeft, Camera, AlertTriangle, Check, Clock3, Phone, MapPin, Truck, Users, UserRound, Wrench, PenLine, CalendarClock, Loader2, Building2 } from 'lucide-react';
+import { PeopleLines } from '../../../components/common/OrderPeople';
 import { serviceApi } from '../../../services/api';
 import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, PHOTO_TYPES, when, visitText, nextStep, money, canTransfer } from './svcFormat';
 
@@ -325,7 +326,7 @@ export default function ServiceJobPanel({ job: summary, token, res, me, role = '
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
               <div><dt className="text-xs text-paper-500">Quantity</dt><dd className="text-ink-900">{job.quantity || 1} {job.unit}</dd></div>
               {job.size && <div><dt className="text-xs text-paper-500">Size</dt><dd className="text-ink-900">{job.size}</dd></div>}
-              {job.salesExec && <div><dt className="text-xs text-paper-500">Salesperson</dt><dd className="text-ink-900">{job.salesExec.name}</dd></div>}
+              {job.salesExec && <div className="col-span-2"><dt className="text-xs text-paper-500">Sales</dt><dd><PeopleLines order={job} className="text-sm text-ink-900" /></dd></div>}
               {paidPct !== null && <div><dt className="text-xs text-paper-500">Order payment</dt><dd className={paidPct < 100 ? 'font-semibold text-gold-800' : 'text-ink-900'}>{money(job.payment.paid)} of {money(job.payment.total)} paid</dd></div>}
               {job.handedAt && <div><dt className="text-xs text-paper-500">From production</dt><dd className="text-ink-900">{when(job.handedAt)}</dd></div>}
               {job.finishedAt && <div><dt className="text-xs text-paper-500">Finished</dt><dd className="text-ink-900">{when(job.finishedAt)}</dd></div>}

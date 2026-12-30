@@ -4,6 +4,7 @@ const Prospect = require('../sales/prospects/prospect.model');
 const Followup = require('../sales/followups/followup.model');
 const Appointment = require('../sales/appointments/appointment.model');
 const Order = require('../orders/order.model');
+const orderPeople = require('../../services/orderPeople.service');
 const Payment = require('../payments/payment.model');
 const { moneyTotals } = require('../../services/orderAttention');
 const { normalizePhone, normalizeCompanyName } = require('../../utils/normalization');
@@ -250,7 +251,7 @@ class Client360Service {
     const OrderModel = mongoose.model('Order');
     await OrderModel.populate(orders, { path: 'createdBy salesExecutive', select: 'name' });
 
-    const data = orders.slice(skip, skip + parseInt(limit));
+    const data = await orderPeople.attach(orders.slice(skip, skip + parseInt(limit)));
     return { data, total: orders.length, page: parseInt(page), limit: parseInt(limit) };
   }
 

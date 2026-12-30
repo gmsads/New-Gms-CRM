@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Palette, RefreshCw, ChevronDown, ChevronUp, Image as ImageIcon, FileText, CheckCircle2, Link as LinkIcon, UploadCloud, XCircle, Send } from 'lucide-react';
 import { orderApi } from '../../../services/api';
+import { PeopleLines } from '../../../components/common/OrderPeople';
 import { useAuth } from '../../../context/AuthContext';
 import TodayWorkWidget from '../../../components/widgets/TodayWorkWidget';
 
@@ -133,8 +134,8 @@ const DesignDashboard = () => {
 
                 <div className="flex items-center justify-between sm:justify-end gap-4 sm:gap-6 w-full sm:w-auto mt-2 sm:mt-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
                   <div className="text-left sm:text-right">
-                    <p className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5 sm:mb-1">Sales Exec</p>
-                    <p className="text-xs sm:text-sm font-bold text-slate-700">{order.salesExec?.name || '—'}</p>
+                    <p className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5 sm:mb-1">Sales</p>
+                    <PeopleLines order={order} />
                   </div>
                   <div className="h-8 sm:h-10 w-8 sm:w-10 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100 shrink-0">
                     {expandedOrder === order._id ? <ChevronUp className="h-4 sm:h-5 w-4 sm:w-5 text-slate-400" /> : <ChevronDown className="h-4 sm:h-5 w-4 sm:w-5 text-slate-400" />}

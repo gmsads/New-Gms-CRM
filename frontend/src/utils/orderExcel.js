@@ -1,4 +1,5 @@
 import { dayValue, orderDay } from './customer';
+import { closerOf, handledByName } from './orderPeople';
 // Who may bulk-import old orders. Imported orders arrive verified, paid and completed, so the
 // server (order.routes.js, POST /orders/bulk) allows only Admin and Accounts; buttons follow it.
 export const BULK_IMPORT_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'ACCOUNTS'];
@@ -53,7 +54,9 @@ export const ORDER_EXCEL_HEADERS = [
   'Closed By'
 ];
 
-export const exportOrdersToExcel = async (orders = [], filename = 'GMS_Orders_Export.xlsx') => {
+export const exportOrdersToExcel = async (orders = [], filename = 'GMS_Orders_Export.xlsx', { handledBy = true } = {}) => {
+  // Who to go to today. Left out of the import template: a new sheet has only the closer.
+  const headers = handledBy ? [...ORDER_EXCEL_HEADERS, 'Handled By'] : ORDER_EXCEL_HEADERS;
   if (!orders || orders.length === 0) {
     alert('No orders to export.');
     return;
@@ -67,7 +70,7 @@ export const exportOrdersToExcel = async (orders = [], filename = 'GMS_Orders_Ex
     const serialNum = index + 1;
     const orderId = o.orderNumber || o.id || o._id || '';
     const orderDate = dayValue(orderDay(o));
-    const empName = o.salesExec?.name || (typeof o.salesExec === 'string' ? o.salesExec : '') || o.closedBy || o['Employee Name'] || '';
+    const empName = closerOf(o)?.name || o.closedBy || o['Employee Name'] || '';
     const businessName = o.clientSnapshot?.company || o.company || o['Business Name'] || o.clientSnapshot?.name || '';
     const clientName = o.clientSnapshot?.name || o.clientName || o['Client Name'] || '';
     const contactNum = o.clientSnapshot?.phone || o.phone || o['Contact Number'] || '';
@@ -133,14 +136,15 @@ export const exportOrdersToExcel = async (orders = [], filename = 'GMS_Orders_Ex
         isFirst ? paymentDate : '',
         isFirst ? paymentMethod : '',
         isFirst ? chequeNum : '',
-        isFirst ? closedBy : ''
+        isFirst ? closedBy : '',
+        ...(handledBy ? [isFirst ? handledByName(o) : ''] : [])
       ]);
       currentRowIdx++;
     });
 
     if (lineItems.length > 1) {
       // Columns to merge: all columns except 11 (Requirements), 12 (Qty), 13 (Rate)
-      const colsToMerge = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25];
+      const colsToMerge = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, ...(handledBy ? [26] : [])];
       colsToMerge.forEach(colIdx => {
         merges.push({ s: { r: startRow, c: colIdx }, e: { r: endRow, c: colIdx } });
       });
@@ -148,13 +152,13 @@ export const exportOrdersToExcel = async (orders = [], filename = 'GMS_Orders_Ex
   });
 
   const XLSX = await getXLSX();
-  const worksheet = XLSX.utils.aoa_to_sheet([ORDER_EXCEL_HEADERS, ...rows]);
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   if (merges.length > 0) {
     worksheet['!merges'] = merges;
   }
 
   // Adjust column widths
-  worksheet['!cols'] = ORDER_EXCEL_HEADERS.map(hdr => ({ wch: Math.max(hdr.length + 3, 16) }));
+  worksheet['!cols'] = headers.map(hdr => ({ wch: Math.max(hdr.length + 3, 16) }));
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Orders');
@@ -212,5 +216,5 @@ export const downloadOrderTemplate = async (filename = 'GMS_Orders_Template.xlsx
     }
   ];
 
-  await exportOrdersToExcel(sampleOrders, filename);
+  await exportOrdersToExcel(sampleOrders, filename, { handledBy: false });
 };

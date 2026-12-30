@@ -12,6 +12,7 @@ const Followup = require('./followups/followup.model');
 const Appointment = require('./appointments/appointment.model');
 const Quotation = require('./quotations/quotation.model');
 const Order = require('../orders/order.model');
+const orderPeople = require('../../services/orderPeople.service');
 const Payment = require('../payments/payment.model');
 const Lead = require('../telecrm/models/lead.model');
 const LeadCall = require('../telecrm/models/leadCall.model');
@@ -96,6 +97,10 @@ async function getClientHistory(rawPhone, user) {
   const firstSeen = [...prospects.map((p) => p.createdDate || p.createdAt), ...leads.map((l) => l.createdAt), ...orders.map((o) => o.createdAt), ...clients.map((c) => c.createdAt)]
     .filter(Boolean).map((d) => new Date(d)).sort((a, b) => a - b)[0] || null;
 
+  // The person to call about this client today, and whether they still work here.
+  const ownerId = [p0?.assignedTo, l0?.assignedEmployee, o0?.handledBy, o0?.salesExec].filter((u) => nameOf(u)).map(idOf)[0];
+  const ownerInfo = ownerId ? (await orderPeople.describe([ownerId])).get(ownerId) || null : null;
+
   const profile = {
     phone,
     name: pick(p0?.name, snap.name, l0?.contactPerson, c0?.name),
@@ -105,6 +110,7 @@ async function getClientHistory(rawPhone, user) {
     city: pick(p0?.address?.city, snap.address?.city, l0?.city, c0?.city),
     gst: pick(p0?.gstNumber, snap.gstin, c0?.gstNumber),
     owner: pick(nameOf(p0?.assignedTo), nameOf(l0?.assignedEmployee), nameOf(o0?.handledBy), nameOf(o0?.salesExec)),
+    ownerInfo,
     stage: p0?.stage || null,
     leadStatus: l0?.currentStatus || null,
     interestLevel: l0?.interestLevel || null,
@@ -156,6 +162,8 @@ async function getClientHistory(rawPhone, user) {
     const got = payments.filter((p) => idOf(p.order) === String(o._id) && p.status === 'Verified').reduce((s, p) => s + num(p.amount), 0);
     return { _id: o._id, orderNumber: o.orderNumber, date: o.createdAt, status: o.status, total: num(o.grandTotal), paid: got, due: Math.max(0, num(o.grandTotal) - got), items: (o.lineItems || []).length };
   });
+
+  await orderPeople.attach(orderRows);
 
   return { status: 200, data: { profile, money, history: ev.slice(0, 300), orders: orderRows, counts: { calls: calls.length, followups: followups.length + leadFollowups.length, meetings: appointments.length, quotations: quotations.length, orders: orders.length, payments: payments.length } } };
 }

@@ -24,7 +24,8 @@ import CustomerInformationForm from '../../../components/common/CustomerInformat
 import DateRangeFields from '../../../components/ui/DateRangeFields';
 import { inDateRange } from '../../../components/ui/dateRange';
 import OrderCard from './OrderCard';
-import { roleName } from '../../support/supportRoles';
+import { closerOf } from '../../../utils/orderPeople';
+import OrderPeople from '../../../components/common/OrderPeople';
 import ClientLinkCard from '../../client-updates/ClientLinkCard';
 import PaymentLinkCard from './PaymentLinkCard';
 
@@ -128,6 +129,7 @@ export const canCorrectClient = (order, user) => CLIENT_CORRECTORS.includes(user
 export const OrderList = ({
   orders = [],
   onCreateOrder,
+  needsPerson = 0, // open orders with nobody to look after them
   onUploadPayment,
   onViewDetails,
   onLineItemUpdated,
@@ -211,6 +213,7 @@ export const OrderList = ({
   const pickYear = (v) => { setYearFilter(v); setDateRange({ from: '', to: '' }); };
   const pickMonth = (v) => { setMonthFilter(v); setDateRange({ from: '', to: '' }); };
   const [employeeFilter, setEmployeeFilter] = useState(searchParams.get('employee') || 'All Employees');
+  const [needsOnly, setNeedsOnly] = useState(searchParams.get('needsPerson') === 'true');
   const [showFilters, setShowFilters] = useState(false);
   const months = ['All Months', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -225,7 +228,7 @@ export const OrderList = ({
 
   const uniqueEmployees = Array.from(new Set([
     ...employeeList,
-    ...(orders || []).map(o => o.salesExec?.name || o.salesExec).filter(name => typeof name === 'string' && name)
+    ...(orders || []).flatMap(o => [closerOf(o)?.name, o.people?.handler?.name]).filter(name => typeof name === 'string' && name)
   ])).sort();
 
   useEffect(() => {
@@ -240,7 +243,8 @@ export const OrderList = ({
         dateTo: dateRange.to,
         employee: employeeFilter,
         verificationStatus: verificationTab,
-        hideCompleted
+        hideCompleted,
+        needsPerson: needsOnly
       });
 
       const params = new URLSearchParams(searchParams);
@@ -253,11 +257,12 @@ export const OrderList = ({
       if (dateRange.to) params.set('dateTo', dateRange.to); else params.delete('dateTo');
       if (employeeFilter !== 'All Employees') params.set('employee', employeeFilter); else params.delete('employee');
       if (verificationTab !== 'All') params.set('verificationStatus', verificationTab); else params.delete('verificationStatus');
+      if (needsOnly) params.set('needsPerson', 'true'); else params.delete('needsPerson');
 
       setSearchParams(params, { replace: true });
     }, 350);
     return () => clearTimeout(timer);
-  }, [search, typeFilter, paymentFilter, monthFilter, yearFilter, dateRange.from, dateRange.to, employeeFilter, verificationTab, hideCompleted]);
+  }, [search, typeFilter, paymentFilter, monthFilter, yearFilter, dateRange.from, dateRange.to, employeeFilter, verificationTab, hideCompleted, needsOnly]);
 
   const filteredOrders = serverSideFiltering ? (orders || []).filter(o => {
     const isSalesExec = ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user?.role);
@@ -268,7 +273,7 @@ export const OrderList = ({
     if (isSalesExec && o.status === 'Pending_Approval') return false;
 
     const searchTerms = [
-      o.orderNumber, o.id, o.clientSnapshot?.name, o.clientSnapshot?.company, o.client, o.salesExec?.name || o.salesExec
+      o.orderNumber, o.id, o.clientSnapshot?.name, o.clientSnapshot?.company, o.client, closerOf(o)?.name, o.people?.handler?.name
     ];
     const matchSearch = !search || searchTerms.some(v => String(v || '').toLowerCase().includes(search.toLowerCase()));
     const matchType = typeFilter === 'All' || String(o.orderType || '').toLowerCase() === String(typeFilter).toLowerCase();
@@ -278,8 +283,7 @@ export const OrderList = ({
       const oMonth = new Date(o.createdAt || o.date || new Date()).toLocaleString('default', { month: 'long' });
       matchMonth = oMonth === monthFilter;
     }
-    const empName = o.salesExec?.name || o.salesExec;
-    const matchEmployee = employeeFilter === 'All Employees' || String(empName || '').toLowerCase() === String(employeeFilter).toLowerCase();
+    const matchEmployee = employeeFilter === 'All Employees' || [closerOf(o)?.name, o.people?.handler?.name].some(n => String(n || '').toLowerCase() === String(employeeFilter).toLowerCase());
     const oDate = o.createdAt || o.date;
     const matchYear = yearFilter === 'All Years' || new Date(oDate || Date.now()).getFullYear() === Number(yearFilter);
     const matchDates = inDateRange(oDate, dateRange.from, dateRange.to);
@@ -430,6 +434,13 @@ export const OrderList = ({
               <Printer className="h-4 w-4" /> {gathering === 'print' ? 'Preparing…' : 'Print Report'}
             </button>
           </div>
+        </div>
+      )}
+
+      {!compact && (needsPerson > 0 || needsOnly) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-200 bg-gold-50 px-4 py-3 print:hidden" role="status">
+          <p className="text-sm font-semibold text-gold-900">{needsPerson > 0 ? `${needsPerson} open ${needsPerson === 1 ? 'order needs' : 'orders need'} a new person` : 'No order needs a new person'}</p>
+          <button type="button" aria-pressed={needsOnly} onClick={() => setNeedsOnly(!needsOnly)} className="min-h-10 rounded-xl border border-gold-300 bg-white px-4 text-sm font-semibold text-gold-900 hover:bg-gold-100">{needsOnly ? 'Show all orders' : 'Show them'}</button>
         </div>
       )}
 
@@ -2883,7 +2894,7 @@ export const UpdateStatusModal = ({ prospect, newStatus, onClose, onSubmit }) =>
 export { ViewQuotationModal, ViewInvoiceModal };
 
 // ─── Order Details Modal ─────────────────────────────────────────────────────
-export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerificationSuccess, hideVerification }) => {
+export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerificationSuccess, onAssigned, hideVerification }) => {
   const { user } = useAuth();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -2982,11 +2993,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
             {createdRaw && <span>Order date {new Date(createdRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>}
             {order.orderType && <span className="capitalize">{order.orderType}</span>}
           </div>
-          <p className="mt-2 text-sm text-ink-200 break-words">
-            Closed by <span className="font-semibold text-white">{order.salesExec?.name || 'not recorded'}</span>
-            {order.salesExec?.role && <span className="text-xs"> ({roleName(order.salesExec.role)})</span>}
-            {order.fieldExec?.name && <>, with <span className="font-semibold text-white">{order.fieldExec.name}</span><span className="text-xs"> (Field Exec)</span></>}
-          </p>
+          <OrderPeople order={order} onAssigned={() => { fetchOrder(); onAssigned?.(); }} />
           {(contact || phone) && (
             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-inset ring-white/15">
               <div className="min-w-0">

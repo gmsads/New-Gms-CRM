@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { dial } from '../../../modules/calls/openCall';
 import { Link } from 'react-router-dom';
 import { Phone, MessageCircle, Mail, Search, ChevronDown, Users, Hourglass, RotateCcw, AlertTriangle } from 'lucide-react';
+import { PeopleLines } from '../../../components/common/OrderPeople';
 import { useAuth } from '../../../context/AuthContext';
 import { designReportApi } from '../../../services/api';
 import { DONE, shortDate, ago, waNumber } from './designFormat';
@@ -49,8 +50,8 @@ function ClientCard({ c, me, now }) {
             <p className="truncate font-semibold text-ink-950">{title}</p>
             <p className="truncate text-sm text-paper-500">
               {[contact, c.client.phone].filter(Boolean).join(', ')}
-              {c.salesExec?.name ? `${contact || c.client.phone ? ', ' : ''}sold by ${c.salesExec.name}` : ''}
             </p>
+            <PeopleLines order={c} className="mt-1 text-xs text-paper-600" />
             {reason && (
               <p className={`mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold ${reason.cls}`}>
                 <reason.icon className="h-3.5 w-3.5" aria-hidden="true" />{reason.text}

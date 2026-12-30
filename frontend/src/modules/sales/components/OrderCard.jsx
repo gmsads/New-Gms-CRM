@@ -1,5 +1,6 @@
-import { Calendar, Check, Edit, FileText, IndianRupee, ShieldCheck, Trash2, AlertTriangle, User, Users } from 'lucide-react';
+import { Calendar, Check, Edit, FileText, IndianRupee, ShieldCheck, Trash2, AlertTriangle, Users } from 'lucide-react';
 import ClientNameLink from '../../../components/common/ClientNameLink';
+import { PeopleLines } from '../../../components/common/OrderPeople';
 import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import { orderDay } from '../../../utils/customer';
@@ -21,7 +22,8 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
   const company = order.clientSnapshot?.company;
   const contact = order.clientSnapshot?.name || (typeof order.client === 'string' ? order.client : '') || '';
   const delivery = order.deliveryDate ? calculateDeliveryPriority(order.deliveryDate) : null;
-  const execName = order.salesExec?.name || (typeof order.salesExec === 'string' ? order.salesExec : '');
+  // Sales people see the names on their own orders only when a second person is involved.
+  const showPeople = showExec || !!order.people?.handler || !!order.people?.needsPerson;
   // Closed at a field executive's meeting: the sales credit is shared with them.
   const fieldName = order.fieldExec?.name || '';
   const fieldPct = Math.round((order.fieldShare || 0) * 100);
@@ -105,17 +107,13 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
       </div>
 
       {/* Delivery, owner and anything waiting on someone */}
-      {(delivery || (showExec && execName) || fieldName || order.verificationStatus === 'Verified') && (
+      {showPeople && <PeopleLines order={order} className="mx-4 ml-5 mt-3 text-xs text-paper-600" />}
+      {(delivery || fieldName || order.verificationStatus === 'Verified') && (
       <div className="mx-4 ml-5 mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
         {delivery && (
           <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold ${delivery.color}`}>
             <Calendar className="h-3 w-3" />
             {new Date(order.deliveryDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}: {delivery.label}
-          </span>
-        )}
-        {showExec && execName && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-ink-50 px-2 py-0.5 font-medium text-ink-700">
-            <User className="h-3 w-3" /> {execName}
           </span>
         )}
         {fieldName && fieldPct > 0 && (
