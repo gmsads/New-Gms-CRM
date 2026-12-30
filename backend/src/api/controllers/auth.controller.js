@@ -108,6 +108,7 @@ exports.loginUser = async (req, res) => {
       email:              user.email,
       username:           user.username,
       role:               user.role,
+      position:           user.position || '',
       status:             user.status,
       department:         user.department,
       profileImage:       user.profileImage,

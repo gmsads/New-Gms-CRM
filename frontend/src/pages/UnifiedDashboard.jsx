@@ -26,6 +26,8 @@ const ROLE_HOME = {
   PRODUCTION_EXEC: '/production/executive',
   SERVICE_MANAGER: '/service/manager',
   SERVICE_EXEC: '/service/executive',
+  DIGITAL_MARKETING: '/work',
+  VIDEOGRAPHER: '/work',
 };
 
 // Team lists for sales managers, whose plain /orders, /prospects and /appointments show only their own.

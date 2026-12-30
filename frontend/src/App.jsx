@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CompanyProfileProvider } from './context/CompanyProfileContext';
 import Layout from './components/layout/Layout';
+import { isTeamLead } from './utils/positions';
 // Lazy so the login page doesn't download the dashboard + recharts (~400 kB) up front
 const PerformanceDashboard = React.lazy(() => import('./modules/performance/pages/PerformanceDashboard'));
 const AttendanceBoard = React.lazy(() => import('./modules/attendance/pages/AttendanceBoard'));
@@ -73,6 +74,8 @@ const RevenueReport = React.lazy(() => import('./modules/review/OrderReports').t
 const WorkflowReport = React.lazy(() => import('./modules/review/OrderReports').then(m => ({ default: m.WorkflowReport })));
 const AuditScreen = React.lazy(() => import('./modules/review/AuditScreen'));
 const HandoverPage = React.lazy(() => import('./modules/people/HandoverPage'));
+const RoleRequests = React.lazy(() => import('./modules/people/RoleRequests'));
+const TeamWork = React.lazy(() => import('./modules/people/TeamWork'));
 const EmployeeDeletes = React.lazy(() => import('./modules/people/EmployeeDeletes'));
 const InactiveEmployees = React.lazy(() => import('./modules/review/InactiveEmployees'));
 
@@ -121,6 +124,7 @@ const RequireAccess = ({ roles = [], perms = [], children }) => {
   const keys = user?.permissions?.map(p => p.key) || [];
   const allowed = ['ADMIN', 'MD_CEO'].includes(user?.role)
     || roles.includes(user?.role)
+    || (roles.includes('TEAM_LEAD') && isTeamLead(user))
     || perms.some(p => keys.includes(p));
   if (!allowed) {
     return (
@@ -136,7 +140,7 @@ const guard = (el, roles, perms) => <RequireAccess roles={roles} perms={perms}>{
 
 const AuthRoleSwitch = ({ sales, admin }) => {
   const { user } = useAuth();
-  if (['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user?.role)) return admin;
+  if (['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role)) return admin;
   return sales;
 };
 
@@ -240,8 +244,10 @@ const AppRoutes = () => {
           <Route path="service/executive/vehicles" element={guard(<ErrorBoundary><VendorManagement tab="vehicles" base="/service/executive" /></ErrorBoundary>, ['SERVICE_EXEC'])} />
           <Route path="service/executive/*" element={<ErrorBoundary><ServiceExecutiveDashboard /></ErrorBoundary>} />
           <Route path="analytics"   element={guard(<Analytics />, ['SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'], ['REPORTS_ACCESS'])} />
-          <Route path="inbox" element={guard(<ErrorBoundary><Inbox /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
-          <Route path="client-updates" element={guard(<ErrorBoundary><ClientUpdates /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
+          <Route path="inbox" element={guard(<ErrorBoundary><Inbox /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER', 'TEAM_LEAD'])} />
+          <Route path="client-updates" element={guard(<ErrorBoundary><ClientUpdates /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER', 'TEAM_LEAD'])} />
+          <Route path="promotions" element={guard(<ErrorBoundary><RoleRequests /></ErrorBoundary>, ['HR', 'CEO', 'MD', 'BRANCH_HEAD'])} />
+          <Route path="work" element={guard(<ErrorBoundary><TeamWork /></ErrorBoundary>, ['IT', 'DIGITAL_MARKETING', 'VIDEOGRAPHER'])} />
           <Route path="employee-deletes" element={guard(<ErrorBoundary><EmployeeDeletes /></ErrorBoundary>, ['HR', 'CEO', 'MD', 'BRANCH_HEAD'])} />
           <Route path="vendor-approvals" element={guard(<ErrorBoundary><VendorApprovals /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD'])} />
           <Route path="vendors/*"   element={<VendorLayout />} />
@@ -303,7 +309,7 @@ const AppRoutes = () => {
           <Route path="performance" element={<PerformanceDashboard />} />
 
           {/* Attendance: day board (HR, management, managers) and branch geofences (HR, management) */}
-          <Route path="attendance" element={guard(<AttendanceBoard />, ['HR', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
+          <Route path="attendance" element={guard(<AttendanceBoard />, ['HR', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER', 'TEAM_LEAD'])} />
           <Route path="attendance/branches" element={guard(<BranchesPage />, ['HR', 'CEO', 'COO'])} />
 
           {/* Reports: company-wide money and people, owners only (the API checks the same) */}

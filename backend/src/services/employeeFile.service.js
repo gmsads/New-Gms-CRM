@@ -7,6 +7,7 @@ const Leave = require('../domains/hr/leave.model');
 const SalaryRecord = require('../domains/hr/salaryRecord.model');
 const SalaryAdvance = require('../domains/hr/salaryAdvance.model');
 const Payslip = require('../domains/hr/payslip.model');
+const { titleOf } = require('../domains/hr/positions');
 const Promotion = require('../domains/hr/promotion.model');
 const Training = require('../domains/hr/training.model');
 const AuditLog = require('../domains/hr/auditLog.model');
@@ -32,7 +33,7 @@ exports.fileOf = async (id, user) => {
   const yearStart = new Date(`${thisMonth.slice(0, 4)}-01-01T00:00:00+05:30`);
   const seePay = !(['ADMIN', 'MD_CEO', 'CEO', 'MD'].includes(doc.role) && !['ADMIN', 'MD_CEO'].includes(user.role));
 
-  const [teams, reports, att, leaves, salaries, advances, slips, promotions, trainings, log, exit, items, made, work, removal] = await Promise.all([
+  const [teams, reports, att, leaves, salaries, advances, slips, promotions, trainings, log, exit, items, made, work, removal, promotion] = await Promise.all([
     Team.find({ $or: [{ members: id }, { manager: id }, { teamLeader: id }] }).select('name').lean(),
     User.countDocuments({ reportingManager: id, status: { $ne: 'INACTIVE' } }),
     Attendance.find({ employee: id, date: { $gte: new Date(from.getTime() - DAY_MS) } }).select('date status onTime lateMinutes').lean(),
@@ -48,6 +49,7 @@ exports.fileOf = async (id, user) => {
     // HR may open an Admin's page, but not hand over an Admin's work.
     handover.preview(id, user).catch((e) => { if (e.statusCode === 403) return null; throw e; }),
     require('./employeeRemoval.service').pendingFor(id),
+    require('./promotion.service').pendingFor(id),
   ]);
 
   const byDay = new Map(); att.forEach((a) => byDay.set(istKey(a.date), a));
@@ -68,9 +70,9 @@ exports.fileOf = async (id, user) => {
       payslips: slips.map((s) => ({ id: String(s._id), label: monthLabel(s.monthKey), net: s.netPay, paid: !!s.paidAt })),
     } : null,
     assets: items, uploads: documents.map((url) => ({ url, name: decodeURIComponent(String(url).split('/').pop()) })), letters: made,
-    promotions: promotions.map((p) => ({ from: p.previousRole, to: p.newRole, at: p.effectiveDate, reason: p.reason })),
+    promotions: promotions.map((p) => ({ kind: p.kind, from: titleOf(p.previousRole, p.previousPosition), to: titleOf(p.newRole, p.newPosition), at: p.effectiveDate, reason: p.reason })),
     trainings: trainings.map((t) => ({ title: t.title, start: t.startDate, end: t.endDate, status: t.assignedTo.find((a) => String(a.employee) === String(id))?.status })),
-    work, removal, exit: exit ? { status: ExitProcess.statusOf(exit.status), lastDay: exit.proposedLastDay || null } : null,
+    work, removal, promotion, exit: exit ? { status: ExitProcess.statusOf(exit.status), lastDay: exit.proposedLastDay || null } : null,
     log: log.map((l) => ({ at: l.createdAt, by: l.performedBy?.name || '', action: l.action, fields: l.changedFields || [] })),
   };
 };

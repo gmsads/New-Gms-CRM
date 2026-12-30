@@ -347,7 +347,7 @@ exports.createAsset = async (req, res) => {
 
 // ── Designer reports ───────────────────────────────────────────────────────────
 // A designer sees only their own work. Leaders may pick a designer (?designer=id) or see everyone.
-const DESIGN_LEADERS = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SALES_MANAGER'];
+const DESIGN_LEADERS = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 const designStatsSvc = require('../../services/designStats.service');
 const reportScope = (req) => {
   if (!DESIGN_LEADERS.includes(req.user.role) && !req.canManageDesign) return { designerId: req.user._id };

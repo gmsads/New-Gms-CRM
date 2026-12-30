@@ -388,6 +388,18 @@ export const employeeDeleteApi = {
   restore: (employee, token)         => api.post(`/employee-removals/restore/${employee}`, {}, token),
 };
 
+export const promotionApi = {
+  count:   (token)           => api.get('/promotions/count', token),
+  ask:     (body, token)     => api.post('/promotions', body, token),
+  approve: (id, note, token) => api.post(`/promotions/${id}/approve`, { note }, token),
+  reject:  (id, note, token) => api.post(`/promotions/${id}/reject`, { note }, token),
+  cancel:  (id, note, token) => api.post(`/promotions/${id}/cancel`, {}, token),
+};
+
+export const teamWorkApi = {
+  add: (body, token) => api.post('/team-work', body, token),
+};
+
 export const vendorApprovalApi = {
   count:  (token) => api.get('/vendor-approvals/count', token),
   queue:  (token) => api.get('/vendor-approvals/queue', token),

@@ -14,6 +14,8 @@ export const ROLES = {
   ADMIN:              'ADMIN',
   SALES_EXEC:         'SALES_EXEC',
   SALES_MANAGER:      'SALES_MANAGER',
+  SR_SALES_EXEC:      'SR_SALES_EXEC',
+  SR_SALES_MANAGER:   'SR_SALES_MANAGER',
   FIELD_EXEC:         'FIELD_EXEC',
   HR:                 'HR',
   DESIGNER:           'DESIGNER',
@@ -24,6 +26,8 @@ export const ROLES = {
   AGENT:              'AGENT',
   VENDOR:             'VENDOR',
   IT:                 'IT',
+  DIGITAL_MARKETING:  'DIGITAL_MARKETING',
+  VIDEOGRAPHER:       'VIDEOGRAPHER',
   ACCOUNTS:           'ACCOUNTS',
 };
 
@@ -40,15 +44,18 @@ export const AuthProvider = ({ children }) => {
         const parsed = JSON.parse(stored);
         if (['CEO', 'MD', 'MD_CEO'].includes(parsed.role)) parsed.role = 'ADMIN';
         setUser(parsed);
-        // The saved copy may be stale: ask the server whether a password change is still due.
+        // The saved copy may be stale: ask the server whether a password change is due
+        // and whether the person was promoted, so the new screens open without signing in again.
         if (parsed.token) {
           fetch(`${API}/auth/me`, { headers: { Authorization: `Bearer ${parsed.token}` } })
             .then((r) => (r.ok ? r.json() : null))
             .then((me) => {
-              if (!me || Boolean(me.mustChangePassword) === Boolean(parsed.mustChangePassword)) return;
+              if (!me) return;
+              const fresh = { mustChangePassword: Boolean(me.mustChangePassword), role: ['CEO', 'MD', 'MD_CEO'].includes(me.role) ? 'ADMIN' : me.role, position: me.position || '', department: me.department || '' };
+              if (Object.keys(fresh).every((k) => (fresh[k] || '') === (parsed[k] || ''))) return;
               setUser((prev) => {
                 if (!prev) return prev;
-                const next = { ...prev, mustChangePassword: Boolean(me.mustChangePassword) };
+                const next = { ...prev, ...fresh };
                 localStorage.setItem('gms_user', JSON.stringify(next));
                 return next;
               });

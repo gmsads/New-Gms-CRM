@@ -25,7 +25,7 @@ const STAGE_TRANSITIONS = {
 };
 
 // Roles that can skip stages
-const SKIP_ALLOWED_ROLES = ['SALES_MANAGER', 'ADMIN', 'MD_CEO'];
+const SKIP_ALLOWED_ROLES = ['SALES_MANAGER', 'SR_SALES_MANAGER', 'ADMIN', 'MD_CEO'];
 
 /**
  * validateStageTransition

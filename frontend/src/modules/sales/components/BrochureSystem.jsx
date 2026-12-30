@@ -333,7 +333,7 @@ export const BrochureHistoryTable = ({ user }) => {
               <th className="px-8 py-4">Catalog Shared</th>
               <th className="px-8 py-4">Timestamp</th>
               <th className="px-8 py-4">Status</th>
-              {['ADMIN', 'SALES_MANAGER'].includes(user.role) && <th className="px-8 py-4">Sent By</th>}
+              {['ADMIN', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role) && <th className="px-8 py-4">Sent By</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -361,7 +361,7 @@ export const BrochureHistoryTable = ({ user }) => {
                     <CheckCircle className="h-3 w-3" /> {h.status}
                   </span>
                 </td>
-                {['ADMIN', 'SALES_MANAGER'].includes(user.role) && (
+                {['ADMIN', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role) && (
                   <td className="px-8 py-5 text-xs font-black text-blue-600">{h.sentBy?.name}</td>
                 )}
               </tr>

@@ -9,6 +9,7 @@ import { btnPrimary, btnQuiet, inputCls } from '../finance/components/moneyUtils
 import { Chip, Loaded, Page, Tabs } from '../review/parts';
 import { Notice, Nothing, Panel, Person } from './peopleParts';
 import { niceDay, plural, roleName } from './peopleUtils';
+import { isTeamLead } from '../../utils/positions';
 import WorkOf from './WorkOf';
 import LeaveCover from './LeaveCover';
 
@@ -150,7 +151,7 @@ export default function HandoverPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const [n, setN] = useState(0);
-  const boss = SHARERS.includes(user?.role);
+  const boss = SHARERS.includes(user?.role) || isTeamLead(user);
   const tabs = boss ? [['share', 'To share out'], ['leave', 'On leave'], ['mine', 'Handed to me'], ['person', "One person's work"]] : [['mine', 'Handed to me']];
   const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : tabs[0][0];
   return (

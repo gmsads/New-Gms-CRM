@@ -25,7 +25,7 @@ const Approvals = () => {
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [notes, setNotes] = useState('');
 
-  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER'].includes(user.role);
+  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role);
   const [statusFilter, setStatusFilter] = useState(isManager ? 'Pending' : '');
 
   const fetchData = async () => {

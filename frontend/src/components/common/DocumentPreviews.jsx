@@ -167,7 +167,7 @@ export const ViewQuotationModal = ({ quotation, onClose, onSendWhatsApp, waterma
 
   // A saved quotation is sent through Communication Center; unsaved previews keep the old WhatsApp button.
   const savedId = !clientView && !watermark && !onSendWhatsApp ? (quotation._id || quotation.id) : null;
-  const canApprove = !clientView && quotation.requiresApproval && quotation.status === 'Draft' && ['ADMIN', 'SALES_MANAGER', 'MD_CEO'].includes(user?.role);
+  const canApprove = !clientView && quotation.requiresApproval && quotation.status === 'Draft' && ['ADMIN', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'MD_CEO'].includes(user?.role);
   const waitingApproval = !clientView && quotation.requiresApproval && quotation.status === 'Draft' && !canApprove;
 
   const sendWhatsApp = () => {

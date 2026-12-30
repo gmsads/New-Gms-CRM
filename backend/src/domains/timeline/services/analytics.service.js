@@ -19,7 +19,7 @@ class AnalyticsService {
   async getLiveWorkforceStatus(filters = {}) {
     const eligibleRoles = [
       'FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER',
-      'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_EXEC'
+      'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC'
     ];
 
     const userQuery = { isActive: { $ne: false }, role: { $in: eligibleRoles } };

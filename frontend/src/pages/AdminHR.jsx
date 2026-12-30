@@ -182,7 +182,7 @@ const EmployeeList = () => {
                   ) : (
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-blue-600">₹{(emp.monthlyTarget || 0).toLocaleString()}</span>
-                      {['ADMIN', 'MD_CEO', 'SALES_MANAGER'].includes(currentUser.role) && (
+                      {['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(currentUser.role) && (
                         <button onClick={() => { setUpdatingId(emp._id); setTargetValue(emp.monthlyTarget || ''); }} className="text-[10px] text-muted-foreground hover:text-primary underline">Edit</button>
                       )}
                     </div>

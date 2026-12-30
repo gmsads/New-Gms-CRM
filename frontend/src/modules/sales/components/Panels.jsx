@@ -2963,7 +2963,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
   };
   const canModify = canModifyOrder(order, user);
   const canEdit = canEditOrder(order, user);
-  const canInvoice = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
+  const canInvoice = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
   const sectionTitle = 'text-sm font-bold text-paper-900';
 
   return (
@@ -3382,7 +3382,7 @@ export const AssignAppointmentModal = ({ appointment, onClose, onAssigned }) => 
           appointmentApi.workload(user.token).catch(() => ({ success: true, data: [] }))
         ]);
 
-        const filtered = (empRes.employees || empRes.data || []).filter(e => ['FIELD_EXEC', 'SALES_MANAGER', 'MD_CEO', 'ADMIN'].includes(e.role));
+        const filtered = (empRes.employees || empRes.data || []).filter(e => ['FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'MD_CEO', 'ADMIN'].includes(e.role));
         setEmployees(filtered);
 
         if (workRes?.success && workRes.data) {

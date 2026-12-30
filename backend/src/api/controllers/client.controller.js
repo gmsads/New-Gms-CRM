@@ -37,7 +37,7 @@ exports.getClient = async (req, res) => {
 exports.createClient = async (req, res) => {
   try {
     // An executive's new client is their own; a manager may hand it to someone, otherwise it is theirs.
-    const isExec = req.user.role === 'SALES_EXEC';
+    const isExec = ['SALES_EXEC', 'SR_SALES_EXEC'].includes(req.user.role);
     const data = safeBody(req.body, { deny: isExec ? ['assignedTo', 'totalSpend'] : [] });
     if (!data.assignedTo && (await getAccessibleUserIds(req.user)) !== null) data.assignedTo = req.user._id;
     const client = await Client.create(applyWhatsAppOptIn(data));

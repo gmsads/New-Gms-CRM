@@ -14,9 +14,10 @@ import { FormDialog, Notice } from '../people/peopleParts';
 import LeaveForm, { BackForm } from '../people/LeaveForm';
 import DeletePerson from '../people/DeletePerson';
 import { isAdmin } from '../people/peopleUtils';
+import { LEVELS, titleOf, usesLevel } from '../../utils/positions';
 
-const ROLES_ALLOWED = ['CEO','COO','BRANCH_HEAD','SALES_EXEC','SALES_MANAGER','FIELD_EXEC','OPERATION_EXEC','OPERATION_MANAGER','PRODUCTION_MANAGER','PRODUCTION_EXEC','DESIGNER','SERVICE_MANAGER','SERVICE_EXEC','IT','ACCOUNTS','AGENT','VENDOR','HR'];
-const DEPTS = ['Sales','Operations','Design & Creative','Field','IT','Accounts','Human Resources','Vendor Management','Management'];
+const ROLES_ALLOWED = ['CEO','COO','BRANCH_HEAD','SALES_EXEC','SR_SALES_EXEC','SALES_MANAGER','SR_SALES_MANAGER','FIELD_EXEC','OPERATION_EXEC','OPERATION_MANAGER','PRODUCTION_MANAGER','PRODUCTION_EXEC','DESIGNER','SERVICE_MANAGER','SERVICE_EXEC','IT','DIGITAL_MARKETING','VIDEOGRAPHER','ACCOUNTS','AGENT','VENDOR','HR'];
+const DEPTS = ['Sales','Operations','Design & Creative','Field','IT','Digital Marketing','Video Production','Accounts','Human Resources','Vendor Management','Management'];
 
 const BLANK = { name:'', email:'', phone:'', role:'', department:'', employmentType:'FULL_TIME' };
 
@@ -293,7 +294,8 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
         <div>
           <h4 className="text-sm font-bold text-indigo-600 uppercase tracking-wider mb-4 border-b border-indigo-100 pb-2">Employment Details</h4>
           <div className="grid gap-5 sm:grid-cols-2">
-            <CustomSelect required label="Role" options={uniqueRoles} value={form.role} onChange={v=>set('role',v)} heightClass="h-11" />
+            <CustomSelect required label="Role" options={uniqueRoles} value={form.role} onChange={v=>setForm(f=>({...f, role:v, position:''}))} heightClass="h-11" />
+            {usesLevel(form.role) && <div><label htmlFor="emp-level" className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">Level *</label><select id="emp-level" required value={form.position || ''} onChange={e=>set('position',e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-colors"><option value="">Choose the level</option>{LEVELS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></div>}
             <CustomSelect required label="Department" options={uniqueDepts} value={form.department} onChange={v=>set('department',v)} heightClass="h-11" />
             <div><label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">Date of Joining</label><DateInput value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-colors" /></div>
             <div><label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">Past Experience (Years)</label><input type="number" step="0.5" value={form.experience} onChange={e=>set('experience',e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-colors" /></div>
@@ -347,7 +349,7 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
   );
 };
 
-export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uniqueRoles = ROLES_ALLOWED, uniqueDepts = DEPTS }) => {
+export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onRole, uniqueDepts = DEPTS }) => {
   const { request } = useApi();
   const [form, setForm] = useState({
     name: emp.name || '',
@@ -449,7 +451,7 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uni
             <div className="flex items-center gap-3 mt-2 mb-4">
               <Badge variant={form.status === 'ACTIVE' ? 'success' : 'secondary'}>{form.status}</Badge>
               <span className="text-sm font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">ID: {emp.username || emp._id.toString().slice(-6)}</span>
-              <span className="text-sm font-semibold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">{form.role.replace(/_/g, ' ')}</span>
+              <span className="text-sm font-semibold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">{titleOf(emp)}</span>
             </div>
             
             <div className="flex items-center gap-4">
@@ -477,7 +479,11 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, uni
               <h3 className="text-lg font-black text-slate-800 mb-4 flex items-center gap-2"><div className="w-2 h-6 bg-blue-500 rounded-full" /> Employment Info</h3>
               <div className="space-y-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
                 <div className="grid grid-cols-2 gap-4">
-                  <CustomSelect label="Role" options={uniqueRoles} value={form.role} onChange={v=>set('role',v)} heightClass="h-10" />
+                  <div>
+                    <span className="block text-xs font-bold text-slate-500 mb-1 uppercase">Role</span>
+                    <p className="text-sm font-semibold text-slate-800">{titleOf(emp)}</p>
+                    {onRole && <button type="button" onClick={onRole} className="min-h-10 text-left text-sm font-semibold text-indigo-600 underline">Promote or change role</button>}
+                  </div>
                   <CustomSelect label="Department" options={uniqueDepts} value={form.department} onChange={v=>set('department',v)} heightClass="h-10" />
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Date of Joining</label><DateInput value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div className="col-span-2">
@@ -705,7 +711,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
   // The people on screen, with contact and job details only: no ID numbers, salary or bank details.
   const downloadList = () => downloadCsv(`employees-${filterType.toLowerCase()}.csv`,
     ['Name', 'Login ID', 'Role', 'Department', 'Status', 'Phone', 'Email', 'Date of joining'],
-    filtered.map((e) => [e.name, e.username, (e.role || '').replace(/_/g, ' '), e.department, e.status, e.phone, e.email, e.dateOfJoining ? new Date(e.dateOfJoining).toLocaleDateString('en-IN') : '']));
+    filtered.map((e) => [e.name, e.username, titleOf(e), e.department, e.status, e.phone, e.email, e.dateOfJoining ? new Date(e.dateOfJoining).toLocaleDateString('en-IN') : '']));
 
   const groupedEmployees = filtered.reduce((acc, emp) => {
     const role = emp.role || 'Unassigned';
@@ -782,7 +788,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
       </div>
 
       {resetEmp && <ResetPasswordModal emp={resetEmp} onClose={() => setResetEmp(null)} />}
-      {editEmp && <EditEmployeeModal emp={editEmp} employees={employees} onClose={() => setEditEmp(null)} onRefresh={onRefresh} uniqueRoles={uniqueRoles} uniqueDepts={uniqueDepts} />}
+      {editEmp && <EditEmployeeModal emp={editEmp} employees={employees} onClose={() => setEditEmp(null)} onRefresh={onRefresh} uniqueDepts={uniqueDepts} />}
       {statusChangeEmp && !isWorking(statusChangeEmp) && <BackForm token={user?.token} person={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onDone={statusDone} />}
       {statusChangeEmp && isWorking(statusChangeEmp) && (isVendor(statusChangeEmp)
         ? <VendorOffForm emp={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onSubmit={switchVendorOff} />

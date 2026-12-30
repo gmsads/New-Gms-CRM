@@ -60,7 +60,7 @@ class DistributionService {
     if (method === 'Round Robin') {
       // Fetch active sales executives
       const agents = await atWork(await User.find({ 
-        role: { $in: ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER'] },
+        role: { $in: ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER', 'SR_SALES_MANAGER'] },
         ...AVAILABLE, ...mine,
       }).select('_id').lean());
 

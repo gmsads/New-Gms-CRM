@@ -13,7 +13,9 @@ import { LetterList, LetterMaker } from './letterParts';
 import LeaveForm, { BackForm } from './LeaveForm';
 import WorkOf from './WorkOf';
 import DeletePerson from './DeletePerson';
-import { ASSET_ACTION, CHARGE, EXIT, isAdmin, isWorking, niceDay, plural, roleName, rs } from './peopleUtils';
+import PromotePerson from './PromotePerson';
+import { titleOf } from '../../utils/positions';
+import { ASSET_ACTION, CHARGE, EXIT, isAdmin, isWorking, niceDay, plural, rs } from './peopleUtils';
 
 const PRIVILEGED = ['ADMIN', 'MD_CEO', 'CEO', 'MD'];
 const STATUS = { ACTIVE: ['Working', 'go'], PROBATION: ['On probation', 'go'], SUSPENDED: ['Away', 'gold'], INACTIVE: ['Left', 'stop'] };
@@ -36,7 +38,7 @@ function Overview({ d, e }) {
         <Tile label="Advance left" value={d.pay ? rs(owes) : '—'} />
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Panel title="Job"><Facts rows={[['Employee ID', e.username], ['Role', roleName(e.role)], ['Department', e.department], ['Branch', e.homeBranch?.name], ['Reports to', e.reportingManager?.name], ['Team', d.teams.join(', ')], ['People reporting to them', String(d.reports)], ['Joined on', niceDay(e.dateOfJoining)], ['Work type', words(e.employmentType)], ['Experience before', e.experience ? `${e.experience} years` : '']]} /></Panel>
+        <Panel title="Job"><Facts rows={[['Employee ID', e.username], ['Role', titleOf(e)], ['Department', e.department], ['Branch', e.homeBranch?.name], ['Reports to', e.reportingManager?.name], ['Team', d.teams.join(', ')], ['People reporting to them', String(d.reports)], ['Joined on', niceDay(e.dateOfJoining)], ['Work type', words(e.employmentType)], ['Experience before', e.experience ? `${e.experience} years` : '']]} /></Panel>
         <Panel title="Contact and ID"><Facts rows={[['Phone', e.phone], ['Other phone', e.alternatePhone], ['Email', e.email], ['Parent or guardian', e.parentGuardianName], ['Their phone', e.parentGuardianContact], ['Aadhaar', e.savedIds.aadhaar ? `Ends in ${e.savedIds.aadhaar}` : ''], ['PAN', e.savedIds.pan ? `Ends in ${e.savedIds.pan}` : '']]} /></Panel>
       </div>
     </>
@@ -102,6 +104,7 @@ export default function EmployeePage({ employees = [], onRefresh }) {
   const gone = e?.isDeleted || !!e?.removedAt;
   const working = isWorking(e) && !gone;
   const status = gone ? ['Deleted', 'stop'] : d?.exit?.status === 'NOTICE' && working ? [`On notice until ${niceDay(d.exit.lastDay)}`, 'gold'] : STATUS[e?.status] || [words(e?.status), 'plain'];
+  const mayPromote = mayChange && working && !d.promotion && String(id) !== String(user?._id);
   const inExit = d?.exit && ['NOTICE', 'LEFT', 'CLOSED'].includes(d.exit.status) && (d.exit.status === 'NOTICE' || !working);
 
   return (
@@ -110,10 +113,11 @@ export default function EmployeePage({ employees = [], onRefresh }) {
       <Loaded api={res}>
         {e && (
           <>
-            <Panel title={<Person p={{ ...e, photo: e.profileImage }} sub={[roleName(e.role), e.department].filter(Boolean).join(', ')} />} action={<Chip tone={status[1]}>{status[0]}</Chip>}>
+            <Panel title={<Person p={{ ...e, photo: e.profileImage }} sub={[titleOf(e), e.department].filter(Boolean).join(', ')} />} action={<Chip tone={status[1]}>{status[0]}</Chip>}>
               {mayChange && (
                 <div className="flex flex-wrap gap-2">
                   {!gone && <button type="button" className={`${btnPrimary} h-11`} onClick={() => setOpen('edit')}>Edit details</button>}
+                  {mayPromote && <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('promote')}>Promote or change role</button>}
                   <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('letter')}>Make letter</button>
                   {inExit && <Link to={`/hr/exit/${id}`} className={`${btnQuiet} h-11`}>{EXIT[d.exit.status][0]}: open exit</Link>}
                   {!inExit && working && String(id) !== String(user?._id) && <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('leave')}>Leaving or away</button>}
@@ -121,6 +125,7 @@ export default function EmployeePage({ employees = [], onRefresh }) {
                   {!gone && !d.removal && String(id) !== String(user?._id) && (isAdmin(user) || !isAdmin(e)) && <button type="button" className={`${btnQuiet} h-11 text-stop-700`} onClick={() => setOpen('delete')}>{isAdmin(user) ? 'Delete employee' : 'Ask to delete'}</button>}
                 </div>
               )}
+              {!gone && d.promotion && <p className="mt-3 rounded-2xl bg-gold-50 px-4 py-3 text-sm text-gold-900">{d.promotion.by || 'HR'} asked to make them {d.promotion.to} on {niceDay(d.promotion.at)}. <Link to="/promotions" className="font-semibold underline">Open the request</Link></p>}
               {!gone && d.removal && <p className="mt-3 rounded-2xl bg-gold-50 px-4 py-3 text-sm text-gold-900">{d.removal.by || 'HR'} asked to delete this employee on {niceDay(d.removal.at)}. <Link to="/employee-deletes" className="font-semibold underline">Open the request</Link></p>}
               {e.removedAt && <p className="mt-3 rounded-2xl bg-stop-50 px-4 py-3 text-sm text-stop-800">Deleted on {niceDay(e.removedAt)}{e.removeReason ? `. Reason: ${e.removeReason}` : ''}. {isAdmin(user) ? <Link to="/hr/inactive?status=DELETED" className="font-semibold underline">Bring them back</Link> : 'Only an Admin can bring them back.'}</p>}
             </Panel>
@@ -142,7 +147,7 @@ export default function EmployeePage({ employees = [], onRefresh }) {
               <div className="grid items-start gap-4 lg:grid-cols-2">
                 <Panel title="Changes"><Rows empty="No changes recorded." rows={d.log.map((l) => [words(l.action), [niceDay(l.at), l.by && `by ${l.by}`, l.fields.length > 0 && l.fields.map((x) => words(x.replace(/([A-Z])/g, ' $1'))).join(', ')].filter(Boolean).join(', ')])} /></Panel>
                 <div className="grid min-w-0 gap-4">
-                  <Panel title="Promotions"><Rows empty="No promotions yet." rows={d.promotions.map((p) => [`${roleName(p.from)} to ${roleName(p.to)}`, [niceDay(p.at), p.reason].filter(Boolean).join('. ')])} /></Panel>
+                  <Panel title="Promotions"><Rows empty="No promotions yet." rows={d.promotions.map((p) => [`${p.from} to ${p.to}`, [niceDay(p.at), p.reason].filter(Boolean).join('. ')])} /></Panel>
                   <Panel title="Training"><Rows empty="No training yet." rows={d.trainings.map((t) => [t.title, [niceDay(t.start), niceDay(t.end)].filter(Boolean).join(' to '), words(t.status)])} /></Panel>
                 </div>
               </div>
@@ -150,8 +155,9 @@ export default function EmployeePage({ employees = [], onRefresh }) {
           </>
         )}
       </Loaded>
-      {open === 'edit' && <EditEmployeeModal emp={{ ...e, documents: d.uploads.map((u) => u.url) }} employees={employees} uniqueRoles={lists?.roles} uniqueDepts={lists?.departments} onClose={() => setOpen('')} onRefresh={() => again('Details saved.')} />}
+      {open === 'edit' && <EditEmployeeModal emp={{ ...e, documents: d.uploads.map((u) => u.url) }} employees={employees} uniqueDepts={lists?.departments} onRole={mayPromote ? () => setOpen('promote') : null} onClose={() => setOpen('')} onRefresh={() => again('Details saved.')} />}
       {open === 'leave' && <LeaveForm token={token} person={e} onClose={() => setOpen('')} onDone={(m) => again(m)} />}
+      {open === 'promote' && <PromotePerson user={user} person={e} onClose={() => setOpen('')} onDone={again} />}
       {open === 'delete' && <DeletePerson user={user} person={e} onClose={() => setOpen('')} onDone={again} />}
       {open === 'letter' && <LetterMaker token={token} person={e} onClose={() => setOpen('')} onDone={(l) => again(`${l.title} made. It is under Documents.`)} />}
       {open === 'give' && <AssetForm token={token} person={{ id, name: e.name }} onClose={() => setOpen('')} onDone={() => again('Company item given.')} />}

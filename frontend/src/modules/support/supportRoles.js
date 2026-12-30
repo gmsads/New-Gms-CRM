@@ -1,11 +1,13 @@
 // Matches backend/src/utils/supportScope.js.
+import { isIntern, isTeamLead } from '../../utils/positions';
+
 export const NOTICE_FULL_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'HR', 'IT', 'BRANCH_HEAD'];
 export const NOTICE_TEAM_ROLES = ['SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'];
 // Roles that receive issues (their own team's, or their department's).
 export const ISSUE_HANDLER_ROLES = [...NOTICE_FULL_ROLES, ...NOTICE_TEAM_ROLES, 'ACCOUNTS'];
 
-export const canSendNotices = (role) => NOTICE_FULL_ROLES.includes(role) || NOTICE_TEAM_ROLES.includes(role);
-export const handlesIssues = (role) => ISSUE_HANDLER_ROLES.includes(role);
+export const canSendNotices = (u) => !isIntern(u) && (isTeamLead(u) || NOTICE_FULL_ROLES.includes(u?.role) || NOTICE_TEAM_ROLES.includes(u?.role));
+export const handlesIssues = (u) => isTeamLead(u) || ISSUE_HANDLER_ROLES.includes(u?.role);
 
 export const STATUS_LOOK = {
   Open: 'bg-gold-50 text-gold-800 ring-gold-200',

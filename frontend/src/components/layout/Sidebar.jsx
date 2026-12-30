@@ -6,12 +6,13 @@ import {
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
   ChevronDown, ChevronRight, UserPlus, UserMinus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen,
-  MessageCircle, Wallet, Laptop, DoorOpen,
+  MessageCircle, Wallet, Laptop, DoorOpen, TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import useDesignRole from '../../modules/design/useDesignRole';
-import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, employeeDeleteApi, clientUpdatesApi, inboxApi } from '../../services/api';
+import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, employeeDeleteApi, promotionApi, clientUpdatesApi, inboxApi } from '../../services/api';
+import { isTeamLead, titleOf } from '../../utils/positions';
 import { canSendNotices, handlesIssues } from '../../modules/support/supportRoles';
 
 export const getRoleDashboardPath = (role) => {
@@ -35,6 +36,9 @@ export const getRoleDashboardPath = (role) => {
       return '/hr/dashboard';
     case 'IT':
       return '/it';
+    case 'DIGITAL_MARKETING':
+    case 'VIDEOGRAPHER':
+      return '/work';
     case 'VENDOR':
       return '/vendors';
     default:
@@ -44,6 +48,7 @@ export const getRoleDashboardPath = (role) => {
 
 const menuConfig = [
   { title: 'Dashboard',        icon: LayoutDashboard, path: '/',          roles: ['ALL'] },
+  { title: 'My Work',          icon: CheckSquare,     path: '/work',      roles: ['IT'] },
   { 
     title: 'Tele Sales & Leads', 
     icon: PhoneCall, 
@@ -62,9 +67,9 @@ const menuConfig = [
   { title: 'Clients & Leads',  icon: Users,           path: '/clients',   roles: ['ADMIN','SALES_MANAGER','SR_SALES_MANAGER','AGENT'] },
   { title: 'Campaigns',        icon: Megaphone,       path: '/campaigns', roles: ['ADMIN','SALES_MANAGER','OPERATION_MANAGER','AGENT'] },
   { title: 'Field Operations', icon: Truck,           path: '/field',     roles: ['ADMIN','FIELD_EXEC','SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'] },
-  { title: 'Team Attendance',  icon: Clock,           path: '/attendance', roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER'] },
-  { title: 'Work Handover',    icon: ArrowRightLeft,  path: '/handover',  roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER'] },
-  { title: 'Handed to Me',     icon: ArrowRightLeft,  path: '/handover',  roles: ['OPERATION_EXEC','IT'] },
+  { title: 'Team Attendance',  icon: Clock,           path: '/attendance', roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER','TEAM_LEAD'] },
+  { title: 'Work Handover',    icon: ArrowRightLeft,  path: '/handover',  roles: ['COO','BRANCH_HEAD','OPERATION_MANAGER','TEAM_LEAD'] },
+  { title: 'Handed to Me',     icon: ArrowRightLeft,  path: '/handover',  roles: ['OPERATION_EXEC','IT','DIGITAL_MARKETING','VIDEOGRAPHER'] },
   { title: 'Assign Targets',   icon: Target,          path: '/operations/targets', roles: ['COO','BRANCH_HEAD'] },
   { title: 'Field Visits',     icon: MapPin,          path: '/reports/field-visits', roles: ['CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','OPERATION_MANAGER'] },
   { title: 'Daily Visit Reports', icon: Clock,        path: '/daily-reports', roles: ['ADMIN','MD_CEO','COO','BRANCH_HEAD','BRANCH_MANAGER','SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'] },
@@ -73,6 +78,7 @@ const menuConfig = [
   { title: 'Design Team',      icon: Users,           path: '/design/assign', roles: ['CEO','COO','BRANCH_HEAD','OPERATION_MANAGER'] },
   { title: 'Vendor Approvals', icon: ShieldCheck,     path: '/vendor-approvals', roles: ['CEO','COO','BRANCH_HEAD'] },
   { title: 'Employee Deletes', icon: UserMinus,       path: '/employee-deletes', roles: ['BRANCH_HEAD'] },
+  { title: 'Promotions',       icon: TrendingUp,      path: '/promotions', roles: ['BRANCH_HEAD'] },
   { title: 'Tasks',            icon: CheckSquare,     path: '/tasks',     roles: ['ALL'] },
   { title: 'My Leaves',        icon: Calendar,        path: '/leaves',    roles: ['ALL'] },
   { 
@@ -84,6 +90,7 @@ const menuConfig = [
       { title: 'Dashboard',   path: '/hr/dashboard',   icon: LayoutDashboard },
       { title: 'Employees',   path: '/hr/employees',   icon: Users },
       { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
+      { title: 'Promotions', path: '/promotions', icon: TrendingUp },
       { title: 'Employee Deletes', path: '/employee-deletes', icon: UserMinus },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Letters',     path: '/hr/documents',   icon: FileText },
@@ -263,6 +270,7 @@ const adminMenuConfig = [
     subItems: [
       { title: 'Employees', path: '/hr/employees', icon: Users },
       { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
+      { title: 'Promotions', path: '/promotions', icon: TrendingUp },
       { title: 'Employee Deletes', path: '/employee-deletes', icon: UserMinus },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Attendance', path: '/attendance', icon: Clock },
@@ -457,13 +465,14 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const [advanceApprovalCount, setAdvanceApprovalCount] = useState(0); // orders only (advance payment)
   const [vendorApprovalCount, setVendorApprovalCount] = useState(0);   // vendors + vehicles added by the service team
   const [deleteCount, setDeleteCount] = useState(0);   // HR's requests to delete an employee
+  const [promoteCount, setPromoteCount] = useState(0); // HR's requests to promote or change a role
   const [issueCount, setIssueCount] = useState(0);
   useEffect(() => {
-    if (!user?.token || !handlesIssues(user.role)) return undefined;
+    if (!user?.token || !handlesIssues(user)) return undefined;
     let live = true;
     api.get('/issues/inbox/count', user.token).then((r) => { if (live) setIssueCount(r.data?.open || 0); }).catch(() => {});
     return () => { live = false; };
-  }, [user?.token, user?.role]);
+  }, [user?.token, user?.role, user?.position]); // eslint-disable-line react-hooks/exhaustive-deps
   // Late orders waiting for a manager to decide what the client hears
   const decidesDelays = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'].includes(user?.role);
   const [lateCount, setLateCount] = useState(0);
@@ -511,6 +520,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
       }
 
       if (['ADMIN', 'MD_CEO', 'BRANCH_HEAD'].includes(user.role)) {
+        promotionApi.count(token).then(res => setPromoteCount(res.data || 0)).catch(console.error);
         employeeDeleteApi.count(token).then(res => setDeleteCount(res.data || 0)).catch(console.error);
       }
 
@@ -813,6 +823,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Dashboard', path: '/hr/dashboard', icon: LayoutDashboard },
     { title: 'Employees', path: '/hr/employees', icon: Users },
     { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
+    { title: 'Promotions', path: '/promotions', icon: TrendingUp },
     { title: 'Employee Deletes', path: '/employee-deletes', icon: UserMinus },
     { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
     { title: 'Letters', path: '/hr/documents', icon: FileText },
@@ -960,11 +971,11 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const helpMenu = [
     ...(['VENDOR', 'AGENT'].includes(user.role) ? [] : [{ title: 'My payslips', icon: Wallet, path: '/my-pay' }]),
     { title: 'Notifications', icon: Bell, path: '/notifications' },
-    ...(canSendNotices(user.role) ? [{ title: 'Send notice', icon: Megaphone, path: '/notifications?tab=send' }] : []),
+    ...(canSendNotices(user) ? [{ title: 'Send notice', icon: Megaphone, path: '/notifications?tab=send' }] : []),
     ...(seesChats ? [{ title: 'WhatsApp chats', icon: MessageCircle, path: '/inbox', badge: chatCount > 0 ? String(chatCount) : null }] : []),
     ...(decidesDelays ? [{ title: 'Late orders', icon: AlertCircle, path: '/client-updates', badge: lateCount > 0 ? String(lateCount) : null }] : []),
     { title: 'Raise an issue', icon: LifeBuoy, path: '/issues' },
-    ...(handlesIssues(user.role) ? [{ title: 'Issues to me', icon: Inbox, path: '/issues/inbox', badge: issueCount > 0 ? String(issueCount) : null }] : []),
+    ...(handlesIssues(user) ? [{ title: 'Issues to me', icon: Inbox, path: '/issues/inbox', badge: issueCount > 0 ? String(issueCount) : null }] : []),
   ];
   const shownHelp = filterMenu(helpMenu, query);
   const helpSection = shownHelp.length > 0 && (
@@ -988,6 +999,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           'Order Verification': orderVerificationCount,
           'Vendor Approvals': vendorApprovalCount,
           'Employee Deletes': deleteCount,
+          'Promotions': promoteCount,
         };
         const put = (items) => items.map((it) => (it.subItems?.length
           ? { ...it, subItems: put(it.subItems) }
@@ -1011,12 +1023,17 @@ const Sidebar = ({ isOpen, setOpen }) => {
     : user.role === 'HR'
     ? dynamicHRMenu
     : menuConfig
-        .filter(item => item.roles.includes('ALL') || item.roles.includes(user.role))
+        .filter(item => item.roles.includes('ALL') || item.roles.includes(user.role) || (item.roles.includes('TEAM_LEAD') && isTeamLead(user)))
+        // A team lead's Work Handover page also shows what was handed to them.
+        .filter(item => item.title !== 'Handed to Me' || !isTeamLead(user))
+        // Their Dashboard already is their task list.
+        .filter(item => item.title !== 'Tasks' || !['DIGITAL_MARKETING', 'VIDEOGRAPHER'].includes(user.role))
         .map(item => {
           // Inject badges into main menuConfig items for Managers
           if (item.title === 'Approvals') return { ...item, badge: approvalCount > 0 ? approvalCount.toString() : null };
           if (item.title === 'Appointments') return { ...item, badge: appointmentCount > 0 ? appointmentCount.toString() : null };
           if (item.title === 'Vendor Approvals') return { ...item, badge: vendorApprovalCount > 0 ? String(vendorApprovalCount) : null };
+          if (item.title === 'Promotions') return { ...item, badge: promoteCount > 0 ? String(promoteCount) : null };
           if (item.title === 'Employee Deletes') return { ...item, badge: deleteCount > 0 ? String(deleteCount) : null };
           return item;
         });
@@ -1195,7 +1212,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
 
         <div className="p-4 border-t shrink-0">
           <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground border">
-            Signed in as <strong className="text-foreground">{(user.role || '').replace(/_/g, ' ')}</strong>
+            Signed in as <strong className="text-foreground">{titleOf(user)}</strong>
           </div>
         </div>
       </aside>

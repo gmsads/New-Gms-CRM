@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { getRoleDashboardPath } from './Sidebar';
+import { titleOf } from '../../utils/positions';
 
 const ROLE_COLORS = {
   MD_CEO:           '#7A6FD0',
@@ -26,6 +27,8 @@ const ROLE_COLORS = {
   AGENT:            '#6d28d9',
   VENDOR:           '#92400e',
   IT:               '#373D52',
+  DIGITAL_MARKETING:'#0e7490',
+  VIDEOGRAPHER:     '#9f1239',
   ACCOUNTS:         '#be185d',
 };
 
@@ -85,7 +88,7 @@ const Navbar = ({ onMenuClick }) => {
           <span className="hidden xl:block text-left leading-tight max-w-[120px]">
             <span className="block text-[13px] font-semibold truncate">{user.name}</span>
             <span className="block text-[10px] font-bold uppercase tracking-[0.05em] truncate" style={{ color: roleColor }}>
-              {user.role?.replace(/_/g, ' ')}
+              {titleOf(user)}
             </span>
           </span>
         </button>
@@ -117,7 +120,7 @@ const Navbar = ({ onMenuClick }) => {
                 </button>
                 <div className="flex flex-col min-w-0">
                   <span className="text-sm font-semibold text-ink-950 truncate">{user.name}</span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: roleColor }}>{user.role?.replace(/_/g, ' ')}</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: roleColor }}>{titleOf(user)}</span>
                   {(user.email || user.username) && <span className="text-xs text-paper-500 truncate">{user.email || user.username}</span>}
                 </div>
               </div>

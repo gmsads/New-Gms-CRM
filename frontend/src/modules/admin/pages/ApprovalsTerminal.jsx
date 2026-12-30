@@ -37,7 +37,7 @@ const ApprovalsTerminal = () => {
   const [notes, setNotes] = useState('');
   const [rejectNote, setRejectNote] = useState('');
 
-  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
+  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
   const canReviewLeaves = ['HR', 'ADMIN', 'MD_CEO'].includes(user.role);
   const canVerifyPayments = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
   const [statusFilter, setStatusFilter] = useState('Pending');

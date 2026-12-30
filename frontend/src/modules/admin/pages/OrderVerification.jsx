@@ -9,7 +9,7 @@ const OrderVerification = () => {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
 
-  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
+  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
 
   const fetchData = async () => {
     try {

@@ -11,7 +11,7 @@ export const ImportPreviewModal = (props) => (props.isOpen && props.previewData 
 
 function ImportPreviewModalContent({ isOpen, previewData, users = [], onClose, onCommit }) {
 
-  const salesExecutives = users.filter(u => ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER'].includes(u.role));
+  const salesExecutives = users.filter(u => ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(u.role));
   const [resolution, setResolution] = useState('Skip');
   const [distMethod, setDistMethod] = useState('Round Robin');
   const [singleUserId, setSingleUserId] = useState(salesExecutives[0]?._id || '');

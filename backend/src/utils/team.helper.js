@@ -1,5 +1,6 @@
 const Team = require('../domains/hr/team.model');
 const mongoose = require('mongoose');
+const { isTeamLead, isIntern } = require('../domains/hr/positions');
 
 /**
  * Returns an array of accessible user IDs for the given user.
@@ -12,6 +13,9 @@ const mongoose = require('mongoose');
  */
 exports.getAccessibleUserIds = async (user) => {
   if (!user || !user.role) return null;
+
+  if (isIntern(user)) return [String(user._id)]; // an IT intern does not get IT's view of everyone
+  if (user.role !== 'IT' && isTeamLead(user)) return exports.getLeadUserIds(user);
 
   const fullAccessRoles = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'HR', 'ACCOUNTS', 'IT'];
   if (fullAccessRoles.includes(user.role)) {
@@ -51,6 +55,19 @@ exports.getAccessibleUserIds = async (user) => {
   return [user._id.toString()];
 };
 
+
+/** A team lead's own people: the teams they run and whoever reports to them, never their own manager. */
+exports.getLeadUserIds = async (user) => {
+  const me = String(user._id);
+  const User = require('../domains/users/user.model');
+  const [teams, reports] = await Promise.all([
+    Team.find({ isActive: true, $or: [{ manager: user._id }, { teamLeader: user._id }] }).select('manager members').lean(),
+    User.find({ reportingManager: user._id }).select('_id').lean(),
+  ]);
+  const above = new Set([...teams.map((t) => String(t.manager)), String(user.reportingManager?._id || user.reportingManager || '')].filter((id) => id !== me));
+  const ids = [...teams.flatMap((t) => t.members || []), ...reports.map((r) => r._id)].map(String).filter((id) => !above.has(id));
+  return [...new Set([me, ...ids])];
+};
 
 /**
  * People a user looks after: their team (getAccessibleUserIds), anyone who reports to them

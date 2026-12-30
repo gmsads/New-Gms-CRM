@@ -1,4 +1,6 @@
 const Task = require('../../domains/sales/task.model');
+const { isTeamLead, isIntern } = require('../../domains/hr/positions');
+const { getLeadUserIds } = require('../../utils/team.helper');
 const safeBody = require('../../utils/safeBody');
 
 // GET /api/tasks
@@ -42,6 +44,7 @@ exports.createTask = async (req, res) => {
 
 // PUT /api/tasks/:id
 // Same roles that may delete tasks may edit any task.
+const leadsTask = async (user, task) => isTeamLead(user) && task.assignedTo && (await getLeadUserIds(user)).includes(String(task.assignedTo));
 const TASK_MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'HR', 'IT'];
 
 exports.updateTask = async (req, res) => {
@@ -51,7 +54,7 @@ exports.updateTask = async (req, res) => {
     if (!existing) return res.status(404).json({ message: 'Task not found' });
 
     const uid = String(req.user._id);
-    const isManager = TASK_MANAGER_ROLES.includes(req.user.role);
+    const isManager = (TASK_MANAGER_ROLES.includes(req.user.role) && !isIntern(req.user)) || await leadsTask(req.user, existing);
     const isCreator = String(existing.createdBy) === uid;
     const isAssignee = String(existing.assignedTo) === uid;
     if (!isManager && !isCreator && !isAssignee) {
@@ -74,6 +77,7 @@ exports.updateTask = async (req, res) => {
 // DELETE /api/tasks/:id
 exports.deleteTask = async (req, res) => {
   try {
+    if (isIntern(req.user)) return res.status(403).json({ message: 'An intern cannot remove tasks.' });
     const task = await Task.findByIdAndDelete(req.params.id);
     if (!task) return res.status(404).json({ message: 'Task not found' });
     res.json({ message: 'Task removed' });

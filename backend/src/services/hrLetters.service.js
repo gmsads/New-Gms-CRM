@@ -20,13 +20,12 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const isAdmin = (u) => ['ADMIN', 'MD_CEO'].includes(u.role);
 const rs = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 const nice = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
-const UPPER = { HR: 'HR', IT: 'IT', MD: 'MD', CEO: 'CEO', COO: 'COO', SR: 'Senior', EXEC: 'Executive', ADMIN: 'Administrator' };
-const jobOf = (role) => String(role || '').split('_').map((w) => UPPER[w] || w[0] + w.slice(1).toLowerCase()).join(' ');
+const { titleOf } = require('../domains/hr/positions');
 const everyone = { isDeleted: { $in: [true, false, null] } };
 
 const personOf = async (id) => {
   if (typeof id !== 'string' || !mongoose.isValidObjectId(id)) throw fail('Pick a person from the list.');
-  const p = await User.findOne({ _id: id, ...everyone }).setOptions({ includeDeleted: true }).select('name role department username status dateOfJoining exitDate noticeUntil').lean();
+  const p = await User.findOne({ _id: id, ...everyone }).setOptions({ includeDeleted: true }).select('name role position department username status dateOfJoining exitDate noticeUntil').lean();
   if (!p) throw fail('That person was not found.', 404);
   return p;
 };
@@ -57,7 +56,7 @@ async function compose(type, body, user) {
 
   const p = await personOf(body.employee);
   if (!isAdmin(user) && String(p._id) === String(user._id)) throw fail('You cannot make a letter for yourself. Ask Admin.', 403);
-  const job = jobOf(p.role);
+  const job = titleOf(p.role, p.position);
   const joined = p.dateOfJoining; const last = p.exitDate || p.noticeUntil || null; const gone = p.status === 'INACTIVE';
   const to = { id: String(p._id), name: p.name, job, code: p.username || '', department: p.department || '' };
   const need = (ok, words) => { if (!ok) missing.push(words); };
@@ -88,8 +87,8 @@ async function compose(type, body, user) {
     subject = 'Salary certificate';
     paragraphs = [`This is to certify that ${p.name} is employed with {company} as ${job}${joined ? ` since ${nice(joined)}` : ''}. The present salary is given below.`, `This certificate is given at the request of ${p.name}.`];
   } else if (type === 'PROMOTION_LETTER') {
-    const pr = await Promotion.findOne({ employee: p._id }).sort({ effectiveDate: -1, createdAt: -1 }).lean();
-    if (pr) facts.push(['Previous position', jobOf(pr.previousRole)], ['New position', jobOf(pr.newRole)], ['From', nice(pr.effectiveDate)]);
+    const pr = await Promotion.findOne({ employee: p._id, kind: { $ne: 'ROLE_CHANGE' } }).sort({ effectiveDate: -1, createdAt: -1 }).lean();
+    if (pr) facts.push(['Previous position', titleOf(pr.previousRole, pr.previousPosition)], ['New position', titleOf(pr.newRole, pr.newPosition)], ['From', nice(pr.effectiveDate)]);
     else missing.push('No promotion is recorded for this person. Promote them under Employees first.');
     subject = 'Your promotion';
     paragraphs = [`Dear ${p.name},`, 'Congratulations. In recognition of your performance, you have been promoted. The details are given below.', 'We are confident that you will do well in your new position.'];
@@ -133,7 +132,7 @@ exports.make = async (body, user) => {
   if (type === 'HIKE_LETTER' && await HRDocument.exists({ salaryRecord: d.salaryRecord, documentType: type, cancelledAt: null })) throw fail('A letter for this raise was already made. Open it from the list, or cancel it first.', 409);
   const doc = await HRDocument.create({
     ...(d.to.id && { employee: d.to.id }), documentType: type, refNo: await nextNo(), ...(d.salaryRecord && { salaryRecord: d.salaryRecord }), generatedBy: user._id,
-    contentData: { date, to: d.to, subject: text(body.subject, 200) || d.subject, paragraphs, facts: d.facts, signer: { name: text(body.signerName, 80) || user.name, job: text(body.signerJob, 80) || jobOf(user.role) } },
+    contentData: { date, to: d.to, subject: text(body.subject, 200) || d.subject, paragraphs, facts: d.facts, signer: { name: text(body.signerName, 80) || user.name, job: text(body.signerJob, 80) || titleOf(user.role, user.position) } },
   });
   return { ...show(doc.toObject()), by: user.name, employee: doc.employee };
 };

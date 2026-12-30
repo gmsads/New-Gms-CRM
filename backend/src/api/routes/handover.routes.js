@@ -19,7 +19,7 @@ const send = (fn, action) => async (req, res) => {
     return res.status(e.statusCode || 500).json({ success: false, message: e.statusCode ? e.message : 'Something went wrong. Please try again.' });
   }
 };
-const MANAGERS = authorize(...handover.USERS);
+const MANAGERS = (req, res, next) => (handover.runsHandover(req.user) ? next() : authorize(...handover.USERS)(req, res, next));
 
 router.get('/mine', send((r) => handover.mine(r.user)));
 router.get('/inbox', MANAGERS, send((r) => handover.inbox(r.user)));

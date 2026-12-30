@@ -28,7 +28,7 @@ export default function LeadPool() {
   const [targetUser, setTargetUser] = useState('');
   const [selectedExecutives, setSelectedExecutives] = useState([]);
   
-  const salesExecutives = users.filter(u => ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER'].includes(u.role));
+  const salesExecutives = users.filter(u => ['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC', 'AGENT', 'SALES_MANAGER', 'SR_SALES_MANAGER'].includes(u.role));
 
   // New Lead Modal
   const [showNewModal, setShowNewModal] = useState(false);

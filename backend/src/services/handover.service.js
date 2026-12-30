@@ -17,7 +17,8 @@ const { istKey } = require('./payrollCalc');
 const Prospect = require('../domains/sales/prospects/prospect.model');
 const { KINDS, byKind, workOf, holdersOf } = require('./handoverKinds');
 const { AVAILABLE, canTakeWork } = require('../utils/available');
-const { getManagedUserIds } = require('../utils/team.helper');
+const { getManagedUserIds, getLeadUserIds } = require('../utils/team.helper');
+const { isTeamLead } = require('../domains/hr/positions');
 const { onLeave } = require('../utils/onLeave');
 
 const TOP = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'COO'];
@@ -47,7 +48,7 @@ const tell = (rows) => (rows.length ? Notification.insertMany(rows.map((r) => ({
 const personById = (id) => User.findOne({ _id: id, isDeleted: { $in: [true, false, null] } }).setOptions({ includeDeleted: true }).select('name role status noticeUntil reportingManager homeBranch isDeleted').lean();
 
 /** People this user may see and act for; null means everyone. */
-const scopeOf = async (user) => (EVERYONE.includes(user.role) ? null : (await getManagedUserIds(user)) || [String(user._id)]);
+const scopeOf = async (user) => (EVERYONE.includes(user.role) ? null : isTeamLead(user) ? getLeadUserIds(user) : (await getManagedUserIds(user)) || [String(user._id)]);
 
 const mayHandle = (owner, user) => !['ADMIN', 'MD_CEO', 'CEO', 'MD'].includes(owner.role) || ['ADMIN', 'MD_CEO'].includes(user.role);
 
@@ -67,9 +68,9 @@ async function managersFor(owner) {
   const admins = await User.find({ role: { $in: ['ADMIN', 'MD_CEO', 'CEO'] }, ...AVAILABLE }).sort({ createdAt: 1 }).select('_id').lean();
   const order = [owner.reportingManager, ...teams.flatMap((t) => [t.manager, t.teamLeader]), ...heads.map((h) => h._id), ...admins.map((a) => a._id)].filter(Boolean).map(String);
   const ids = [...new Set(order)].filter((id) => id !== String(owner._id));
-  const people = new Map((await User.find({ _id: { $in: ids } }).select('name role status noticeUntil').lean()).map((u) => [String(u._id), u]));
+  const people = new Map((await User.find({ _id: { $in: ids } }).select('name role position status noticeUntil').lean()).map((u) => [String(u._id), u]));
   const away = await onLeave(ids);
-  return ids.map((id) => people.get(id)).filter((u) => canTakeWork(u) && (TOP.includes(u.role) || MANAGERS.includes(u.role)))
+  return ids.map((id) => people.get(id)).filter((u) => canTakeWork(u) && (TOP.includes(u.role) || MANAGERS.includes(u.role) || isTeamLead(u)))
     .sort((a, b) => Number(away.has(String(a._id))) - Number(away.has(String(b._id)))); // a manager on leave comes last
 }
 
@@ -496,6 +497,7 @@ exports.waitingFor = async (id) => (await dropStale(await HandoverItem.find({ st
 exports.openCount = async (id) => (await readAll(id)).filter((a) => !a.kind.setup).reduce((s, a) => s + a.rows.length, 0);
 Object.assign(exports, { managersFor, checkOwner, scopeOf, mayHandle, inboxFilter });
 exports.USERS = USERS;
+exports.runsHandover = (user) => USERS.includes(user.role) || isTeamLead(user);
 /** People a manager may hand over for, for the pick list. */
 exports.team = async (user) => {
   const ids = await scopeOf(user);

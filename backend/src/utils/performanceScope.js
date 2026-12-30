@@ -2,7 +2,8 @@
 //   Management (ADMIN, MD_CEO, CEO, COO, HR): everyone.
 //   Managers: themselves and the members of teams they manage or lead.
 //   Everyone else (executives included, even team leaders): only themselves.
-const { getAccessibleUserIds } = require('./team.helper');
+const { getAccessibleUserIds, getLeadUserIds } = require('./team.helper');
+const { isTeamLead } = require('../domains/hr/positions');
 
 const PERFORMANCE_FULL_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'HR'];
 const PERFORMANCE_MANAGER_ROLES = [
@@ -18,6 +19,7 @@ async function performanceUserIds(viewer) {
     const ids = await getAccessibleUserIds(viewer);
     return ids === null ? null : ids.map(String);
   }
+  if (isTeamLead(viewer)) return getLeadUserIds(viewer);
   return [String(viewer._id)];
 }
 

@@ -23,6 +23,8 @@ const ROLES = [
   'AGENT',
   'VENDOR',
   'IT',
+  'DIGITAL_MARKETING',
+  'VIDEOGRAPHER',
   'ACCOUNTS',
 ];
 
@@ -36,6 +38,8 @@ const DEPARTMENTS = [
   'Field',
   'SERVICE_OPERATIONS',
   'IT',
+  'Digital Marketing',
+  'Video Production',
   'Accounts',
   'Vendor Management',
 ];
@@ -51,6 +55,8 @@ const userSchema = new mongoose.Schema(
 
     // ── Role & Department ──────────────────────────────────
     role: { type: String, default: 'SALES_EXEC' },
+    // Step within IT, digital marketing and video (see domains/hr/positions.js). Other roles have none.
+    position: { type: String, enum: ['INTERN', 'EXECUTIVE', 'SENIOR', 'TEAM_LEAD', 'MANAGER'] },
     department: { type: String },
 
     // ── Organization Hierarchy ─────────────────────────────

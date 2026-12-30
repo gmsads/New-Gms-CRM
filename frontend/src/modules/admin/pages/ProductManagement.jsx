@@ -11,7 +11,7 @@ import CategoryModal from '../components/products/CategoryModal';
 import ImportProductsModal from '../components/products/ImportProductsModal';
 
 // The server lets only these roles change products (product.routes.js).
-const EDIT_ROLES = ['ADMIN', 'SALES_MANAGER'];
+const EDIT_ROLES = ['ADMIN', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 const money = (n) => `₹${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 const priceText = (rules = {}) => {

@@ -18,6 +18,7 @@ const approvalSchema = new mongoose.Schema(
         'REACTIVATION',
         'DOCUMENT_VERIFICATION',
         'EMPLOYEE_DELETE',
+        'PROMOTION', // a promotion or role change asked for by HR
         'ATTENDANCE_EDIT_OLD', // editing attendance >2 days ago
       ],
       required: true,
@@ -83,5 +84,7 @@ approvalSchema.index({ targetEmployee: 1 });
 approvalSchema.index({ createdAt: -1 });
 // One waiting delete request per person.
 approvalSchema.index({ targetEmployee: 1, type: 1 }, { unique: true, name: 'one_waiting_delete', partialFilterExpression: { type: 'EMPLOYEE_DELETE', status: 'PENDING' } });
+// One waiting promotion or role change per person.
+approvalSchema.index({ type: 1, targetEmployee: 1 }, { unique: true, name: 'one_waiting_promotion', partialFilterExpression: { type: 'PROMOTION', status: 'PENDING' } });
 
 module.exports = mongoose.model('Approval', approvalSchema);

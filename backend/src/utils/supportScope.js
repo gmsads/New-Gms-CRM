@@ -1,7 +1,8 @@
 // Who may send notices, to whom; and where a raised issue goes.
 const User = require('../domains/users/user.model');
 const Team = require('../domains/hr/team.model');
-const { getAccessibleUserIds } = require('./team.helper');
+const { getAccessibleUserIds, getLeadUserIds } = require('./team.helper');
+const { isTeamLead, isIntern } = require('../domains/hr/positions');
 
 // Send to anyone in the company.
 const NOTICE_FULL_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'HR', 'IT', 'BRANCH_HEAD'];
@@ -10,11 +11,13 @@ const NOTICE_TEAM_ROLES = ['SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAG
 // See every issue in the company.
 const ISSUE_ALL_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'COO'];
 
-const canSendNotices = (u) => NOTICE_FULL_ROLES.includes(u?.role) || NOTICE_TEAM_ROLES.includes(u?.role);
+const canSendNotices = (u) => !isIntern(u) && (isTeamLead(u) || NOTICE_FULL_ROLES.includes(u?.role) || NOTICE_TEAM_ROLES.includes(u?.role));
 
 /** null = whole company; otherwise the user ids (strings) this sender may reach, themself excluded. */
 async function noticeReach(sender) {
+  if (isIntern(sender)) return [];
   if (NOTICE_FULL_ROLES.includes(sender.role)) return null;
+  if (isTeamLead(sender)) return (await getLeadUserIds(sender)).filter((id) => id !== String(sender._id));
   if (NOTICE_TEAM_ROLES.includes(sender.role)) {
     const ids = await getAccessibleUserIds(sender);
     return (ids || []).map(String).filter((id) => id !== String(sender._id));
@@ -36,7 +39,7 @@ const ACTIVE = { status: { $nin: ['INACTIVE', 'SUSPENDED'] }, isDeleted: { $ne: 
 async function firstWithRole(roles) {
   for (const role of roles) {
     // eslint-disable-next-line no-await-in-loop
-    const u = await User.findOne({ role, ...ACTIVE }).select('_id name role').sort({ createdAt: 1 }).lean();
+    const u = await User.findOne({ role, position: { $ne: 'INTERN' }, ...ACTIVE }).select('_id name role').sort({ createdAt: 1 }).lean();
     if (u) return u;
   }
   return null;

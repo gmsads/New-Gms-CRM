@@ -96,7 +96,9 @@ const protect = async (req, res, next) => {
  * authorize — Role-based access control.
  * Usage: authorize('ADMIN', 'MD_CEO')
  */
-const authorize = (...roles) => {
+const authorize = (...given) => {
+  // A promotion never takes screens away: the senior sales roles can do what the junior ones can.
+  const roles = [...given, ...(given.includes('SALES_MANAGER') ? ['SR_SALES_MANAGER'] : []), ...(given.includes('SALES_EXEC') ? ['SR_SALES_EXEC'] : [])];
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
       return res.status(403).json({

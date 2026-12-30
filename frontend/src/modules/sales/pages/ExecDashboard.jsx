@@ -1431,7 +1431,7 @@ export const SalesBrochures = () => {
   }, [initialPhone, initialName]);
 
   
-  const isAdmin = ['ADMIN', 'SALES_MANAGER', 'MD_CEO'].includes(user.role);
+  const isAdmin = ['ADMIN', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'MD_CEO'].includes(user.role);
 
   const fetchData = async () => {
     if (!user?.token) return;
@@ -1573,7 +1573,7 @@ export const SalesQuotations = ({ isTeamMode = false, globalFilters = {} }) => {
   const [filterDate, setFilterDate] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState('All Employees');
 
-  const isAdmin = ['ADMIN', 'SALES_MANAGER', 'MD_CEO'].includes(user?.role);
+  const isAdmin = ['ADMIN', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'MD_CEO'].includes(user?.role);
 
   const fetch = async () => {
     if (!user?.token) return;

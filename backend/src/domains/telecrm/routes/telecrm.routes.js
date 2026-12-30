@@ -52,7 +52,7 @@ router.get('/calls/:id/recording', calls.recording);
 
 // Analytics
 router.get('/reports/:type', (req, res, next) => {
-  const allowedRoles = ['ADMIN', 'MD_CEO', 'SALES_MANAGER'];
+  const allowedRoles = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
   const hasRole = req.user && allowedRoles.includes(req.user.role);
   const hasPerm = req.user && req.user.permissions?.some(p => p.key === 'TELESALES_LEADS' || p.key === 'REPORTS_ACCESS');
   if (hasRole || hasPerm) return next();

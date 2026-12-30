@@ -205,6 +205,8 @@ mountModule('/api/analytics', './api/routes/analytics.routes');
 mountModule('/api/vendors', './api/routes/vendor.routes');
 mountModule('/api/vendor-approvals', './api/routes/vendorApproval.routes');
 mountModule('/api/employee-removals', './api/routes/employeeRemoval.routes');
+mountModule('/api/promotions', './api/routes/promotion.routes');
+mountModule('/api/team-work', './api/routes/teamWork.routes');
 mountModule('/api/bank-accounts', './api/routes/bankAccount.routes');
 mountModule('/api/cash-book', './api/routes/cashBook.routes');
 mountModule('/api/payroll', './api/routes/payroll.routes');

@@ -90,7 +90,7 @@ class WorkdaySessionEngine {
     // Check if employee role is eligible for timeline tracking (Field Exec, Sales Mgr, Operation Mgr, Branch Head, etc.)
     const eligibleRoles = [
       'FIELD_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 
-      'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_EXEC'
+      'BRANCH_HEAD', 'BRANCH_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC'
     ];
     if (user.role && !eligibleRoles.includes(user.role)) {
       return null;

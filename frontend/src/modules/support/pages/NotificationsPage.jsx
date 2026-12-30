@@ -216,7 +216,7 @@ function Sent({ token, refresh }) {
 export default function NotificationsPage() {
   const { user } = useAuth();
   const token = user?.token;
-  const sender = canSendNotices(user?.role);
+  const sender = canSendNotices(user);
   const [params, setParams] = useSearchParams();
   const tab = sender && ['send', 'sent'].includes(params.get('tab')) ? params.get('tab') : 'inbox';
   const [refresh, setRefresh] = useState(0);

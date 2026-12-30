@@ -3,21 +3,12 @@ const { istKey } = require('../../services/payrollCalc');
 const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const User = require('../../domains/users/user.model');
-const Approval = require('../../domains/hr/approval.model');
+const { POSITIONS, usesPosition, titleOf } = require('../../domains/hr/positions');
 const Notification = require('../../domains/hr/notification.model');
 const { createAuditLog } = require('../../guards/audit.helper');
 const { getManagedUserIds } = require('../../utils/team.helper');
 const { setMonthSales } = require('../../services/targetProgress.service');
 const { dayKey } = require('../../domains/targets/targetDates');
-
-// ── Helper: notify admins ────────────────────────────────────────
-const notifyAdmins = async (type, title, message, relatedEntity) => {
-  const admins = await User.find({ role: { $in: ['ADMIN', 'MD_CEO'] }, status: 'ACTIVE' }).select('_id');
-  const notifications = admins.map(admin => ({
-    recipient: admin._id, type, title, message, priority: 'HIGH', relatedEntity,
-  }));
-  if (notifications.length) await Notification.insertMany(notifications);
-};
 
 // ── GET /api/employees ───────────────────────────────────────────
 exports.getEmployees = async (req, res) => {
@@ -63,7 +54,7 @@ exports.getEmployees = async (req, res) => {
       'CEO', 'MD_CEO', 'COO', 'ADMIN', 'HR',
       'SR_SALES_MANAGER', 'SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER', 'BRANCH_HEAD',
       'SR_SALES_EXEC', 'SALES_EXEC', 'FIELD_EXEC', 'OPERATION_EXEC', 'PRODUCTION_EXEC', 'SERVICE_EXEC',
-      'DESIGNER', 'AGENT', 'VENDOR', 'IT', 'ACCOUNTS'
+      'DESIGNER', 'VIDEOGRAPHER', 'DIGITAL_MARKETING', 'AGENT', 'VENDOR', 'IT', 'ACCOUNTS'
     ];
     
     employees.sort((a, b) => {
@@ -123,7 +114,7 @@ exports.getEmployee = async (req, res) => {
 exports.createEmployee = async (req, res) => {
   try {
     const {
-      name, email, phone, role, department,
+      name, email, phone, role, department, position,
       dateOfJoining, experience, employmentType, hrNotes,
       alternatePhone, parentGuardianName, parentGuardianContact, panNumber, aadhaarNumber,
     } = req.body;
@@ -137,6 +128,8 @@ exports.createEmployee = async (req, res) => {
     if (!isAdminLevel(req.user) && PRIVILEGED_ROLES.includes(role)) {
       return res.status(403).json({ message: `You cannot assign the '${role}' role.` });
     }
+
+    if (position && !(usesPosition(role) && POSITIONS.includes(position))) return res.status(400).json({ message: 'Choose a level from the list. Only IT, digital marketing and video use one.' });
 
     // Duplicate check
     const existing = await User.findOne({ $or: [{ email }, { phone }] });
@@ -162,9 +155,10 @@ exports.createEmployee = async (req, res) => {
     const DEFAULT_PASSWORD = newTempPassword();
     const employee = await User.create({
       name, email, phone, role, department,
+      position: position || undefined,
       dateOfJoining: dateOfJoining || undefined,
       experience:    experience    || undefined,
-      employmentType: employmentType || 'FULL_TIME',
+      employmentType: employmentType || (position === 'INTERN' ? 'INTERN' : 'FULL_TIME'),
       alternatePhone, parentGuardianName, parentGuardianContact, panNumber, aadhaarNumber,
       documents,
       profileImage,
@@ -186,7 +180,7 @@ exports.createEmployee = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: `${name} has been added as ${role} and is now ACTIVE.`,
+      message: `${name} has been added as ${titleOf(role, position)} and is now active.`,
       employee: {
         _id:        employee._id,
         name:       employee.name,
@@ -214,6 +208,10 @@ exports.updateEmployee = async (req, res) => {
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
     if (!guardPrivilegedTarget(req, res, employee)) return;
     if (employee.removedAt) return res.status(409).json({ message: `${employee.name} is deleted. An Admin has to bring them back first.` });
+
+    // The role and level only change through Promote or change role, so the approval step cannot be skipped.
+    const other = (field) => req.body[field] !== undefined && String(req.body[field] || '') !== String(employee[field] || '');
+    if (other('role') || other('position')) return res.status(400).json({ message: 'Use Promote or change role on the employee page to change the role or level.' });
 
     // 1. Process standard profile updates
     const allowedUpdates = [
@@ -277,31 +275,7 @@ exports.updateEmployee = async (req, res) => {
       });
     }
 
-    let roleMsg = '';
-    // 2. Process role escalation / change
-    if (req.body.role && req.body.role !== employee.role) {
-      const restricted = ['ADMIN', 'MD_CEO', 'CEO', 'MD']; // CEO/MD get ADMIN rights at runtime
-      if (!['ADMIN', 'MD_CEO'].includes(req.user.role) && restricted.includes(req.body.role)) {
-        return res.status(403).json({ message: 'Role escalation denied.' });
-      }
-      // Role changes require approval
-      const approval = await Approval.create({
-        type: 'ROLE_CHANGE',
-        targetEmployee: employee._id,
-        initiatedBy: req.user._id,
-        status: 'PENDING',
-        previousValue: { role: employee.role },
-        newValue: { role: req.body.role },
-        hrNotes: req.body.changeReason || 'Role change requested',
-      });
-      await notifyAdmins('APPROVAL_REQUESTED', 'Role Change Pending Approval',
-        `${req.user.name} wants to change ${employee.name}'s role from ${employee.role} to ${req.body.role}.`,
-        { entityType: 'Approval', entityId: approval._id });
-      
-      roleMsg = ' Role change submitted for Admin approval.';
-    }
-
-    res.json({ message: `Employee updated successfully.${roleMsg}`, employee });
+    res.json({ message: 'Employee updated successfully.', employee });
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
@@ -406,7 +380,7 @@ exports.updateTarget = async (req, res) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ message: 'Choose a valid month.' });
 
     // Permissions check
-    const allowedRoles = ['ADMIN', 'MD_CEO', 'SALES_MANAGER'];
+    const allowedRoles = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ message: 'You do not have permission to assign targets.' });
     }

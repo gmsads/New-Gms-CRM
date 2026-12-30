@@ -32,7 +32,7 @@ const ORDER_TRANSITIONS = {
   Cancelled:        [],
 };
 
-const MANAGER_ROLES = ['SALES_MANAGER', 'OPERATION_MANAGER', 'ADMIN', 'MD_CEO'];
+const MANAGER_ROLES = ['SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'ADMIN', 'MD_CEO'];
 
 /**
  * validateOrderTransition — Pure validation
@@ -125,7 +125,7 @@ const confirmOrder = async (orderId, user) => {
         advancePaid: totalAdvanceProvided,
         advancePct: parseFloat(advancePct.toFixed(2)),
         status: 'Pending',
-        escalationRole: user.role === 'SALES_MANAGER' ? 'BRANCH_HEAD' : 'SALES_MANAGER'
+        escalationRole: ['SALES_MANAGER', 'SR_SALES_MANAGER'].includes(user.role) ? 'BRANCH_HEAD' : 'SALES_MANAGER'
       });
     }
   } else {

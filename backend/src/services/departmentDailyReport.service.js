@@ -39,6 +39,7 @@ const ACCOUNTS_ROLES = ['ACCOUNTS'];
 const TASK_TEAMS = [
   { key: 'it', name: 'IT department', test: (p) => p.role === 'IT' || /\b(it|tech|technology|software)\b/i.test(p.department || '') },
   { key: 'digital', name: 'Digital marketing', test: (p) => /digital|marketing|social media|seo/i.test(`${p.role} ${p.department || ''}`) },
+  { key: 'video', name: 'Video team', test: (p) => /video/i.test(`${p.role} ${p.department || ''}`) },
 ];
 
 const SALES_COLS = [

@@ -8,7 +8,7 @@ const { designUpload, DESIGN_MAX_MB, DESIGN_EXTENSIONS } = require('../../core/m
 // Who manages design work (managers by role, or design leads) is worked out per request by loadDesignRole.
 const role = designController.loadDesignRole;
 const MANAGERS = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER'];
-const VIEW_ROLES = [...MANAGERS, 'SALES_MANAGER', 'DESIGNER'];
+const VIEW_ROLES = [...MANAGERS, 'SALES_MANAGER', 'SR_SALES_MANAGER', 'DESIGNER'];
 
 // -- Upload rules, so the screen can check a file before sending it
 router.get('/upload-rules', protect, (req, res) => res.json({ success: true, data: { maxMB: DESIGN_MAX_MB, extensions: DESIGN_EXTENSIONS } }));
