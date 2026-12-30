@@ -62,15 +62,9 @@ exports.getServices = async (req, res) => {
 
     orders.forEach(order => {
       order.lineItems.forEach((item, index) => {
+        if (!canSeeJob(req, order, item)) return;
         // The job's own designer wins over the designer of the whole order.
-        const owners = da.designerIdsOf(order, item);
-        const isAssigned = owners.includes(req.user._id.toString());
-        const isUnassigned = owners.length === 0;
-        
-        // Let admins see all, designers see only their assigned work or unassigned work
-        if (req.user.role === 'DESIGNER' && !isAssigned && !isUnassigned) {
-          return;
-        }
+        const isAssigned = da.designerIdsOf(order, item).includes(String(req.user._id));
 
         // Apply query filters
         if (status && item.designerWorkflow?.currentStatus !== status) return;
@@ -422,10 +416,14 @@ exports.loadDesignRole = async (req, res, next) => {
 };
 const needManager = (req) => { if (!req.canManageDesign) throw httpError(403, 'Only design managers can do this.'); };
 
+/**
+ * A designer sees their own jobs, and open jobs nobody has yet so they can pick one up.
+ * A finished job without a designer (from an old orders sheet) is nobody's work, so it is not shown.
+ */
 const canSeeJob = (req, order, item) => {
   if (req.user.role !== 'DESIGNER' || req.canManageDesign) return true;
   const ids = designerIdsOf(order, item);
-  return !ids.length || ids.includes(String(req.user._id));
+  return ids.length ? ids.includes(String(req.user._id)) : !da.DONE.includes(item.designerWorkflow?.currentStatus);
 };
 
 const timingOf = (wf, settings) => {

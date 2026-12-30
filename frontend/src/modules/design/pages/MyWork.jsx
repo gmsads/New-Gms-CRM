@@ -3,7 +3,36 @@ import { dial } from '../../../modules/calls/openCall';
 import { useSearchParams, Link } from 'react-router-dom';
 import { RefreshCw, FileText, Clock, CheckSquare, Search, Download, Phone, MessageCircle, ChevronRight, CalendarClock, MessageSquarePlus } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { designReportApi } from '../../../services/api';
 import JobRemarks, { RemarkPreview } from '../JobRemarks';
+import PeriodBar from '../reports/PeriodBar';
+import useReport from '../reports/useReport';
+import { DONE, dayPlus, shortDate, turnaround } from '../reports/designFormat';
+
+const STAGE = { assigned: ['Assigned'], progress: ['In Progress'], waiting: ['Demo Shared'], revisions: ['Revision Requested', 'Client-Design Rejected'], completed: DONE };
+const keyOf = (j) => `${j.orderId}-${j.itemIndex}`;
+
+/** Finished work in the chosen period. The figures come from the same report as My performance. */
+function FinishedSummary({ stats, all }) {
+  const s = stats?.summary;
+  const tiles = [
+    ['Finished', s?.completed, `${all} in all`],
+    ['On time', s?.onTimeRate == null ? '–' : `${s.onTimeRate}%`, s?.withDue ? `${s.onTime} of ${s.withDue} with a due date` : 'No due dates yet'],
+    ['Right first time', s?.firstTimeRate == null ? '–' : `${s.firstTimeRate}%`, 'No changes asked'],
+    ['Average time', turnaround(s?.avgTurnaroundHours), 'From start to finish'],
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-paper-200 bg-paper-200 lg:grid-cols-4">
+      {tiles.map(([label, value, hint]) => (
+        <div key={label} className="bg-white p-4">
+          <dt className="text-sm text-paper-600">{label}</dt>
+          <dd className="mt-1 text-2xl font-bold tabular-nums text-ink-950">{s ? value : '…'}</dd>
+          <dd className="mt-0.5 text-xs text-paper-500">{hint}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 const hasPhone = (p) => /\d{6,}/.test(String(p || '').replace(/\D/g, ''));
 const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -15,6 +44,10 @@ const MyWork = () => {
   const [loading, setLoading] = useState(true);
   const [services, setServices] = useState([]);
   const [query, setQuery] = useState('');
+  const isDesigner = user?.role === 'DESIGNER';
+  const finished = activeTab === 'completed';
+  const [period, setPeriod] = useState(() => ({ from: `${dayPlus(0).slice(0, 7)}-01`, to: dayPlus(0) }));
+  const report = useReport(() => designReportApi.stats(period, user.token), `${period.from}|${period.to}|${services.length}|${services.filter((s) => DONE.includes(s.designerWorkflow?.currentStatus)).length}`);
   // On a phone the stage tabs scroll sideways: keep the open tab in view (e.g. when opened from the menu).
   const tabRow = useRef(null);
   useEffect(() => {
@@ -172,29 +205,22 @@ const MyWork = () => {
     uploading?.key === `${orderId}-${itemIndex}-${type}` ? `Uploading ${uploading.pct}%` : idle;
 
   const getFilteredServices = () => {
-    return services.filter(srv => {
-      const st = srv.designerWorkflow?.currentStatus;
-      switch (activeTab) {
-        case 'assigned': return st === 'Assigned';
-        case 'progress': return st === 'In Progress';
-        case 'waiting': return st === 'Demo Shared';
-        case 'revisions': return st === 'Revision Requested';
-        case 'completed': return st === 'Completed' || st === 'Client-Design Approved' || st === 'Client-Design Rejected';
-        default: return true;
-      }
-    }).filter(srv => {
+    const byKey = new Map(services.map((s) => [keyOf(s), s]));
+    const list = finished
+      ? (report.data?.completedList || []).map((d) => byKey.get(keyOf(d))).filter(Boolean)
+      : services.filter((srv) => (STAGE[activeTab] || []).includes(srv.designerWorkflow?.currentStatus));
+    return list.filter(srv => {
       const term = query.trim().toLowerCase();
       return !term || `${srv.clientName} ${srv.companyName} ${srv.description} ${srv.orderNumber}`.toLowerCase().includes(term);
     });
   };
-  const countFor = (id) => services.filter(srv => {
-    const st = srv.designerWorkflow?.currentStatus;
-    return { assigned: st === 'Assigned', progress: st === 'In Progress', waiting: st === 'Demo Shared', revisions: st === 'Revision Requested', completed: ['Completed', 'Client-Design Approved', 'Client-Design Rejected'].includes(st) }[id];
-  }).length;
+  const countFor = (id) => services.filter((srv) => STAGE[id].includes(srv.designerWorkflow?.currentStatus)).length;
 
   const filtered = getFilteredServices();
   const showUploadColumns = !['assigned', 'progress'].includes(activeTab);
   const colSpanCount = showUploadColumns ? 10 : 8;
+  const noJobs = query ? 'No jobs match your search.' : !finished ? 'Nothing at this stage.' : report.error ? 'Your finished jobs could not be loaded. Refresh the page.' : 'Nothing finished in these dates. Pick other dates to see earlier work.';
+  const waiting = loading || (finished && !report.data && report.loading);
 
   const handleTabChange = (tab) => {
     setSearchParams({ tab });
@@ -240,6 +266,14 @@ const MyWork = () => {
         })}
       </div>
 
+      {finished && (
+        <section aria-label="Finished work" className={`space-y-3 ${report.loading ? 'opacity-70' : ''}`}>
+          <PeriodBar onChange={setPeriod} />
+          <FinishedSummary stats={report.data} all={countFor('completed')} />
+          <Link to="/design/reports/performance" className="inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-ink-700 hover:underline">{isDesigner ? 'See my full performance' : 'See design performance'}<ChevronRight className="h-4 w-4" aria-hidden="true" /></Link>
+        </section>
+      )}
+
       <label className="relative block sm:w-80">
         <span className="sr-only">Search jobs</span>
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-400" aria-hidden="true" />
@@ -254,10 +288,10 @@ const MyWork = () => {
 
       {/* Phone: one card per job */}
       <ul className="space-y-3 sm:hidden">
-        {loading ? (
+        {waiting ? (
           <li className="rounded-2xl border border-paper-200 bg-white p-6 text-center text-sm text-paper-500">Loading your jobs…</li>
         ) : filtered.length === 0 ? (
-          <li className="rounded-2xl border border-dashed border-paper-200 bg-white p-6 text-center text-sm text-paper-500">{query ? 'No jobs match your search.' : 'Nothing at this stage.'}</li>
+          <li className="rounded-2xl border border-dashed border-paper-200 bg-white p-6 text-center text-sm text-paper-500">{noJobs}</li>
         ) : filtered.map((srv) => {
           const late = srv.deliveryDate && new Date(new Date(srv.deliveryDate).setHours(23, 59, 59)) < new Date() && activeTab !== 'completed';
           const company = srv.companyName && srv.companyName !== 'Unknown' ? srv.companyName : srv.clientName;
@@ -265,9 +299,11 @@ const MyWork = () => {
             <li key={`${srv.orderId}-${srv.itemIndex}`} className="rounded-2xl border border-paper-200 bg-white">
               <Link to={`/design/services/${srv.orderId}/${srv.itemIndex}`} className="flex items-start gap-3 p-4">
                 <span className="min-w-0 flex-1">
+                  {isDesigner && !srv.mine && <span className="mb-1 inline-block rounded bg-gold-50 px-1.5 py-0.5 text-xs font-medium text-gold-800">Free to pick up</span>}
                   <span className="block font-semibold leading-snug text-ink-950">{srv.description}</span>
                   <span className="mt-0.5 block truncate text-sm text-paper-500">{company}</span>
                   <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    {finished && srv.designerWorkflow?.completedAt && <span className="flex items-center gap-1 font-medium text-go-700"><CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />Finished {shortDate(srv.designerWorkflow.completedAt)}</span>}
                     <span className={late ? 'flex items-center gap-1 font-semibold text-stop-600' : 'flex items-center gap-1 text-paper-500'}>
                       <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                       {srv.deliveryDate ? new Date(srv.deliveryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'No due date'}{late ? ' (late)' : ''}
@@ -302,12 +338,12 @@ const MyWork = () => {
           <table data-keep-table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-slate-600 font-semibold border-b">
               <tr>
-                <th className="px-4 py-3">Employee Name</th>
+                <th className="px-4 py-3">Sales person</th>
                 <th className="px-4 py-3">Order ID</th>
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Service</th>
                 <th className="px-4 py-3">Design</th>
-                <th className="px-4 py-3">Delivery Date</th>
+                <th className="px-4 py-3">{finished ? 'Finished' : 'Delivery date'}</th>
                 {showUploadColumns && <th className="px-4 py-3">Approval Pic</th>}
                 <th className="px-4 py-3">Status</th>
                 {showUploadColumns && <th className="px-4 py-3">Final Design</th>}
@@ -315,7 +351,7 @@ const MyWork = () => {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {waiting ? (
                 <tr>
                   <td colSpan={colSpanCount} className="px-4 py-10 text-center text-slate-500">
                     <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
@@ -325,7 +361,7 @@ const MyWork = () => {
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={colSpanCount} className="px-4 py-10 text-center text-slate-500">
-                    No services found in this category.
+                    {noJobs}
                   </td>
                 </tr>
               ) : (
@@ -343,7 +379,7 @@ const MyWork = () => {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-4 text-slate-700"><Link to={`/design/services/${srv.orderId}/${srv.itemIndex}`} className="font-semibold text-ink-700 hover:underline">{srv.description}</Link></td>
+                    <td className="px-4 py-4 text-slate-700"><Link to={`/design/services/${srv.orderId}/${srv.itemIndex}`} className="font-semibold text-ink-700 hover:underline">{srv.description}</Link>{isDesigner && !srv.mine && <span className="mt-1 block w-fit rounded bg-gold-50 px-1.5 py-0.5 text-xs font-medium text-gold-800">Free to pick up</span>}</td>
                     <td className="px-4 py-4">
                       {srv.designerWorkflow?.workflowType === 'CLIENT_UPLOADED' ? (
                         <div className="flex flex-col items-start gap-1">
@@ -363,7 +399,7 @@ const MyWork = () => {
                       )}
                     </td>
                     <td className="px-4 py-4 text-slate-600">
-                      {srv.deliveryDate ? new Date(srv.deliveryDate).toLocaleDateString('en-GB') : 'Not Set'}
+                      {finished ? <><span className="block font-medium text-slate-800">{shortDate(srv.designerWorkflow?.completedAt)}</span><span className="block text-xs">{srv.deliveryDate ? `Due ${shortDate(srv.deliveryDate)}` : 'No due date'}</span></> : srv.deliveryDate ? new Date(srv.deliveryDate).toLocaleDateString('en-GB') : 'Not set'}
                     </td>
                     {showUploadColumns && (
                       <td className="px-4 py-4">
