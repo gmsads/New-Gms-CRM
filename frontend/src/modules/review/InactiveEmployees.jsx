@@ -4,6 +4,7 @@ import { UserX } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import useApi from '../../hooks/useApi';
 import api, { employeeDeleteApi } from '../../services/api';
+import { isAdmin } from '../people/peopleUtils';
 import Modal from '../../components/ui/Modal';
 import { FormError } from '../finance/components/money';
 import { btnPrimary, btnQuiet } from '../finance/components/moneyUtils';
@@ -17,7 +18,7 @@ export default function InactiveEmployees() {
   const [params] = useSearchParams();
   const { f, set, query } = useFilters({ status: ['SUSPENDED', 'DELETED'].includes(params.get('status')) ? params.get('status') : 'INACTIVE' });
   const deleted = f.status === 'DELETED';
-  const admin = ['ADMIN', 'MD_CEO'].includes(user?.role);
+  const admin = isAdmin(user);
   const list = useApi(`/employees?limit=25&${deleted ? `removed=true&${query.replace(/&?status=DELETED/, '')}` : query}`);
   const [person, setPerson] = useState(null);
   const [error, setError] = useState('');

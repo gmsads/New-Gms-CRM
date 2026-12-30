@@ -118,7 +118,7 @@ export default function EmployeePage({ employees = [], onRefresh }) {
                   {inExit && <Link to={`/hr/exit/${id}`} className={`${btnQuiet} h-11`}>{EXIT[d.exit.status][0]}: open exit</Link>}
                   {!inExit && working && String(id) !== String(user?._id) && <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('leave')}>Leaving or away</button>}
                   {!gone && !working && <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('back')}>Make active again</button>}
-                  {!gone && !d.removal && String(id) !== String(user?._id) && <button type="button" className={`${btnQuiet} h-11 text-stop-700`} onClick={() => setOpen('delete')}>{isAdmin(user) ? 'Delete employee' : 'Ask to delete'}</button>}
+                  {!gone && !d.removal && String(id) !== String(user?._id) && (isAdmin(user) || !isAdmin(e)) && <button type="button" className={`${btnQuiet} h-11 text-stop-700`} onClick={() => setOpen('delete')}>{isAdmin(user) ? 'Delete employee' : 'Ask to delete'}</button>}
                 </div>
               )}
               {!gone && d.removal && <p className="mt-3 rounded-2xl bg-gold-50 px-4 py-3 text-sm text-gold-900">{d.removal.by || 'HR'} asked to delete this employee on {niceDay(d.removal.at)}. <Link to="/employee-deletes" className="font-semibold underline">Open the request</Link></p>}
