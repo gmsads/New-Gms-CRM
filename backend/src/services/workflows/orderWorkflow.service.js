@@ -187,10 +187,18 @@ class OrderWorkflowService {
       finishSnapshot(next);
     }
 
-    const order = await Order.findByIdAndUpdate(orderId, {
+    let order = await Order.findByIdAndUpdate(orderId, {
       $set: { clientSnapshot: next },
       $push: { timeline: { event: 'Client details corrected', detail: `Corrected by ${user.name}`, by: user._id, byRole: user.role, at: new Date() } },
     }, { returnDocument: 'after', runValidators: true }).lean();
+    // Another GST or second number can show that this is a client with old dues.
+    if (next.alternateMobile !== was.alternateMobile || realGst(next.gstin) !== realGst(was.gstin)) {
+      const doc = await Order.findById(orderId);
+      const recheck = await clientApproval.recheckAfterEdit(doc, old, user);
+      if (doc.isModified()) await doc.save();
+      if (recheck) await clientApproval.tellApprovers(doc, user);
+      order = doc.toObject();
+    }
     await auditWorkflow.trackUpdate('Order', orderId, user._id, old, order, reqContext);
     return order;
   }

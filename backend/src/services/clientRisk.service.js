@@ -26,10 +26,10 @@ const gstKey = (v) => { const g = realGst(text(v)).replace(/\s/g, ''); return /^
 const nameKey = (v) => text(v).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
-/** Everything that identifies the client on this order. */
-const keysOf = (snap = {}, prospect = null) => ({
-  phones: uniq([snap.phone, snap.alternateMobile, prospect?.phone, prospect?.alternateMobile].map(phoneKey)),
-  gsts: uniq([snap.gstin, prospect?.gstNumber].map(gstKey)),
+/** Everything that identifies the client on this order, with the numbers checked when it was held. */
+const keysOf = (snap = {}, prospect = null, hold = null) => ({
+  phones: uniq([snap.phone, snap.alternateMobile, prospect?.phone, prospect?.alternateMobile, ...(hold?.phones || [])].map(phoneKey)),
+  gsts: uniq([snap.gstin, prospect?.gstNumber, ...(hold?.gsts || [])].map(gstKey)),
   name: text(snap.company),
 });
 
@@ -98,9 +98,10 @@ async function check(snap, { exclude, prospect } = {}) {
 
 /** Puts the order on hold when the client's record says so. Does not save. True when the order is held. */
 async function holdIfNeeded(order, user, { prospect = null } = {}) {
-  const r = await lookUp(keysOf(order.clientSnapshot || {}, prospect), order._id);
+  const keys = keysOf(order.clientSnapshot || {}, prospect, order.clientHold);
+  const r = await lookUp(keys, order._id);
   if (r.level !== 'stop') { order.clientHold = undefined; return false; }
-  order.clientHold = { status: 'Waiting', amount: r2(r.overdue + r.settled), overdue: r.overdue, settled: r.settled, ours: r.ours, orderValue: order.grandTotal || 0, withProspect: Boolean(prospect), askedBy: user._id, askedByName: user.name, askedAt: new Date() };
+  order.clientHold = { status: 'Waiting', amount: r2(r.overdue + r.settled), overdue: r.overdue, settled: r.settled, ours: r.ours, orderValue: order.grandTotal || 0, phones: keys.phones, gsts: keys.gsts, askedBy: user._id, askedByName: user.name, askedAt: new Date() };
   return true;
 }
 

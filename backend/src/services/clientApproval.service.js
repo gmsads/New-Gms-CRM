@@ -6,9 +6,9 @@
 const mongoose = require('mongoose');
 const Order = require('../domains/orders/order.model');
 const User = require('../domains/users/user.model');
-const Prospect = require('../domains/sales/prospects/prospect.model');
 const Notification = require('../domains/hr/notification.model');
 const risk = require('./clientRisk.service');
+const { isHeld } = require('./orderAttention');
 const { isOrderOf, orderScope } = require('../domains/orders/orderOwner');
 const { getClientUserIds, getAccessibleUserIds } = require('../utils/team.helper');
 const { logActivity } = require('../utils/audit.logger');
@@ -45,12 +45,9 @@ const tellApprovers = async (order, user) => {
 };
 exports.tellApprovers = tellApprovers;
 
-const linkedProspect = (order) => (order.clientHold?.withProspect && order.prospect
-  ? Prospect.findById(order.prospect._id || order.prospect).select('phone alternateMobile gstNumber').lean() : null);
-
 /** What the client owes today, not when the order was entered. */
 const recordNow = async (order) => {
-  const r = await risk.lookUp(risk.keysOf(order.clientSnapshot || {}, await linkedProspect(order)), order._id);
+  const r = await risk.lookUp(risk.keysOf(order.clientSnapshot || {}, null, order.clientHold), order._id);
   return { ...r, amount: r2(r.overdue + r.settled) };
 };
 
@@ -62,9 +59,9 @@ const markApproved = (order, user, note) => {
 /** Called first when an order is confirmed. True: the order waits, so nothing else may happen to it. */
 exports.holdBeforeConfirm = async (order, user) => {
   const was = order.clientHold?.status;
-  if (was === 'Approved') return false;
+  if (was === 'Approved' || !NOT_STARTED.includes(order.status)) return false;
   if (was === 'Waiting' && order.status === 'Pending_Approval') return true;
-  if (was !== 'Waiting' && !await risk.holdIfNeeded(order, user, { prospect: await linkedProspect(order) })) return false;
+  if (was !== 'Waiting' && !await risk.holdIfNeeded(order, user)) return false;
   order.clientHold.orderValue = order.grandTotal || 0;
   // CEO, MD or Admin entering their own order has already decided.
   if (isTop(user) && same(order.salesExec, user)) { markApproved(order, user, ''); return false; }
@@ -80,17 +77,25 @@ const valueOf = (o) => (o.lineItems || []).reduce((s, i) => s + (i.quantity || 0
 /** After an edit, before it is saved. True when the approvers have to be told. A hold is never lifted by an edit. */
 exports.recheckAfterEdit = async (order, old, user) => {
   const h = old.clientHold;
-  const ids = (o) => JSON.stringify(risk.keysOf(o.clientSnapshot || {}).phones.concat(risk.keysOf(o.clientSnapshot || {}).gsts).sort());
+  if (h?.status === 'Waiting') { // stays waiting, whoever edits it; the new number is checked as well
+    const keys = risk.keysOf(order.clientSnapshot || {}, null, order.clientHold);
+    const r = await risk.lookUp(keys, order._id);
+    Object.assign(order.clientHold, { phones: keys.phones, gsts: keys.gsts, amount: r2(r.overdue + r.settled), overdue: r.overdue, settled: r.settled, ours: r.ours, orderValue: r2(valueOf(order)) });
+    return false;
+  }
+  // A draft is checked when it is sent. An order whose work has started is never pulled back.
+  if (isHeld(old) || !(old.status === 'Pending_Approval' || (old.status === 'Confirmed' && old.verificationStatus === 'Pending'))) return false;
+  const ids = (o) => { const k = risk.keysOf(o.clientSnapshot || {}); return JSON.stringify([k.phones.sort(), k.gsts.sort()]); };
   const otherClient = ids(order) !== ids(old);
   const bigger = h?.status === 'Approved' && valueOf(order) > (h.orderValue || 0) + 1;
   if (!otherClient && !bigger) return false;
   const before = order.clientHold?.toObject ? order.clientHold.toObject() : order.clientHold;
-  if (!await risk.holdIfNeeded(order, user, { prospect: await linkedProspect(order) })) { order.clientHold = before; return false; }
-  order.clientHold.orderValue = r2(valueOf(order));
+  if (!await risk.holdIfNeeded(order, user)) { order.clientHold = before; return false; }
   if (isTop(user)) { markApproved(order, user, ''); order.clientHold.orderValue = r2(valueOf(order)); return false; }
+  order.clientHold.orderValue = r2(valueOf(order));
   order.status = 'Pending_Approval';
   order.addTimelineEvent('Client Approval Needed', `${bigger && !otherClient ? 'The order value went up after it was approved' : 'The client details changed'}. ${risk.why(order.clientHold)}.`, user);
-  return h?.status !== 'Waiting';
+  return true;
 };
 
 exports.decideHold = async (id, decision, body, user, req) => {

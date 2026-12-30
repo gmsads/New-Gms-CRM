@@ -372,7 +372,8 @@ const orderSchema = new mongoose.Schema({
       settled: Number,
       ours: Number, // the settled part that was our fault
       orderValue: Number,
-      withProspect: Boolean, // the linked prospect's own numbers were checked too
+      phones: [String], // the numbers that were checked: typing another one later does not lose the record
+      gsts: [String],
       askedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       askedByName: String,
       askedAt: Date,

@@ -471,14 +471,14 @@ export const OrderList = ({
                 <dl className="mt-3 grid grid-cols-3 gap-2 sm:gap-6">
                   <div><dt className="text-[10px] sm:text-xs text-ink-200">Order value</dt><dd className="text-sm sm:text-lg font-bold tabular-nums">₹{Math.round(sumTotal).toLocaleString('en-IN')}</dd></div>
                   <div><dt className="text-[10px] sm:text-xs text-ink-200">Received</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-go-300">₹{Math.round(sumPaid).toLocaleString('en-IN')}</dd></div>
-                  <div className="text-right sm:text-left"><dt className="text-[10px] sm:text-xs text-ink-200">To collect</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-gold-300">₹{Math.round(sumDue).toLocaleString('en-IN')}</dd></div>
+                  <div className="text-right sm:text-left"><dt className="text-[10px] sm:text-xs text-ink-200">To collect</dt><dd className="text-sm sm:text-lg font-bold tabular-nums text-stop-300">₹{Math.round(sumDue).toLocaleString('en-IN')}</dd></div>
                 </dl>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Collected across these orders">
                   <div className="h-full rounded-full bg-go-400" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-1 text-[10px] text-ink-200">{pct}% collected</p>
                 {paymentFilter === 'Due' && <p className="mt-2 text-xs text-white">Total pending {money(sumDue)} = fully unpaid {money(sumDue - duePart)} + partially paid {money(duePart)}</p>}
-                {sumSettled > 0 && <p className="mt-2 text-xs text-white">{money(sumSettled)} was settled (given up), so it is not in the amount to collect.</p>}
+                {sumSettled > 0 && <p className="mt-2 text-xs font-semibold text-settle-200">{money(sumSettled)} was settled (given up), so it is not in the amount to collect.</p>}
                 {sumExtra > 1 && (
                   <p className="mt-2 text-xs text-white">
                     Received includes ₹{Math.round(sumExtra).toLocaleString('en-IN')} paid above the order value.
