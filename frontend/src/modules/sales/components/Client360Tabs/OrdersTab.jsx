@@ -46,7 +46,9 @@ const OrdersTab = ({ phone, company }) => {
                 <tr key={order._id} className="hover:bg-slate-50/50">
                   <td className="px-4 py-3 font-medium text-slate-900">{order.orderNumber || order._id.substring(0,8)}</td>
                   <td className="px-4 py-3 text-slate-500">{new Date(order.createdAt).toLocaleDateString()}</td>
-                  <td className="px-4 py-3 text-slate-600">{order.people?.closer || order.people?.handler ? <PeopleLines order={order} /> : 'Not recorded'}</td>
+                  <td className="px-4 py-3 text-slate-600">{/* A printed copy may go to the client: only the person to contact now, never who left. */}
+                    <div className="print:hidden">{order.people?.closer || order.people?.handler ? <PeopleLines order={order} /> : 'Not recorded'}</div>
+                    <span className="hidden print:inline">{order.people?.contact?.name || ''}</span></td>
                   <td className="px-4 py-3">
                     <span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium">
                       {order.status}

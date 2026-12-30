@@ -28,6 +28,9 @@ const getReqContext = (req) => ({
   device: req.headers['user-agent']
 });
 
+// People who left still have orders to look up.
+const WITH_REMOVED = { isDeleted: { $in: [true, false, null] } };
+
 // ── GET /api/orders ───────────────────────────────────────────────────────────
 exports.list = async (req, res) => {
   try {
@@ -58,7 +61,7 @@ exports.list = async (req, res) => {
         }
         and.push(orderScope(allowedIds)); // one person's orders: sold by them, or handed over to them
       } else if (salesExecName && salesExecName !== 'All Employees') {
-        const matchingUsers = await User.find({ name: salesExecName, _id: { $in: accessibleIds } }).select('_id').lean();
+        const matchingUsers = await User.find({ name: salesExecName, _id: { $in: accessibleIds }, ...WITH_REMOVED }).setOptions({ includeDeleted: true }).select('_id').lean();
         if (matchingUsers.length > 0) {
           and.push(orderScope(matchingUsers.map(u => u._id))); // sold by them, or handed over to them
         } else {
@@ -76,7 +79,7 @@ exports.list = async (req, res) => {
         if (!mongoose.isValidObjectId(salesExec)) return res.json({ success: true, count: 0, totalCount: 0, hasMore: false, data: [] });
         and.push(orderScope([salesExec]));
       } else if (salesExecName && salesExecName !== 'All Employees') {
-        const matchingUsers = await User.find({ name: salesExecName }).select('_id').lean();
+        const matchingUsers = await User.find({ name: salesExecName, ...WITH_REMOVED }).setOptions({ includeDeleted: true }).select('_id').lean();
         if (matchingUsers.length > 0) {
           and.push(orderScope(matchingUsers.map(u => u._id))); // sold by them, or handed over to them
         } else {

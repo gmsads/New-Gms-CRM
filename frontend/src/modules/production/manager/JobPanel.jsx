@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { dial } from '../../../modules/calls/openCall';
-import { X, ArrowRightLeft, Camera, Download, AlertTriangle, Check, RotateCcw, Truck, Printer, Clock3, UserRound, Phone, FileText, Loader2, ShieldCheck } from 'lucide-react';
+import { X, ArrowRightLeft, Camera, Download, AlertTriangle, Check, RotateCcw, Truck, Printer, Clock3, Phone, FileText, Loader2, ShieldCheck } from 'lucide-react';
 import { PeopleLines } from '../../../components/common/OrderPeople';
 import { productionApi } from '../../../services/api';
 import { STAGES, stageInfo, dueText, clientName, DELAY_REASONS, when, nextStep } from './prodFormat';
