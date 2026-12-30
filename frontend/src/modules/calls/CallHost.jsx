@@ -53,6 +53,8 @@ export default function CallHost() {
   }, [token]);
 
   const begin = useCallback(async ({ phone, name, lead }) => {
+    // Phones only let a page open the calling app right after a tap, so do not wait for the server here.
+    if (canPickApp() && savedApp() && ready && !ready.company) { await callOwnPhone({ phone, name, lead }, savedApp()); return; }
     busy.current = true;
     setNow({ stage: 'starting', phone, name, lead });
     const fail = (error) => { busy.current = false; setNow({ stage: 'failed', phone, name, lead, error }); };
@@ -70,10 +72,9 @@ export default function CallHost() {
       }
     }
     // Nothing is called yet, so dialling another number may still replace this one.
-    if (canPickApp() && savedApp()) { await callOwnPhone({ phone, name, lead }, savedApp()); return; }
     if (canPickApp()) { busy.current = false; setNow({ stage: 'choose', phone, name, lead }); return; }
     await callOwnPhone({ phone, name, lead });
-  }, [refresh, token, callOwnPhone]);
+  }, [ready, refresh, token, callOwnPhone]);
 
   // Taking calls from every screen
   useEffect(() => {

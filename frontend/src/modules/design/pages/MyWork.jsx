@@ -47,7 +47,7 @@ const MyWork = () => {
   const isDesigner = user?.role === 'DESIGNER';
   const finished = activeTab === 'completed';
   const [period, setPeriod] = useState(() => ({ from: `${dayPlus(0).slice(0, 7)}-01`, to: dayPlus(0) }));
-  const report = useReport(() => designReportApi.stats(period, user.token), `${period.from}|${period.to}|${services.length}|${services.filter((s) => DONE.includes(s.designerWorkflow?.currentStatus)).length}`);
+  const report = useReport(() => designReportApi.stats(isDesigner ? { ...period, designer: user._id } : period, user.token), `${period.from}|${period.to}|${services.length}|${services.filter((s) => DONE.includes(s.designerWorkflow?.currentStatus)).length}`);
   // On a phone the stage tabs scroll sideways: keep the open tab in view (e.g. when opened from the menu).
   const tabRow = useRef(null);
   useEffect(() => {

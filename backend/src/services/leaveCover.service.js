@@ -158,7 +158,7 @@ async function finish(row, user) {
     const owner = await personOf(leave.employee);
     const { back } = await handover.returnWork(owner, user);
     await release(leave._id, { 'cover.returnedAt': new Date() });
-    if (back) await tell([owner._id], 'Your work is back with you', `${plural(back, 'item')} looked after while you were away ${back === 1 ? 'is' : 'are'} yours again. Start with what is overdue.`, '/dashboard');
+    if (back) await tell([owner._id], 'Your work is back with you', `${plural(back, 'item')} looked after while you were away ${back === 1 ? 'is' : 'are'} yours again. Start with what is overdue.`, '/');
     return { back };
   } catch (e) { await release(leave._id); throw e; }
 }

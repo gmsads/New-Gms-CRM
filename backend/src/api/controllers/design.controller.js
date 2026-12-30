@@ -62,7 +62,8 @@ exports.getServices = async (req, res) => {
 
     orders.forEach(order => {
       order.lineItems.forEach((item, index) => {
-        if (!canSeeJob(req, order, item)) return;
+        // This list is a designer's own work, also for a designer who leads the others.
+        if (!isOwnOrOpen(req, order, item)) return;
         // The job's own designer wins over the designer of the whole order.
         const isAssigned = da.designerIdsOf(order, item).includes(String(req.user._id));
 
@@ -420,11 +421,13 @@ const needManager = (req) => { if (!req.canManageDesign) throw httpError(403, 'O
  * A designer sees their own jobs, and open jobs nobody has yet so they can pick one up.
  * A finished job without a designer (from an old orders sheet) is nobody's work, so it is not shown.
  */
-const canSeeJob = (req, order, item) => {
-  if (req.user.role !== 'DESIGNER' || req.canManageDesign) return true;
+const isOwnOrOpen = (req, order, item) => {
+  if (req.user.role !== 'DESIGNER') return true;
   const ids = designerIdsOf(order, item);
   return ids.length ? ids.includes(String(req.user._id)) : !da.DONE.includes(item.designerWorkflow?.currentStatus);
 };
+/** Opening one job: a design lead may open anyone's. */
+const canSeeJob = (req, order, item) => !!req.canManageDesign || isOwnOrOpen(req, order, item);
 
 const timingOf = (wf, settings) => {
   const estimate = da.estimateOf(wf, settings);

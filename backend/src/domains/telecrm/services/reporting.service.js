@@ -97,8 +97,8 @@ class ReportingService {
         r.interested,
         r.meetings,
         r.converted,
-        r.totalTalkTime,
-        r.averageCallDuration,
+        r.timedCalls ? r.totalTalkTime : 'Not measured', // calls from someone's own phone are not timed
+        r.timedCalls ? r.averageCallDuration : 'Not measured',
         r.workingHours,
         r.idleHours
       ].join(','));
