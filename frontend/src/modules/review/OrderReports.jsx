@@ -19,10 +19,11 @@ export function RevenueReport() {
       <Filters f={f} set={set} />
       <Loaded api={api}>
         {t && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Tile label="Orders" value={t.orders.toLocaleString('en-IN')} />
             <Tile label="Order value" value={rs(t.booked)} />
             <Tile label="Paid so far" value={rs(t.collected)} tone="text-go-700" />
+            <Tile label="Settled (given up)" value={rs(t.settled)} />
             <Tile label="Still to come" value={rs(t.outstanding)} tone="text-stop-700" />
           </div>
         )}
@@ -32,6 +33,7 @@ export function RevenueReport() {
             ['Orders', (r) => r.orders, { right: true }],
             ['Order value', (r) => rs(r.booked), { right: true }],
             ['Paid so far', (r) => rs(r.collected), { right: true }],
+            ['Settled', (r) => rs(r.settled), { right: true }],
             ['Still to come', (r) => rs(r.outstanding), { right: true }],
           ]} />
       </Loaded>

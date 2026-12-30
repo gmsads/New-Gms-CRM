@@ -4,6 +4,7 @@ const Payment = require('../../domains/payments/payment.model');
 const RefundCase = require('../../domains/finance/refundCase.model');
 const { protect, authorize, requirePermission } = require('../../guards/auth.guard');
 const { logActivity } = require('../../utils/audit.logger');
+const { CANCELLED } = require('../../services/orderAttention');
 const { bad, pagination, dateRange, searchRegex } = require('../../utils/reviewQuery');
 // Transactions, refunds, revenue and order stages for the office. Nothing here moves money or changes a balance.
 const readFinance = authorize('ADMIN', 'MD_CEO', 'COO', 'ACCOUNTS');
@@ -137,10 +138,40 @@ router.get('/revenue', readReports, safe(async (req, res) => {
   const rows = await Order.aggregate([
     { $match: match },
     { $group: { _id: { $dateToString: { date: '$createdAt', format: '%Y-%m', timezone: 'Asia/Kolkata' } },
-      orders: { $sum: 1 }, booked: { $sum: '$grandTotal' }, collected: { $sum: '$totalPaid' }, outstanding: { $sum: '$balanceDue' } } },
+      orders: { $sum: 1 }, booked: { $sum: '$grandTotal' }, collected: { $sum: '$totalPaid' }, outstanding: { $sum: '$balanceDue' }, settled: { $sum: { $ifNull: ['$settledAmount', 0] } } } },
     { $sort: { _id: -1 } }
   ]);
-  res.json({ rows, totals: rows.reduce((t, r) => ({ orders: t.orders + r.orders, booked: t.booked + r.booked, collected: t.collected + r.collected, outstanding: t.outstanding + r.outstanding }), { orders: 0, booked: 0, collected: 0, outstanding: 0 }) });
+  res.json({ rows, totals: rows.reduce((t, r) => ({ orders: t.orders + r.orders, booked: t.booked + r.booked, collected: t.collected + r.collected, outstanding: t.outstanding + r.outstanding, settled: t.settled + r.settled }), { orders: 0, booked: 0, collected: 0, outstanding: 0, settled: 0 }) });
+}));
+// Money given up on orders, by the day it was settled. Undone settlements are left out.
+router.get('/settlements', requestFinance, safe(async (req, res) => {
+  const { page, limit, skip } = pagination(req.query);
+  const range = dateRange(req.query), search = searchRegex(req.query);
+  const filter = { ...activeOrder, status: { $nin: CANCELLED }, settledAmount: { $gt: 0 } };
+  if (search) filter.$or = [{ orderNumber: search }, { 'clientSnapshot.name': search }, { 'clientSnapshot.company': search }];
+  const all = req.query.all === 'true'; // the Excel file holds every row, not one page
+  const [result] = await Order.aggregate([
+    { $match: filter },
+    { $set: { live: { $filter: { input: '$settlements', cond: { $not: ['$$this.undoneAt'] } } } } },
+    // Less than what was typed when the client paid part of it later.
+    { $set: { share: { $divide: ['$settledAmount', { $max: [{ $sum: '$live.amount' }, 0.01] }] } } },
+    { $unwind: '$live' },
+    { $set: { givenUp: { $round: [{ $multiply: ['$live.amount', '$share'] }, 2] } } },
+    ...(range ? [{ $match: { 'live.at': range } }] : []),
+    { $sort: { 'live.at': -1, 'live._id': 1 } },
+    { $facet: {
+      sums: [{ $group: { _id: null, total: { $sum: 1 }, amount: { $sum: '$givenUp' }, orders: { $addToSet: '$_id' } } }, { $set: { orders: { $size: '$orders' } } }],
+      people: [{ $group: { _id: '$salesExec', amount: { $sum: '$givenUp' }, orders: { $addToSet: '$_id' } } }, { $set: { orders: { $size: '$orders' } } },
+        { $sort: { amount: -1, _id: 1 } }, { $limit: 50 },
+        { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'u' } }, { $project: { amount: 1, orders: 1, name: { $first: '$u.name' } } }],
+      rows: [...(all ? [{ $limit: 5000 }] : [{ $skip: skip }, { $limit: limit }]),
+        { $lookup: { from: 'users', localField: 'salesExec', foreignField: '_id', as: 'u' } },
+        { $project: { _id: 0, id: '$live._id', orderId: '$_id', orderNumber: 1, clientName: '$clientSnapshot.name', company: '$clientSnapshot.company',
+          value: '$grandTotal', received: '$totalPaid', amount: '$givenUp', balance: '$balanceDue', reason: '$live.reason', by: '$live.byName', at: '$live.at', executive: { $first: '$u.name' } } }]
+    } }
+  ]);
+  const s = result?.sums[0] || { total: 0, amount: 0, orders: 0 };
+  res.json({ rows: result?.rows || [], people: result?.people || [], total: s.total, amount: s.amount, orders: s.orders, page, pages: Math.ceil(s.total / limit) });
 }));
 router.get('/workflow', readReports, safe(async (req, res) => {
   const range = dateRange(req.query), match = { ...activeOrder };

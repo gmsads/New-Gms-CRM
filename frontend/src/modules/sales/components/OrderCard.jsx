@@ -103,7 +103,7 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper-200" role="progressbar" aria-valuenow={p.paidPct} aria-valuemin={0} aria-valuemax={100} aria-label="Payment collected">
           <div className="h-full rounded-full bg-go-500" style={{ width: `${p.paidPct}%` }} />
         </div>
-        <p className="mt-1 text-[10px] text-paper-500">{p.paidPct}% collected</p>
+        <p className="mt-1 text-[10px] text-paper-500">{p.paidPct}% collected{p.settled > 0 ? `, ${inr(p.settled)} settled` : ''}</p>
       </div>
 
       {/* Delivery, owner and anything waiting on someone */}

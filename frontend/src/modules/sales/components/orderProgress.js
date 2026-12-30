@@ -6,7 +6,8 @@ export function getOrderProgress(order) {
   const items = order.lineItems || [];
   const total = Number(order.grandTotal ?? order.amount ?? 0) || 0;
   const paid = Number(order.totalPaid || 0);
-  const due = Math.max(0, total - paid);
+  const settled = Math.min(Number(order.settledAmount || 0), Math.max(0, total - paid)); // given up, not received
+  const due = Math.max(0, Math.round((total - paid - settled) * 100) / 100);
   const extra = order.status !== 'Cancelled' && paid - total > 1 ? Math.round(paid - total) : 0;
   const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
 
@@ -24,14 +25,14 @@ export function getOrderProgress(order) {
   const designDone = verified && !designPending;
   const productionDone = designDone && (items.length ? !productionPending : order.status === 'Completed');
   const serviceDone = productionDone && (items.length ? !servicePending : order.status === 'Completed');
-  const paidDone = order.paymentStatus === 'Paid' || (total > 0 && due < 1);
+  const paidDone = ['Paid', 'Settled'].includes(order.paymentStatus) || (total > 0 && due < 1);
 
   const raw = [
     { key: 'verify', label: 'Verified', done: verified },
     { key: 'design', label: 'Design', done: designDone },
     { key: 'prod', label: 'Printing', done: productionDone },
     { key: 'service', label: 'Fitting', done: serviceDone },
-    { key: 'paid', label: 'Paid', done: paidDone },
+    { key: 'paid', label: settled > 0 && due < 1 ? 'Settled' : 'Paid', done: paidDone },
   ];
   const currentIdx = raw.findIndex((s) => !s.done);
   const steps = raw.map((s, i) => ({
@@ -61,5 +62,5 @@ export function getOrderProgress(order) {
   else if (!serviceDone) stageLabel = 'Service pending';
   else { stageLabel = 'Payment due'; tone = 'warn'; }
 
-  return { steps, total, paid, due, extra, paidPct, alerts, completed, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };
+  return { steps, total, paid, due, settled, extra, paidPct, alerts, completed, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };
 }

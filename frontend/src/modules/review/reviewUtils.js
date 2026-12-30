@@ -24,6 +24,7 @@ const ACTIONS = {
   LEAVE_SUBMITTED: 'Leave asked for', SALARY_DECIDED: 'Salary change decided', ADVANCE_DECIDED: 'Salary advance decided', SALARY_APPROVED: 'Salary change approved', SALARY_REJECTED: 'Salary change rejected',
   ADVANCE_APPROVED: 'Salary advance approved', ADVANCE_REJECTED: 'Salary advance rejected', PAYMENT_AUTO_VERIFIED: 'Online payment verified automatically', REFUND_WITHDRAWN: 'Refund request taken back',
   EMPLOYEE_DELETED: 'Employee deleted', EMPLOYEE_DELETE_REQUESTED: 'Asked to delete an employee', EMPLOYEE_DELETE_REJECTED: 'Employee delete not approved', EMPLOYEE_DELETE_CANCELLED: 'Employee delete request cancelled', EMPLOYEE_RESTORED: 'Deleted employee brought back',
+  ORDER_SETTLED: 'Order balance settled', ORDER_SETTLEMENT_UNDONE: 'Order settlement undone',
   DELAY_APPROVED: 'New delivery date approved', DELAY_DISMISSED: 'Late order: client not told',
 };
 export const actionName = (a) => ACTIONS[a] || sentence(a);

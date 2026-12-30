@@ -89,6 +89,11 @@ router.patch('/:id/client-details',
 router.delete('/:id', can('orders:delete'), loadAndVerifyOrderAccess, ctrl.deleteOrder);
 router.post('/:id/payments', can('orders:update'), ownSalesOrder, ctrl.addPayment);
 
+// The client will not pay the rest: Accounts or Admin closes the balance. A decision about money, so no one else.
+const settlement = require('../controllers/settlement.controller');
+router.post('/:id/settle', authorize('ADMIN', 'ACCOUNTS'), settlement.settle);
+router.post('/:id/settle/:rowId/undo', authorize('ADMIN', 'ACCOUNTS'), settlement.undo);
+
 const links = require('../controllers/paymentLink.controller');
 const MONEY = authorize('SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'ADMIN');
 router.get('/:id/payment-links', MONEY, ownSalesOrder, links.list);

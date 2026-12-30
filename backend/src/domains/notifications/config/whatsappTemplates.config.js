@@ -36,7 +36,7 @@ const paymentTotals = (p) => {
     paid = order.paymentRecords.filter((r) => r.status === 'Verified').reduce((s, r) => s + (Number(r.amount) || 0), 0);
   } else if (order.totalPaid) paid = Number(order.totalPaid);
   else paid = Number(p.amount) || 0;
-  const balance = Math.max(0, (Number(order.grandTotal) || 0) - paid);
+  const balance = Math.max(0, (Number(order.grandTotal) || 0) - paid - (Number(order.settledAmount) || 0));
   return { order, paid, balance };
 };
 

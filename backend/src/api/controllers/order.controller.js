@@ -39,7 +39,10 @@ exports.list = async (req, res) => {
     const and = [];
 
     if (status && status !== 'All')             filter.status             = status;
-    if (paymentStatus && paymentStatus !== 'All' && paymentStatus !== 'Extra') filter.paymentStatus = paymentStatus;
+    // Fully unpaid + partially paid = total pending ("Due"). A cancelled order owes nothing, so it is in none of them.
+    const OWING = { Unpaid: ['Unpaid', null], Partial: ['Partial'], Due: ['Unpaid', 'Partial', null] }[paymentStatus];
+    if (OWING) and.push({ paymentStatus: { $in: OWING }, status: { $nin: attention.CANCELLED } });
+    else if (paymentStatus && paymentStatus !== 'All' && paymentStatus !== 'Extra') filter.paymentStatus = paymentStatus;
     if (designStatus && designStatus !== 'All')       filter.designStatus       = designStatus;
     if (verificationStatus && verificationStatus !== 'All') filter.verificationStatus = verificationStatus;
     if (orderType && orderType !== 'All')            filter.orderType          = { $regex: new RegExp(`^${escapeRegex(orderType)}$`, 'i') };
@@ -138,7 +141,7 @@ exports.list = async (req, res) => {
     const group = orderGroups.groupConditions(req.query.clientGroup);
     if (group) and.push(...group);
     if (paymentStatus === 'Extra') and.push({ $expr: attention.PAID_EXTRA }, { status: { $nin: attention.CANCELLED } });
-    if (req.query.pay === 'received') filter.paymentStatus = { $in: ['Paid', 'Partial'] };
+    if (req.query.pay === 'received') and.push({ $or: [{ paymentStatus: { $in: ['Paid', 'Partial'] } }, { paymentStatus: 'Settled', totalPaid: { $gt: 0 } }] });
     if (req.query.pay === 'due') filter.paymentStatus = { $in: ['Unpaid', 'Partial', null] };
     if (req.query.live === 'true' && !filter.status) filter.status = { $nin: ['Cancelled', 'Canceled'] };
     // "Needs attention" rows: money owed by order age, late deliveries, one client's dues.
@@ -218,6 +221,8 @@ exports.list = async (req, res) => {
         delete o.totalDiscount;
         delete o.totalPaid;
         delete o.balanceDue;
+        delete o.settledAmount;
+        delete o.settlements;
         delete o.paymentRecords;
         delete o.advanceRequired;
         delete o.advancePaid;
@@ -315,6 +320,8 @@ exports.getOne = async (req, res) => {
       delete orderObj.totalDiscount;
       delete orderObj.totalPaid;
       delete orderObj.balanceDue;
+      delete orderObj.settledAmount;
+      delete orderObj.settlements;
       delete orderObj.paymentRecords;
       delete orderObj.advanceRequired;
       delete orderObj.advancePaid;
@@ -373,6 +380,8 @@ exports.bulkImport = async (req, res) => {
           if (!order.isDeleted && order.paymentRecords.some((p) => p.paymentId)) {
             throw new Error('This order already has payments entered in the CRM, so it was left as it is.');
           }
+          // Its sheet says nothing is pending, which would bring the given-up money in as a payment.
+          if (!order.isDeleted && order.settledAmount > 0) throw new Error('This order was settled in the CRM, so it was left as it is.');
           if (!order.isDeleted && workStarted(order)) throw new Error('Work on this order has already started in the CRM, so it was left as it is.');
           // Uploaded again: jobs that are still waiting stay with the designer they were given to.
           body.lineItems.forEach((item, i) => {
@@ -380,6 +389,7 @@ exports.bulkImport = async (req, res) => {
             if (item.designerWorkflow?.currentStatus === 'Assigned' && old?.currentStatus === 'Assigned' && old.assignedDesigners?.length) item.designerWorkflow = old.toObject ? old.toObject() : old;
           });
           if (stage !== 'design') order.designAssignedTo = null;
+          if (order.isDeleted) order.settlements = []; // brought back as the sheet says
           Object.assign(order, body, { isDeleted: false, deletedAt: null, deletedBy: null });
         } else {
           order = new Order(body);
@@ -970,7 +980,7 @@ exports.stats = async (req, res) => {
       Order.countDocuments({ ...filter, status: 'Completed' }),
       Order.countDocuments({ ...filter, status: 'Cancelled' }),
       Order.aggregate([
-        { $match: { ...filter, paymentStatus: { $in: ['Partial', 'Paid'] } } },
+        { $match: { ...filter, paymentStatus: { $in: ['Partial', 'Paid', 'Settled'] } } },
         { $group: { _id: null, totalRevenue: { $sum: '$totalPaid' }, totalGrandTotal: { $sum: '$grandTotal' } } },
       ]),
       User.findById(req.user._id).select('monthlyTarget targetMonth'),

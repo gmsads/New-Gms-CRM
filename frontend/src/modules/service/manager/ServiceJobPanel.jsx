@@ -194,7 +194,7 @@ export default function ServiceJobPanel({ job: summary, token, res, me, role = '
   const canPhoto = !done && job.stage !== 'waiting';
   const showForm = job.stage === 'waiting' || editVisit;
   const mapUrl = job.site ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.site)}` : null;
-  const paidPct = job.payment?.total ? Math.round((job.payment.paid / job.payment.total) * 100) : null;
+  const paidPct = job.payment?.total ? Math.round(((job.payment.paid + (job.payment.settled || 0)) / job.payment.total) * 100) : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-end bg-ink-950/40 sm:items-stretch" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -327,7 +327,7 @@ export default function ServiceJobPanel({ job: summary, token, res, me, role = '
               <div><dt className="text-xs text-paper-500">Quantity</dt><dd className="text-ink-900">{job.quantity || 1} {job.unit}</dd></div>
               {job.size && <div><dt className="text-xs text-paper-500">Size</dt><dd className="text-ink-900">{job.size}</dd></div>}
               {job.salesExec && <div className="col-span-2"><dt className="text-xs text-paper-500">Sales</dt><dd><PeopleLines order={job} className="text-sm text-ink-900" /></dd></div>}
-              {paidPct !== null && <div><dt className="text-xs text-paper-500">Order payment</dt><dd className={paidPct < 100 ? 'font-semibold text-gold-800' : 'text-ink-900'}>{money(job.payment.paid)} of {money(job.payment.total)} paid</dd></div>}
+              {paidPct !== null && <div><dt className="text-xs text-paper-500">Order payment</dt><dd className={paidPct < 100 ? 'font-semibold text-gold-800' : 'text-ink-900'}>{money(job.payment.paid)} of {money(job.payment.total)} paid{job.payment.settled > 0 ? `, ${money(job.payment.settled)} settled` : ''}</dd></div>}
               {job.handedAt && <div><dt className="text-xs text-paper-500">From production</dt><dd className="text-ink-900">{when(job.handedAt)}</dd></div>}
               {job.finishedAt && <div><dt className="text-xs text-paper-500">Finished</dt><dd className="text-ink-900">{when(job.finishedAt)}</dd></div>}
             </dl>

@@ -141,7 +141,7 @@ exports.getProductionJobs = async (req, res) => {
       'lineItems.0': { $exists: true },
       status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] },
       orderType: { $ne: 'Historical' },
-    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status grandTotal totalPaid salesExec handledBy designStatus designRequired designAssignedTo');
+    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status grandTotal totalPaid settledAmount salesExec handledBy designStatus designRequired designAssignedTo');
     for (const [p, s] of POPULATE) q = q.populate(p, s);
     const orders = await q.lean();
     const mineOnly = req.query.assignedToMe === 'true' || req.user.role === 'PRODUCTION_EXEC';

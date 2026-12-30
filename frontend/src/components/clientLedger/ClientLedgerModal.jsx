@@ -167,7 +167,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                 <Figure label="Total ordered" value={inr(m.ordered)} note={`${m.orders} order${m.orders === 1 ? '' : 's'}`} />
                 <Figure label="Paid" value={inr(m.paid)} tone="text-go-700" note="Checked by accounts" />
                 <Figure label="Awaiting check" value={inr(m.awaiting)} tone={m.awaiting ? 'text-gold-700' : 'text-paper-400'} note="Uploaded, not yet verified" />
-                <Figure label="Still due" value={inr(m.due)} tone={m.due ? 'text-stop-700' : 'text-paper-400'} />
+                <Figure label="Still due" value={inr(m.due)} tone={m.due ? 'text-stop-700' : 'text-paper-400'} note={m.settled ? `${inr(m.settled)} settled` : undefined} />
                 <Figure label="Quoted" value={inr(m.quoted)} tone="text-paper-700" note={`${m.quotations} quotation${m.quotations === 1 ? '' : 's'}`} />
               </section>
 
@@ -273,7 +273,7 @@ export default function ClientLedgerModal({ target, onClose }) {
                               <span>{dt(o.date)}</span>
                               <span className="tabular-nums">
                                 <span className="text-paper-900">{inr(o.total)}</span>
-                                {o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.total > 0 ? <span className="text-go-700"> · paid</span> : null}
+                                {o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.total > 0 ? <span className="text-go-700"> · {o.settled > 0 ? 'settled' : 'paid'}</span> : null}
                               </span>
                             </div>
                             <PeopleLines order={o} className="mt-1 text-xs text-paper-600" />

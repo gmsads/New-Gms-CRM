@@ -307,6 +307,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
     ? Number(order.grandTotal) 
     : (order.totalAmount !== undefined ? Number(order.totalAmount) : subtotal + taxAmount);
 
+  const settledAmount = Number(order.settledAmount || 0);
   const receivedAmount = order.totalPaid !== undefined ? Number(order.totalPaid) : 0;
   
   const isNonGst = order.invoiceType === 'NON_GST' || (!order.invoiceType && (order.totalGST === 0 || taxAmount === 0));
@@ -621,6 +622,12 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
                       <span>Received Amount</span>
                       <span>₹ {receivedAmount.toLocaleString('en-IN')}</span>
                     </div>
+                    {settledAmount > 0 && (
+                      <div className="flex justify-between font-normal text-slate-800 pt-0.5">
+                        <span>Settled Amount</span>
+                        <span>₹ {settledAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-4 w-full text-right">

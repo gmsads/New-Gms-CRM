@@ -51,12 +51,12 @@ const enforceAdvanceThreshold = async (req, res, next) => {
     const orderId = req.body.order || req.params.orderId;
     if (!orderId) return next(); // no order context, skip
 
-    const order = await Order.findById(orderId).select('grandTotal advancePaid advanceApproved status totalPaid');
+    const order = await Order.findById(orderId).select('grandTotal advancePaid advanceApproved status totalPaid settledAmount');
     if (!order) return res.status(404).json({ message: 'Order not found.' });
 
     // ── Gate: Order must be in a payable status
     // A completed job can still collect its balance (clients often pay on installation).
-    const balanceLeft = (order.grandTotal || 0) - (order.totalPaid || 0);
+    const balanceLeft = (order.grandTotal || 0) - (order.totalPaid || 0) - (order.settledAmount || 0);
     if (order.status === 'Cancelled' || (order.status === 'Completed' && balanceLeft <= 0)) {
       return res.status(422).json({
         message: `Cannot record payment on an order with status: ${order.status}.`,

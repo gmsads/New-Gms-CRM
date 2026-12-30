@@ -330,9 +330,25 @@ const orderSchema = new mongoose.Schema({
   balanceDue:    { type: Number, default: 0 },
   paymentRecords:[paymentRecordSchema],
 
+  // ── Settlement: money the client will not pay, given up by Accounts or Admin.
+  // It is never money received, so it stays out of totalPaid and paymentRecords.
+  settledAmount: { type: Number, default: 0 }, // worked out on save from the rows below
+  settlements: [{
+    amount: { type: Number, required: true },
+    reason: { type: String, required: true, maxlength: 500 },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    byName: String,
+    byRole: String,
+    at: { type: Date, default: Date.now },
+    undoneAt: Date,
+    undoneBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    undoneByName: String,
+    undoneReason: { type: String, maxlength: 500 },
+  }],
+
   paymentStatus: {
     type: String,
-    enum: ['Unpaid', 'Partial', 'Paid', 'Refunded'],
+    enum: ['Unpaid', 'Partial', 'Paid', 'Settled', 'Refunded'],
     default: 'Unpaid',
   },
 
@@ -473,9 +489,14 @@ orderSchema.pre('save', async function () {
   // Advance paid should strictly be verified payments now, per user request
   this.advancePaid  = this.totalPaid; // Because all verified payments contribute to totalPaid
   
-  this.balanceDue   = parseFloat(Math.max(0, this.grandTotal - this.totalPaid).toFixed(2));
+  // If the client pays after all, or the order value drops, the settled part shrinks by itself.
+  const unpaid = Math.max(0, this.grandTotal - this.totalPaid);
+  const givenUp = (this.settlements || []).filter(s => !s.undoneAt).reduce((s, x) => s + x.amount, 0);
+  this.settledAmount = parseFloat(Math.min(givenUp, unpaid).toFixed(2));
+  this.balanceDue   = parseFloat(Math.max(0, unpaid - this.settledAmount).toFixed(2));
 
   if (this.totalPaid >= this.grandTotal)        this.paymentStatus = 'Paid';
+  else if (this.settledAmount > 0 && this.balanceDue === 0) this.paymentStatus = 'Settled';
   else if (this.totalPaid > 0)                  this.paymentStatus = 'Partial';
   else                                          this.paymentStatus = 'Unpaid';
 

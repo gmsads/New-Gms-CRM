@@ -31,12 +31,15 @@ const PAID_EXTRA = { $gt: [{ $subtract: [{ $ifNull: ['$totalPaid', 0] }, { $ifNu
 /**
  * Money of every order that matches a filter. "due" adds what each order still owes, as the
  * dashboard does, so one client's extra payment never hides another client's dues.
- * value - received + extra = due. Cancelled and removed orders are left out.
+ * value - received - settled + extra = due. Cancelled and removed orders are left out.
+ * due = dueUnpaid (nothing received yet) + duePartial (part received).
  */
 const moneyTotals = async (Order, match) => {
   const live = { $not: [{ $in: ['$status', CANCELLED] }] };
   const paid = { $ifNull: ['$totalPaid', 0] };
   const value = { $ifNull: ['$grandTotal', 0] };
+  const settled = { $ifNull: ['$settledAmount', 0] };
+  const owes = { $max: [0, { $subtract: [value, { $add: [paid, settled] }] }] };
   const sum = (v) => ({ $sum: { $cond: [live, v, 0] } });
   const [t] = await Order.aggregate([
     { $match: { $and: [match, { isDeleted: { $ne: true } }] } },
@@ -45,14 +48,16 @@ const moneyTotals = async (Order, match) => {
         _id: null,
         value: sum(value),
         received: sum(paid),
-        due: sum({ $max: [0, { $subtract: [value, paid] }] }),
+        due: sum(owes),
+        duePartial: sum({ $cond: [{ $gt: [paid, 0] }, owes, 0] }),
+        settled: sum(settled),
         extra: sum({ $max: [0, { $subtract: [paid, value] }] }),
         cancelled: { $sum: { $cond: [live, 0, 1] } },
       },
     },
   ]);
   const r2 = (n) => Math.round((n || 0) * 100) / 100;
-  return { value: r2(t?.value), received: r2(t?.received), due: r2(t?.due), extra: r2(t?.extra), cancelled: t?.cancelled || 0 };
+  return { value: r2(t?.value), received: r2(t?.received), due: r2(t?.due), dueUnpaid: r2((t?.due || 0) - (t?.duePartial || 0)), duePartial: r2(t?.duePartial), settled: r2(t?.settled), extra: r2(t?.extra), cancelled: t?.cancelled || 0 };
 };
 
 module.exports = { DAY_MS, CANCELLED, AGE_BUCKETS, LATE_MATCH, ageFilter, PAID_EXTRA, moneyTotals };

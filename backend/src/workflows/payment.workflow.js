@@ -56,7 +56,12 @@ const recordPayment = async (data, user, session = null) => {
 
   // Business rule: no payments on cancelled orders, or on completed orders that are fully paid.
   // A completed job can still collect its balance (clients often pay on installation).
-  const balanceLeft = (order.grandTotal || 0) - (order.totalPaid || 0);
+  // Money already taken online is always recorded, even on an order that was settled for less.
+  const settled = user.role === 'SYSTEM' ? 0 : order.settledAmount || 0;
+  const balanceLeft = Math.round(((order.grandTotal || 0) - (order.totalPaid || 0) - settled) * 100) / 100;
+  if (settled > 0 && balanceLeft <= 0) {
+    throw Object.assign(new Error('This order was settled, so nothing is left to pay. If the client is paying now, ask Accounts to undo the settlement first.'), { statusCode: 409 });
+  }
   if (order.status === 'Cancelled' || (order.status === 'Completed' && balanceLeft <= 0)) {
     throw Object.assign(
       new Error(`Cannot record payment. Order status is: ${order.status}`),

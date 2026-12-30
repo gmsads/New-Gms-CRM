@@ -19,6 +19,7 @@ import { exportOrdersToExcel } from '../../../utils/orderExcel';
 import Pager from '../../../components/ui/Pager';
 import { orderDelivery } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
+import SettlementCard from './SettlementCard';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
 import CustomerInformationForm from '../../../components/common/CustomerInformationForm';
 import DateRangeFields from '../../../components/ui/DateRangeFields';
@@ -277,7 +278,7 @@ export const OrderList = ({
     ];
     const matchSearch = !search || searchTerms.some(v => String(v || '').toLowerCase().includes(search.toLowerCase()));
     const matchType = typeFilter === 'All' || String(o.orderType || '').toLowerCase() === String(typeFilter).toLowerCase();
-    const matchPayment = paymentFilter === 'All' || (paymentFilter === 'Extra' ? getOrderProgress(o).extra > 0 : o.paymentStatus === paymentFilter);
+    const matchPayment = paymentFilter === 'All' || (paymentFilter === 'Extra' ? getOrderProgress(o).extra > 0 : ['Unpaid', 'Partial', 'Due'].includes(paymentFilter) ? o.status !== 'Cancelled' && (paymentFilter === 'Due' ? ['Unpaid', 'Partial'] : [paymentFilter]).includes(o.paymentStatus || 'Unpaid') : o.paymentStatus === paymentFilter);
     let matchMonth = true;
     if (monthFilter !== 'All Months') {
       const oMonth = new Date(o.createdAt || o.date || new Date()).toLocaleString('default', { month: 'long' });
@@ -395,9 +396,11 @@ export const OrderList = ({
               <label className="text-xs sm:text-sm font-semibold text-slate-600 sm:text-slate-700">Payment:</label>
               <select value={paymentFilter} onChange={e => setPaymentFilter(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 bg-white">
                 <option value="All">All Payments</option>
-                <option value="Unpaid">Unpaid (Pending)</option>
-                <option value="Partial">Partial</option>
+                <option value="Unpaid">Fully unpaid</option>
+                <option value="Partial">Partially paid</option>
+                <option value="Due">Total pending amount</option>
                 <option value="Paid">Paid</option>
+                <option value="Settled">Settled</option>
                 <option value="Extra">Paid extra</option>
                 <option value="Refunded">Refunded</option>
               </select>
@@ -455,8 +458,11 @@ export const OrderList = ({
             const add = (key) => (totals ? totals[key] || 0 : live.reduce((s, o) => s + o[key], 0));
             const [sumTotal, sumPaid, sumDue] = totals ? [add('value'), add('received'), add('due')] : [add('total'), add('paid'), add('due')];
             const sumExtra = add('extra');
+            const sumSettled = add('settled');
+            const money = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+            const duePart = totals ? totals.duePartial || 0 : live.reduce((s, o) => s + (o.paid > 0 ? o.due : 0), 0);
             const cancelled = totals ? totals.cancelled || 0 : filteredOrders.length - live.length;
-            const pct = sumTotal > 0 ? Math.max(0, Math.min(100, Math.round(((sumTotal - sumDue) / sumTotal) * 100))) : 0;
+            const pct = sumTotal > 0 ? Math.max(0, Math.min(100, Math.round(((sumTotal - sumDue - sumSettled) / sumTotal) * 100))) : 0;
             return (
               <>
                 <dl className="mt-3 grid grid-cols-3 gap-2 sm:gap-6">
@@ -468,6 +474,8 @@ export const OrderList = ({
                   <div className="h-full rounded-full bg-go-400" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-1 text-[10px] text-ink-200">{pct}% collected</p>
+                {paymentFilter === 'Due' && <p className="mt-2 text-xs text-white">Total pending {money(sumDue)} = fully unpaid {money(sumDue - duePart)} + partially paid {money(duePart)}</p>}
+                {sumSettled > 0 && <p className="mt-2 text-xs text-white">{money(sumSettled)} was settled (given up), so it is not in the amount to collect.</p>}
                 {sumExtra > 1 && (
                   <p className="mt-2 text-xs text-white">
                     Received includes ₹{Math.round(sumExtra).toLocaleString('en-IN')} paid above the order value.
@@ -3033,7 +3041,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-100" role="progressbar" aria-valuenow={prog.paidPct} aria-valuemin={0} aria-valuemax={100} aria-label="Payment collected">
                 <div className="h-full rounded-full bg-go-500" style={{ width: `${prog.paidPct}%` }} />
               </div>
-              <p className="mt-1.5 text-[11px] text-paper-500">{prog.paidPct}% collected{hasPendingPayment ? ', more waiting for accounts to verify' : ''}</p>
+              <p className="mt-1.5 text-[11px] text-paper-500">{prog.paidPct}% collected{prog.settled > 0 ? `, ${inr(prog.settled)} settled` : ''}{hasPendingPayment ? ', more waiting for accounts to verify' : ''}</p>
               <dl className="mt-4 space-y-1.5 border-t border-paper-100 pt-3 text-xs">
                 <div className="flex justify-between text-paper-600"><dt>Subtotal</dt><dd className="tabular-nums">{inr(order.subtotal)}</dd></div>
                 <div className="flex justify-between text-paper-600"><dt>GST</dt><dd className="tabular-nums">{inr(order.totalGST)}</dd></div>
@@ -3167,6 +3175,8 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
               </ul>
             )}
           </section>
+
+          <SettlementCard order={order} user={user} due={prog.due} onChanged={() => { fetchOrder(); onAssigned?.(); }} />
         </div>
 
         {/* Actions */}

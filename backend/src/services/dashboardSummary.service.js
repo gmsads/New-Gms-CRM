@@ -123,6 +123,7 @@ exports.getDashboardSummary = async (user, q = {}) => {
               count: { $sum: 1 },
               grandTotal: { $sum: { $ifNull: ['$grandTotal', 0] } },
               balanceDue: { $sum: { $ifNull: ['$balanceDue', 0] } },
+              settled: { $sum: { $ifNull: ['$settledAmount', 0] } },
             },
           },
         ],
@@ -177,6 +178,7 @@ exports.getDashboardSummary = async (user, q = {}) => {
         count: { $sum: 1 },
         revenue: { $sum: { $ifNull: ['$grandTotal', 0] } },
         due: { $sum: { $ifNull: ['$balanceDue', 0] } },
+        settled: { $sum: { $ifNull: ['$settledAmount', 0] } },
         agent: { $sum: { $cond: [{ $regexMatch: { input: { $ifNull: ['$orderType', ''] }, regex: 'agent', options: 'i' } }, 1, 0] } },
       },
     },
@@ -268,6 +270,7 @@ exports.getDashboardSummary = async (user, q = {}) => {
       count: g.count,
       grandTotal: g.grandTotal,
       balanceDue: g.balanceDue,
+      settled: g.settled,
     })),
     products: topProducts.map((p, i) => ({
       name: p._id,

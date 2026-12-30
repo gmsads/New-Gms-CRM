@@ -6,7 +6,7 @@ const razorpay = require('../../domains/integration/razorpay.service');
 
 const wrap = (fn) => async (req, res) => {
   try {
-    const order = mongoose.isValidObjectId(req.params.id) && await Order.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('orderNumber status grandTotal totalPaid clientSnapshot paymentRecords').lean();
+    const order = mongoose.isValidObjectId(req.params.id) && await Order.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).select('orderNumber status grandTotal totalPaid settledAmount clientSnapshot paymentRecords').lean();
     if (!order) return res.status(404).json({ success: false, message: 'Order not found.' });
     let link = null;
     if (req.params.linkId) {
@@ -23,7 +23,7 @@ const wrap = (fn) => async (req, res) => {
 async function state(order) {
   const doc = await razorpay.find();
   const waiting = (order.paymentRecords || []).filter((p) => p.status === 'Pending').reduce((s, p) => s + p.amount, 0);
-  const due = Math.max(0, Math.round(((order.grandTotal || 0) - (order.totalPaid || 0)) * 100) / 100);
+  const due = Math.max(0, Math.round(((order.grandTotal || 0) - (order.totalPaid || 0) - (order.settledAmount || 0)) * 100) / 100);
   return { ready: razorpay.isReady(doc) && order.status !== 'Cancelled', test: razorpay.isTest(doc?.config?.keyId), due, suggested: Math.max(0, Math.round((due - waiting) * 100) / 100), links: await razorpay.listLinks(order._id) };
 }
 
@@ -33,7 +33,7 @@ exports.create = wrap(async (req, res, order) => {
   res.status(201).json({ success: true, data: await state(order) });
 });
 const after = async (req, res) => {
-  const order = await Order.findById(req.params.id).select('orderNumber status grandTotal totalPaid clientSnapshot paymentRecords').lean();
+  const order = await Order.findById(req.params.id).select('orderNumber status grandTotal totalPaid settledAmount clientSnapshot paymentRecords').lean();
   res.json({ success: true, data: await state(order) });
 };
 exports.check = wrap(async (req, res, order, link) => { await razorpay.refresh(link); await after(req, res); });

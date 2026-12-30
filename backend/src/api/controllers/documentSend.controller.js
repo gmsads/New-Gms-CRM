@@ -70,13 +70,14 @@ async function loadDoc(type, id) {
   const inv = await Invoice.findById(id).lean();
   if (!inv) return null;
   const order = inv.order
-    ? await Order.findById(inv.order).select('salesExec handledBy totalPaid clientSnapshot prospect creditDays orderType orderNumber').populate('prospect', PROSPECT_FIELDS).lean()
+    ? await Order.findById(inv.order).select('salesExec handledBy totalPaid settledAmount clientSnapshot prospect creditDays orderType orderNumber').populate('prospect', PROSPECT_FIELDS).lean()
     : null;
   const c = inv.customerSnapshot || {};
   const oc = order?.clientSnapshot || {};
   const op = order?.prospect || {};
   const paid = Number(order?.totalPaid || 0);
-  const balance = Math.max(0, Number(inv.grandTotal || 0) - paid);
+  const settled = Number(order?.settledAmount || 0);
+  const balance = Math.max(0, Number(inv.grandTotal || 0) - paid - settled);
   return {
     type,
     raw: inv,
@@ -91,7 +92,7 @@ async function loadDoc(type, id) {
     amount: inv.grandTotal,
     paid,
     balance,
-    extra: balance > 0 ? `Balance due ₹${money(balance)}` : 'Fully paid. Thank you!',
+    extra: balance > 0 ? `Balance due ₹${money(balance)}` : settled > 0 ? 'Settled, nothing left to pay. Thank you!' : 'Fully paid. Thank you!',
     blocked: inv.status === 'CANCELLED' ? 'This invoice is cancelled, so it cannot be sent.' : '',
   };
 }
@@ -364,6 +365,7 @@ const INVOICE_TO_VIEW = (inv, order) => {
     totalGST: inv.totalGST,
     grandTotal: inv.grandTotal,
     totalPaid: order?.totalPaid || 0,
+    settledAmount: order?.settledAmount || 0,
     status: inv.status,
   };
 };
@@ -390,7 +392,7 @@ exports.publicDocument = async (req, res) => {
 
     const inv = await Invoice.findById(ref.id).lean();
     if (!inv || inv.status === 'CANCELLED') return res.status(404).json({ success: false, message: 'This invoice is no longer available.' });
-    const order = inv.order ? await Order.findById(inv.order).select('totalPaid clientSnapshot creditDays orderType').lean() : null;
+    const order = inv.order ? await Order.findById(inv.order).select('totalPaid settledAmount clientSnapshot creditDays orderType').lean() : null;
     return res.json({ success: true, data: { type: 'invoice', document: INVOICE_TO_VIEW(inv, order), profile: safeProfile } });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Could not open this document.' });

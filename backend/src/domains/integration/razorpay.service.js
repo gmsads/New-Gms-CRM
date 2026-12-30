@@ -45,7 +45,7 @@ async function createLink(order, amountGiven, user) {
   const doc = await find();
   if (!isReady(doc)) throw no('Razorpay is not set up. An admin can add it in Settings, then Integrations.');
   if (order.status === 'Cancelled') throw no('This order is cancelled.', 422);
-  const due = Math.round(((order.grandTotal || 0) - (order.totalPaid || 0)) * 100);
+  const due = Math.round(((order.grandTotal || 0) - (order.totalPaid || 0) - (order.settledAmount || 0)) * 100);
   const paise = Math.round(Number(amountGiven) * 100);
   if (due <= 0) throw no('This order has nothing left to pay.', 422);
   if (!Number.isFinite(paise) || paise < 100) throw no('Enter an amount of ₹1 or more.');

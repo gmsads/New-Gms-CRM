@@ -126,9 +126,10 @@ async function getClientHistory(rawPhone, user) {
   const liveOrders = orders.filter((o) => !['Cancelled', 'Draft'].includes(o.status));
   const ordered = liveOrders.reduce((s, o) => s + num(o.grandTotal), 0);
   const paid = payments.filter((p) => p.status === 'Verified').reduce((s, p) => s + num(p.amount), 0);
+  const settled = liveOrders.reduce((s, o) => s + num(o.settledAmount), 0);
   const awaiting = payments.filter((p) => p.status === 'Pending').reduce((s, p) => s + num(p.amount), 0);
   const quoted = quotations.reduce((s, q) => s + num(q.totalAmount || q.subtotal), 0);
-  const money = { ordered, paid, awaiting, due: Math.max(0, ordered - paid), quoted, orders: liveOrders.length, quotations: quotations.length };
+  const money = { ordered, paid, awaiting, due: Math.max(0, ordered - paid - settled), settled, quoted, orders: liveOrders.length, quotations: quotations.length };
 
   // ── One history, newest first ──────────────────────────────────────────
   const ev = [];
@@ -160,7 +161,7 @@ async function getClientHistory(rawPhone, user) {
 
   const orderRows = orders.sort(byNewest).map((o) => {
     const got = payments.filter((p) => idOf(p.order) === String(o._id) && p.status === 'Verified').reduce((s, p) => s + num(p.amount), 0);
-    return { _id: o._id, orderNumber: o.orderNumber, date: o.createdAt, status: o.status, total: num(o.grandTotal), paid: got, due: Math.max(0, num(o.grandTotal) - got), items: (o.lineItems || []).length };
+    return { _id: o._id, orderNumber: o.orderNumber, date: o.createdAt, status: o.status, total: num(o.grandTotal), paid: got, due: Math.max(0, num(o.grandTotal) - got - num(o.settledAmount)), settled: num(o.settledAmount), items: (o.lineItems || []).length };
   });
 
   await orderPeople.attach(orderRows);

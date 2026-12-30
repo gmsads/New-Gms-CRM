@@ -89,7 +89,7 @@ const toJob = (order, index, { withHistory = false } = {}) => {
     printPhotos: (pw.proofs || []).map((p) => p.url).filter(Boolean).slice(-3),
     startedAt: sw.startedAt || null,
     finishedAt: sw.completedAt || null,
-    payment: { total: order.grandTotal || 0, paid: order.totalPaid || 0 },
+    payment: { total: order.grandTotal || 0, paid: order.totalPaid || 0, settled: order.settledAmount || 0 },
   };
   if (withHistory) {
     job.history = (sw.auditLogs || []).slice().reverse().map((l) => ({ action: l.action, from: l.previousStatus, to: l.newStatus, note: l.remarks || '', by: l.updatedBy?.name || '', at: l.timestamp }));
@@ -153,7 +153,7 @@ exports.getJobs = async (req, res) => {
       'lineItems.0': { $exists: true },
       status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] },
       orderType: { $ne: 'Historical' },
-    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate deliveryAddress status salesExec grandTotal totalPaid designStatus designRequired designAssignedTo')).lean();
+    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate deliveryAddress status salesExec grandTotal totalPaid settledAmount designStatus designRequired designAssignedTo')).lean();
     const mineOnly = !isManager(req.user);
     const jobs = [];
     const upcoming = []; // confirmed, but still in design or printing: shown locked to managers

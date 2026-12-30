@@ -7,8 +7,8 @@ const PRINT_DONE = ['Completed', 'Production Completed', 'Ready For Service'];
 // Orders with no work left. Their lines are never "coming up".
 const CLOSED = ['Draft', 'Pending_Approval', 'Cancelled', 'Completed', 'Delivered'];
 
-/** Finished and fully paid: never shown as late. Under a rupee owed is only rounding. */
-const settled = (order) => order.status === 'Completed' && (order.grandTotal || 0) - (order.totalPaid || 0) < 1;
+/** Finished and nothing left to pay (paid, or settled for less): never shown as late. Under a rupee owed is only rounding. */
+const settled = (order) => order.status === 'Completed' && (order.grandTotal || 0) - (order.totalPaid || 0) - (order.settledAmount || 0) < 1;
 
 const idOf = (v) => (v ? String(v._id || v) : null);
 

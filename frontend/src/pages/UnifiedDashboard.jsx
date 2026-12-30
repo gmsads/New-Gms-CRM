@@ -208,7 +208,7 @@ const UnifiedDashboard = () => {
   const availableYears = Array.from(new Set([...(summary.years || []), currentYear])).sort((a, b) => a - b);
 
   // Daily order buckets (cancelled already left out by the server).
-  const trendDays = useMemo(() => (summary.orderTrend || []).map((b) => ({ at: new Date(b.year, b.month - 1, b.day, 12), revenue: b.revenue || 0, orders: b.count || 0, due: b.due || 0 })), [summary.orderTrend]);
+  const trendDays = useMemo(() => (summary.orderTrend || []).map((b) => ({ at: new Date(b.year, b.month - 1, b.day, 12), revenue: b.revenue || 0, orders: b.count || 0, due: (b.due || 0) + (b.settled || 0) })), [summary.orderTrend]);
   const sumRange = (a, b) => trendDays.reduce((s, d) => (d.at >= a && d.at < b ? { revenue: s.revenue + d.revenue, orders: s.orders + d.orders, due: s.due + d.due } : s), { revenue: 0, orders: 0, due: 0 });
 
   if (roleHome) return <Navigate to={roleHome} replace />;
@@ -231,12 +231,12 @@ const UnifiedDashboard = () => {
   const live = summary.orders.filter((o) => !CANCELLED.includes(o.status));
   const revenue = live.reduce((s, o) => s + (o.grandTotal || 0), 0);
   const pending = live.reduce((s, o) => s + (o.balanceDue || 0), 0);
-  const received = Math.max(0, revenue - pending);
+  const received = Math.max(0, revenue - pending - live.reduce((s, o) => s + (o.settled || 0), 0)); // settled money was given up, not received
   const orderCount = sumCount(live);
   const payCounts = {
     paid: countWhere(live, (o) => o.paymentStatus === 'Paid'),
     partial: countWhere(live, (o) => o.paymentStatus === 'Partial'),
-    unpaid: countWhere(live, (o) => !['Paid', 'Partial', 'Refunded'].includes(o.paymentStatus)),
+    unpaid: countWhere(live, (o) => !['Paid', 'Partial', 'Settled', 'Refunded'].includes(o.paymentStatus)),
   };
 
   const buckets = buildBuckets(filterType === 'all' ? new Date(availableYears[0], 0, 1) : period.from, period.to, filterType).map((b) => ({ ...b, ...sumRange(b.from, b.to) }));

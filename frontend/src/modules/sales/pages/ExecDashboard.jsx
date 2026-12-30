@@ -1089,7 +1089,7 @@ export const SalesFollowups = ({ isTeamMode = false, globalFilters = {} }) => {
   
   useEffect(() => { fetch(); }, [JSON.stringify(globalFilters), who]);
   const dueOrders = orders
-    .filter((o) => (o.grandTotal || o.amount || 0) - (o.totalPaid || 0) > 0)
+    .filter((o) => (o.grandTotal || o.amount || 0) - (o.totalPaid || 0) - (o.settledAmount || 0) > 0)
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   const pFlow = useProspectFlow(user, fetch);
   const oFlow = useOrderFlow(user, fetch);

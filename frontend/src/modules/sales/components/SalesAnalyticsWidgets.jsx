@@ -61,6 +61,7 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
     // --- Compute Metrics ---
     let totalOrderAmount = 0;
     let pendingAmount = 0;
+    let settledAmount = 0; // given up: neither paid nor pending
     let completedOrders = 0;
     
     // Category Breakdown (Client Overview)
@@ -78,6 +79,7 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
     fOrders.forEach(o => {
       totalOrderAmount += (o.grandTotal || 0);
       pendingAmount += (o.balanceDue || 0);
+      settledAmount += (o.settledAmount || 0);
       
       if (['Completed', 'Delivered'].includes(o.status)) {
         completedOrders += 1;
@@ -104,7 +106,7 @@ export default function SalesAnalyticsWidgets({ rawOrders = [], rawProspects = [
       categoryOrderCountMap[formattedCat] += 1;
     });
 
-    const paidAmount = totalOrderAmount - pendingAmount;
+    const paidAmount = totalOrderAmount - pendingAmount - settledAmount;
 
     let confirmedProspects = 0;
     fProspects.forEach(p => {
