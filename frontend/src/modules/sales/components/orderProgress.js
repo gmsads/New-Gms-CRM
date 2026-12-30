@@ -58,7 +58,7 @@ export function getOrderProgress(order) {
   else if (!verified) { stageLabel = 'Awaiting approval'; tone = 'warn'; }
   else if (!designDone) stageLabel = designStarted ? 'In design' : 'Design pending';
   else if (!productionDone) stageLabel = printStarted ? 'In printing' : 'Printing pending';
-  else if (!serviceDone) stageLabel = 'Fitting due';
+  else if (!serviceDone) stageLabel = 'Service pending';
   else { stageLabel = 'Payment due'; tone = 'warn'; }
 
   return { steps, total, paid, due, extra, paidPct, alerts, completed, stageLabel, tone, attention: alerts.length > 0 || tone === 'warn' };

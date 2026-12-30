@@ -120,10 +120,11 @@ const PRODUCTION_DONE = (qty, at) => ({ status: 'Completed', handoverStatus: 'Ha
 const SERVICE_DONE = (at) => ({ status: 'Service Completed', startedAt: at, completedAt: at });
 
 // The sheet's status word -> where the work is, and the order status that goes with it.
-//   pending, onboarding, design pending -> design       printing -> production
-//   installation pending                -> service      completed, or nothing written -> done
+//   pending, design pending -> design       onboarding, installation pending, service pending -> service
+//   printing                -> production   completed, or nothing written -> done
 const STATUS_OF = { design: 'Design_Pending', production: 'In_Production', service: 'Ready_To_Deliver', done: 'Completed' };
 const ORDER = ['design', 'production', 'service', 'done'];
+const SERVICE_WORDS = /install|nstallation|fitting|service|on ?-?boarding/;
 const HELD = ['Draft', 'Pending_Approval', 'Cancelled'];
 // Our own export writes the CRM's status names.
 const CRM_STATUS = {
@@ -142,10 +143,9 @@ function readStatus(v) {
   const finished = /complet|done|finish/.test(s); // "printing completed" is ready for the next step
   if (/design/.test(s)) return at(finished || /approved/.test(s) ? 'production' : 'design');
   if (/print|production/.test(s)) return at(finished ? 'service' : 'production');
-  if (/install|fitting/.test(s)) return at(finished ? 'done' : 'service');
+  if (SERVICE_WORDS.test(s)) return at(finished ? 'done' : 'service');
   if (/approv/.test(s) && !finished) return { status: 'Pending_Approval', stage: 'design' };
   if (/confirm|review/.test(s)) return { status: s.includes('review') ? 'Design_Review' : 'Confirmed', stage: 'design' };
-  if (/on ?-?boarding/.test(s)) return at('design');
   if (/progress/.test(s)) return at('production');
   if (/pending/.test(s) && !/balance|payment|amount/.test(s)) return at(/deliver/.test(s) ? 'service' : 'design');
   return at('done');
@@ -158,7 +158,7 @@ function stageOf(row, orderStage) {
     const s = `${text(row.remark)} ${text(row.status)}`.toLowerCase();
     if (s.includes('design')) return 'design';
     if (s.includes('print')) return 'production';
-    if (s.includes('nstallation')) return 'service';
+    if (SERVICE_WORDS.test(s)) return 'service';
     return 'design';
   }
   return has(row.status) ? readStatus(row.status).stage : orderStage; // later rows of an order leave it empty
