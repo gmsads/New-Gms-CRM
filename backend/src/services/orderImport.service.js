@@ -319,8 +319,10 @@ function employeeFinder(users) {
   };
 }
 
-/** Someone has worked on this order in the CRM, so a sheet must not replace it. */
-const workStarted = (order) => order.lineItems.some((i) => {
+// Written when a person moves or closes the order itself.
+const MOVED = ['Ready for Delivery', 'Order Delivered', 'Order Completed', 'Order Cancelled', 'Status Force-Updated'];
+/** Someone has worked on this order in the CRM, or closed it, so a sheet must not replace it. */
+const workStarted = (order) => (order.timeline || []).some((t) => t.by && MOVED.includes(t.event)) || order.lineItems.some((i) => {
   const d = i.designerWorkflow || {};
   return d.startedAt || (d.statusHistory || []).some((h) => h.changedBy && h.status !== 'Assigned') || (i.serviceFiles || []).length
     || (i.productionWorkflow?.auditLogs || []).length || (i.serviceWorkflow?.auditLogs || []).length;
