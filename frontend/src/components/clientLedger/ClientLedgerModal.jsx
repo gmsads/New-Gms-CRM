@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import ClientRecord from '../common/ClientRecord';
 import { PeopleLines } from '../common/OrderPeople';
+import { LedgerQuick } from '../../modules/sales/ledger/OrderPanel';
 import { stateText } from '../../utils/orderPeople';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
@@ -74,6 +75,7 @@ export default function ClientLedgerModal({ target, onClose }) {
   const [state, setState] = useState({ data: null, error: '' });
   const [filter, setFilter] = useState('all');
   const [copied, setCopied] = useState(false);
+  const [look, setLook] = useState(null); // an order number was clicked, or the whole ledger PDF
   const closeRef = useRef(null);
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
@@ -137,14 +139,15 @@ export default function ClientLedgerModal({ target, onClose }) {
               <X className="h-5 w-5" />
             </button>
           </div>
-          <div className="mt-5 grid grid-cols-3 sm:flex gap-2">
+          <div className="mt-5 grid grid-cols-2 sm:flex gap-2">
             <a href={`tel:+91${phone}`} onClick={dial} className="inline-flex items-center justify-center gap-2 rounded-xl bg-go-500 px-4 sm:px-5 py-2.5 text-sm font-semibold text-white hover:bg-go-600">
               <Phone className="h-4 w-4" aria-hidden="true" /> Call
             </a>
             <a href={`https://wa.me/${full}`} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
               <MessageCircle className="h-4 w-4" aria-hidden="true" /> WhatsApp
             </a>
-            <button type="button" onClick={() => { onClose(); navigate(`/clients/mobile/${phone}`); }} className="sm:ml-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
+            {d?.record?.orders > 0 && <button type="button" onClick={() => setLook({ orderId: '' })} className="sm:ml-auto inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-ink-900 hover:bg-ink-50"><FileText className="h-4 w-4" aria-hidden="true" /> Ledger PDF</button>}
+            <button type="button" onClick={() => { onClose(); navigate(`/clients/mobile/${phone}`); }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/20">
               <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" /> <span className="hidden sm:inline whitespace-nowrap">Open full page</span><span className="sm:hidden whitespace-nowrap">Full page</span>
             </button>
           </div>
@@ -268,14 +271,14 @@ export default function ClientLedgerModal({ target, onClose }) {
                         {d.orders.map((o) => (
                           <li key={o._id} className="rounded-xl border border-paper-200 px-3.5 py-2.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-medium text-paper-900 truncate">#{o.orderNumber || '—'}</span>
+                              <button type="button" onClick={() => setLook({ orderId: String(o._id) })} className="-my-1.5 min-w-0 truncate py-1.5 text-left text-sm font-semibold text-ink-700 underline decoration-ink-200 underline-offset-4 hover:decoration-ink-600">{o.orderNumber || 'Order'}</button>
                               <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs ${ORDER_TONE(o.status)}`}>{String(o.status || '').replace(/_/g, ' ')}</span>
                             </div>
                             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-paper-500">
                               <span>{dt(o.date)}</span>
                               <span className="tabular-nums">
                                 <span className="text-paper-900">{inr(o.total)}</span>
-                                {o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.settled > 0 ? <span className="text-settle-700"> · {inr(o.settled)} settled</span> : o.total > 0 ? <span className="text-go-700"> · paid</span> : null}
+                                {o.held || /cancel|draft/i.test(o.status) ? <span> · not counted</span> : o.due > 0 ? <span className="text-stop-700"> · {inr(o.due)} due</span> : o.settled > 0 ? <span className="text-settle-700"> · {inr(o.settled)} settled</span> : o.total > 0 ? <span className="text-go-700"> · paid</span> : null}
                               </span>
                             </div>
                             <PeopleLines order={o} className="mt-1 text-xs text-paper-600" />
@@ -290,6 +293,7 @@ export default function ClientLedgerModal({ target, onClose }) {
           )}
         </div>
       </div>
+      {look && <LedgerQuick phone={phone} orderId={look.orderId} onClose={() => setLook(null)} />}
     </div>
   );
 }

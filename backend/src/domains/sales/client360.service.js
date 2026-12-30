@@ -286,7 +286,7 @@ class Client360Service {
 
     prospectsPage.data.forEach(p => timelineEvents.push({
       _id: p._id, type: 'PROSPECT_CREATED', date: p.createdDate || p.createdAt,
-      title: 'Prospect Created', description: `Source: ${p.source} | Stage: ${p.stage}`, user: p.createdBy?.name || 'System'
+      title: 'Prospect Created', description: [p.source && `From ${p.source}`, p.stage && `stage ${p.stage}`].filter(Boolean).join(', '), user: p.createdBy?.name || 'System'
     }));
 
     followupsPage.data.forEach(f => timelineEvents.push({
@@ -296,17 +296,17 @@ class Client360Service {
 
     appointmentsPage.data.forEach(a => timelineEvents.push({
       _id: a._id, type: 'APPOINTMENT', date: a.createdAt,
-      title: `Appointment Created`, description: `Status: ${a.status} | Venue: ${a.venue}`, user: a.createdBy?.name || 'System'
+      title: `Appointment Created`, description: [a.meetingType, a.venue, String(a.status || '').replace(/_/g, ' ').toLowerCase()].filter(Boolean).join(', '), user: a.createdBy?.name || 'System'
     }));
 
     ordersPage.data.forEach(o => timelineEvents.push({
       _id: o._id, type: 'ORDER_CREATED', date: o.createdAt,
-      title: `Order Created (${o.orderNumber || o._id})`, description: `Amount: ₹${o.totalAmount || o.grandTotal || 0} | Status: ${o.status}`, user: o.createdBy?.name || 'System'
+      title: `Order Created (${o.orderNumber || o._id})`, description: `₹${Number(o.grandTotal || 0).toLocaleString('en-IN')}, ${String(o.status || '').replace(/_/g, ' ').toLowerCase()}`, user: o.createdBy?.name || 'System'
     }));
 
     paymentsPage.data.forEach(p => timelineEvents.push({
       _id: p._id, type: 'PAYMENT_RECEIVED', date: p.paymentDate || p.createdAt,
-      title: `Payment Received`, description: `Amount: ₹${p.amount} | Status: ${p.status} | Method: ${p.method}`, user: p.createdBy?.name || 'System'
+      title: p.status === 'Verified' ? 'Payment received' : p.status === 'Rejected' ? 'Payment rejected' : 'Payment waiting for check', description: `₹${Number(p.amount || 0).toLocaleString('en-IN')} by ${p.method}`, user: p.createdBy?.name || 'System'
     }));
 
     timelineEvents.sort((a, b) => new Date(b.date) - new Date(a.date));

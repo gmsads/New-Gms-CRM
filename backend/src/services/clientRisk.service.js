@@ -107,4 +107,4 @@ async function holdIfNeeded(order, user, { prospect = null } = {}) {
 
 const why = (h) => [h.overdue > 0 ? `${inr(h.overdue)} not paid on older orders` : '', h.settled > 0 ? `${inr(h.settled)} settled before${h.ours >= h.settled ? ' (our fault)' : h.ours > 0 ? ` (${inr(h.ours)} our fault)` : ''}` : ''].filter(Boolean).join(', ');
 
-module.exports = { check, lookUp, keysOf, recordOf, holdIfNeeded, isOverdue, dueOf, phoneKey, why };
+module.exports = { NOT_SOLD, settledRows, check, lookUp, keysOf, recordOf, holdIfNeeded, isOverdue, dueOf, phoneKey, why };

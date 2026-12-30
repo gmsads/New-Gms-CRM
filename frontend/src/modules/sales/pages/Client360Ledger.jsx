@@ -1,217 +1,113 @@
-import React, { useState, useEffect, Suspense } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Printer, Download, FileText, Activity, ShoppingBag, IndianRupee, CheckCircle, AlertCircle, Building2, Phone } from 'lucide-react';
-import { ResponsivePage, PageHeader, KPIGrid } from '../../../components/ui/ResponsiveComponents';
-import StatCard from '../../../components/ui/StatCard';
-import { useClient360 } from '../services/client360Service';
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, FileSpreadsheet, FileText, MessageCircle, Phone, Printer } from 'lucide-react';
+import DateRangeFields from '../../../components/ui/DateRangeFields';
+import useApi from '../../../hooks/useApi';
+import { dial } from '../../calls/openCall';
+import { btnPrimary, btnQuiet, inputCls } from '../../finance/components/moneyUtils';
+import LedgerTab from '../ledger/LedgerTab';
+import { AppointmentsTab, DetailsTab, DocumentsTab, PaymentsTab, ProspectTab, TimelineTab } from '../ledger/MoreTabs';
+import OrderPanel from '../ledger/OrderPanel';
+import StatementPreview from '../ledger/StatementPreview';
+import { balanceWord, clientName, makeStatement, money, niceDate, periodsFor } from '../ledger/statementMath';
+import { fileName } from '../ledger/statementPdf';
 
-const OverviewTab = React.lazy(() => import('../components/Client360Tabs/OverviewTab'));
-const ProspectTab = React.lazy(() => import('../components/Client360Tabs/ProspectTab'));
-const AppointmentsTab = React.lazy(() => import('../components/Client360Tabs/AppointmentsTab'));
-const OrdersTab = React.lazy(() => import('../components/Client360Tabs/OrdersTab'));
-const PaymentsTab = React.lazy(() => import('../components/Client360Tabs/PaymentsTab'));
-const TimelineTab = React.lazy(() => import('../components/Client360Tabs/TimelineTab'));
-const DocumentsTab = React.lazy(() => import('../components/Client360Tabs/DocumentsTab'));
+const rs = (n) => `₹${money(n)}`;
+const TABS = [['ledger', 'Ledger'], ['payments', 'Payments'], ['prospect', 'Prospect history'], ['appointments', 'Appointments'], ['timeline', 'Timeline'], ['documents', 'Files'], ['details', 'Client details']];
+// Four to a row on a phone, with the icon above the word.
+const small = `${btnQuiet} min-h-14 !flex-col !gap-1 !px-1 !py-1.5 !text-xs sm:min-h-0 sm:h-11 sm:!flex-row sm:!gap-2 sm:!px-4 sm:!text-sm`;
+const Money = ({ label, value, tone = 'text-ink-950', sub }) => <div className="min-w-0 px-4 py-3 sm:px-6"><dt className="text-sm text-paper-600">{label}</dt><dd className={`mt-0.5 break-words text-xl font-semibold tabular-nums tracking-tight sm:text-2xl ${tone}`}>{value}</dd>{sub && <dd className="text-sm text-paper-600">{sub}</dd>}</div>;
 
-const Client360Ledger = () => {
-  const { phone, clientId } = useParams(); // phone if new route, clientId if fallback old route
-  const [searchParams, setSearchParams] = useSearchParams();
-  const company = searchParams.get('company');
+/** A client's full ledger: what they ordered, paid and still owe, with every order and payment behind it. */
+export default function Client360Ledger() {
+  const { phone, clientId } = useParams();
   const navigate = useNavigate();
-  const { fetchLedger, loading, error } = useClient360();
-  
-  const [data, setData] = useState(null);
-  const [activeTab, setActiveTab] = useState('overview');
+  const number = phone || clientId;
+  const api = useApi(`/clients/mobile/${encodeURIComponent(number)}/statement`);
+  const back = <button type="button" onClick={() => navigate(-1)} className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-paper-700 hover:text-ink-800"><ChevronLeft className="h-5 w-5" aria-hidden="true" /> Back</button>;
+  if (api.data?.data) return <Ledger key={number} data={api.data.data} back={back} />;
+  return (
+    <div className="mx-auto max-w-7xl p-4 sm:p-6">{back}
+      {api.error
+        ? <div className="mt-16 text-center"><h1 className="text-xl font-semibold text-paper-900">This ledger could not be opened</h1><p role="alert" className="mx-auto mt-2 max-w-md text-sm text-paper-600">{api.error}</p><button type="button" onClick={() => api.refetch()} className={`${btnPrimary} mt-5 h-11`}>Try again</button></div>
+        : <div className="mt-4 space-y-4" role="status" aria-label="Loading the ledger"><div className="h-52 rounded-3xl bg-paper-100 motion-safe:animate-pulse" /><div className="h-96 rounded-3xl bg-paper-100 motion-safe:animate-pulse" /></div>}
+    </div>
+  );
+}
 
-  const actualPhone = phone || clientId; // In case they hit the old route with a phone string
+function Ledger({ data, back }) {
+  const [params, setParams] = useSearchParams();
+  const asked = (params.get('company') || '').toLowerCase();
+  const business = data.businesses.find((b) => b.key === asked || b.name.toLowerCase() === asked)?.key || '';
+  const periods = useMemo(() => periodsFor(data.today), [data.today]);
+  const [period, setPeriod] = useState('all');
+  const [dates, setDates] = useState({ from: '', to: '' });
+  const [tab, setTab] = useState('ledger');
+  const [order, setOrder] = useState('');
+  const [paper, setPaper] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const { from, to } = period === 'pick' ? dates : periods.find((p) => p.id === period);
 
-  useEffect(() => {
-    if (actualPhone) {
-      loadData();
-    }
-  }, [actualPhone, company]);
-
-  const loadData = async () => {
-    try {
-      const result = await fetchLedger(actualPhone, company);
-      setData(result);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleSelectBusiness = (selectedCompany) => {
-    setSearchParams({ company: selectedCompany });
-  };
-
-  // --- Handlers for Print / Download omitted for brevity, but kept intact in logic ---
-  const handlePrint = () => window.print();
-  
-  const handleDownloadPDF = async () => {
-    try {
-      const { default: jsPDF } = await import('jspdf');
-      const doc = new jsPDF();
-      doc.setFontSize(20);
-      doc.text("Client Ledger Statement", 14, 22);
-      doc.setFontSize(12);
-      doc.text(`Client: ${data?.client?.company || data?.client?.name}`, 14, 32);
-      doc.text(`Total Order Value: Rs. ${data?.summary?.totalOrderValue}`, 14, 50);
-      doc.save(`Client_Ledger.pdf`);
-    } catch (err) {}
-  };
-
-  const handleDownloadExcel = async () => {
-    // simplified
-  };
-
-  if (loading && !data) {
-    return <div className="p-8 flex justify-center"><Activity className="animate-spin text-blue-500 w-8 h-8" /></div>;
-  }
-
-  if (error && !data) {
-    const isNotFound = error.toLowerCase().includes('no matching business found') || error.includes('404');
-    
-    return (
-      <div className="p-8 text-center flex flex-col items-center mt-12">
-        <div className="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mb-4">
-          <AlertCircle className="w-8 h-8" />
-        </div>
-        <h2 className="text-2xl font-bold mb-2 text-slate-800">
-          {isNotFound ? 'Ledger Not Found' : 'Error loading ledger'}
-        </h2>
-        <p className="text-slate-500 max-w-md">
-          {isNotFound 
-            ? `We couldn't find any active client, prospect, or order associated with the mobile number ${actualPhone}. The records may have been deleted.` 
-            : error}
-        </p>
-        <button onClick={() => navigate(-1)} className="mt-6 px-6 py-2 bg-blue-50 text-blue-600 rounded-lg font-medium hover:bg-blue-100 transition-colors">
-          Go Back
-        </button>
-      </div>
-    );
-  }
-
-  if (data?.requiresBusinessSelection) {
-    return (
-      <ResponsivePage>
-        <div className="max-w-2xl mx-auto mt-12 bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-          <div className="flex flex-col items-center mb-8">
-            <div className="w-16 h-16 bg-blue-50 text-blue-500 rounded-full flex items-center justify-center mb-4">
-              <Phone className="w-8 h-8" />
-            </div>
-            <h2 className="text-2xl font-bold text-slate-800">Multiple Businesses Found</h2>
-            <p className="text-slate-500 mt-2 text-center">
-              The mobile number <span className="font-mono font-bold text-slate-700">{actualPhone}</span> is associated with multiple distinct businesses. Please select which ledger you want to view.
-            </p>
-          </div>
-          
-          <div className="space-y-4">
-            {data.businesses.map((b, i) => (
-              <button 
-                key={i}
-                onClick={() => handleSelectBusiness(b.company)}
-                className="w-full text-left p-4 border border-slate-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-all flex items-center justify-between group"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded bg-slate-100 flex items-center justify-center text-slate-500 group-hover:bg-blue-100 group-hover:text-blue-600">
-                    <Building2 className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-800 group-hover:text-blue-700">{b.company}</h3>
-                    <p className="text-xs text-slate-500 uppercase tracking-wider">{b.type}</p>
-                  </div>
-                </div>
-                <ChevronLeft className="w-5 h-5 text-slate-400 rotate-180 group-hover:text-blue-500" />
-              </button>
-            ))}
-          </div>
-
-          <button onClick={() => navigate(-1)} className="mt-8 text-slate-500 underline text-sm block text-center w-full">Cancel and go back</button>
-        </div>
-      </ResponsivePage>
-    );
-  }
-
-  const tabs = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'prospect', label: 'Prospect History' },
-    { id: 'appointments', label: 'Appointments' },
-    { id: 'orders', label: 'Orders' },
-    { id: 'payments', label: 'Payments' },
-    { id: 'timeline', label: 'Timeline' },
-    { id: 'documents', label: 'Documents' }
-  ];
+  const s = useMemo(() => makeStatement(data, { business, from, to }), [data, business, from, to]);
+  const who = clientName(data, business);
+  const mine = data.orders.filter((o) => !business || o.businessKey === business);
+  const t = s.total; const p = data.profile;
+  const pct = (n) => (t.value > 0 ? `${Math.min(100, Math.max(0, (n / t.value) * 100))}%` : '0%');
+  const excel = async () => { setSaving(true); setError(''); try { const { saveExcel } = await import('../ledger/statementExcel'); await saveExcel(s, { who, file: fileName(who, '', data.today) }); } catch { setError('The Excel file was not made. Try again.'); } setSaving(false); };
+  const lists = { phone: p.phone, company: business ? who : '' };
 
   return (
-    <ResponsivePage>
-      <div className="mb-4 flex items-center justify-between no-print">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-slate-500 hover:text-slate-800 transition-colors">
-          <ChevronLeft className="w-5 h-5" />
-          <span className="text-sm font-medium">Back</span>
-        </button>
-        {company && (
-          <button onClick={() => setSearchParams({})} className="text-sm text-blue-600 hover:underline">
-            Switch Business
-          </button>
-        )}
-      </div>
-
-      <PageHeader 
-        title={data?.client?.company || data?.client?.name || 'Client 360'} 
-        subtitle={`Mobile: ${actualPhone} | Type: ${data?.clientType || 'Formal Client'}`}
-        actions={
-          <div className="flex gap-2">
-            <button onClick={handlePrint} className="btn-icon-sm btn-secondary no-print"><Printer className="w-4 h-4 mr-2" /> Print</button>
-            <button onClick={handleDownloadPDF} className="btn-icon-sm btn-secondary no-print"><FileText className="w-4 h-4 mr-2" /> PDF</button>
-            <button onClick={handleDownloadExcel} className="btn-icon-sm btn-secondary no-print"><Download className="w-4 h-4 mr-2" /> Excel</button>
+    <div className="mx-auto max-w-7xl p-4 sm:p-6">
+      {back}
+      <section className="mt-1 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-paper-200">
+        <div className="flex flex-col gap-4 p-4 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-semibold tracking-tight text-ink-950 sm:text-3xl">{who}</h1>
+            <p className="mt-1 break-words text-sm text-paper-600">{[s.billTo?.name !== who && s.billTo?.name, p.phone, s.billTo?.gst && `GST ${s.billTo.gst}`, p.owner && `Handled by ${p.owner}`].filter(Boolean).join(', ')}</p>
+            <p className="mt-1 text-sm text-paper-600">{t.count ? `${t.count} order${t.count === 1 ? '' : 's'}, ${s.services} service${s.services === 1 ? '' : 's'}, ${to && to < data.today ? `up to ${niceDate(to)}` : `since ${niceDate(s.since)}`}` : 'No orders yet'}</p>
           </div>
-        }
-      />
+          <div className="grid shrink-0 grid-cols-4 gap-2 sm:flex sm:flex-wrap lg:justify-end">
+            <button type="button" onClick={() => setPaper(true)} disabled={!t.count} className={`${btnPrimary} col-span-4 h-11`}><FileText className="h-4 w-4" aria-hidden="true" /> Ledger PDF</button>
+            <button type="button" onClick={() => setPaper(true)} disabled={!t.count} className={small}><Printer className="h-4 w-4" aria-hidden="true" /> Print</button>
+            <button type="button" onClick={excel} disabled={!t.count || saving} className={small}><FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> {saving ? 'Making…' : 'Excel'}</button>
+            <a href={`tel:+91${p.phone}`} onClick={dial} className={small}><Phone className="h-4 w-4" aria-hidden="true" /> Call</a>
+            <a href={`https://wa.me/91${p.phone}`} target="_blank" rel="noreferrer" className={small}><MessageCircle className="h-4 w-4" aria-hidden="true" /> WhatsApp</a>
+          </div>
+        </div>
+        {error && <p role="alert" className="mx-4 mb-4 rounded-xl bg-stop-50 px-4 py-3 text-sm text-stop-800 sm:mx-6">{error}</p>}
+        <dl className={`grid grid-cols-2 border-t border-paper-200 bg-paper-50/70 ${t.settled > 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+          <Money label="Total order value" value={rs(t.value)} />
+          <Money label="Paid" value={rs(t.paid)} tone="text-go-700" />
+          {t.settled > 0 && <Money label="Settled" value={rs(t.settled)} tone="text-settle-700" />}
+          <Money label={balanceWord(t.balance)} value={rs(Math.abs(t.balance))} tone={t.balance > 0 ? 'text-stop-700' : 'text-go-700'} sub={s.pending.length ? `${s.pending.length} unpaid order${s.pending.length === 1 ? '' : 's'}` : ''} />
+        </dl>
+        {t.value > 0 && <div className="flex h-1.5 bg-stop-100" role="img" aria-label={`${Math.round((t.paid / t.value) * 100)}% of the order value is paid`}><span className="bg-go-600" style={{ width: pct(t.paid) }} /><span className="bg-settle-500" style={{ width: pct(t.settled) }} /></div>}
+      </section>
 
-      <div className="mt-6 mb-8">
-        <KPIGrid>
-          <StatCard title="Total Orders" value={data?.summary?.totalOrders || 0} icon={ShoppingBag} color="blue" />
-          <StatCard title="Total Order Value" value={`₹${data?.summary?.totalOrderValue?.toLocaleString() || 0}`} icon={IndianRupee} color="indigo" />
-          <StatCard title="Total Paid" value={`₹${data?.summary?.totalPaid?.toLocaleString() || 0}`} icon={CheckCircle} color="green" />
-          <StatCard title="Outstanding" value={`₹${data?.summary?.outstanding?.toLocaleString() || 0}`} icon={AlertCircle} color={data?.summary?.outstanding > 0 ? "red" : "slate"} />
-        </KPIGrid>
-      </div>
+        {data.businesses.length > 1 && <label className="mt-4 block sm:flex sm:w-fit sm:items-center sm:gap-3"><span className="mb-1 block text-sm font-medium text-paper-700 sm:mb-0">Business</span><select className={`${inputCls} h-11 sm:!w-80`} value={business} onChange={(e) => setParams(e.target.value ? { company: e.target.value } : {}, { replace: true })}><option value="">All {data.businesses.length} businesses</option>{data.businesses.map((b) => <option key={b.key} value={b.key}>{b.name} ({b.orders})</option>)}</select></label>}
 
-      <div className="border-b border-slate-200 mb-6 flex overflow-x-auto no-print">
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`shrink-0 whitespace-nowrap py-3 px-6 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === tab.id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm min-h-[400px]">
-        <Suspense fallback={<div className="p-12 flex justify-center"><Activity className="animate-spin text-slate-400 w-8 h-8" /></div>}>
-          {activeTab === 'overview' && <OverviewTab client={data?.client} summary={data?.summary} />}
-          {activeTab === 'prospect' && <ProspectTab phone={actualPhone} company={company} />}
-          {activeTab === 'appointments' && <AppointmentsTab phone={actualPhone} company={company} />}
-          {activeTab === 'orders' && <OrdersTab phone={actualPhone} company={company} />}
-          {activeTab === 'payments' && <PaymentsTab phone={actualPhone} company={company} />}
-          {activeTab === 'timeline' && <TimelineTab phone={actualPhone} company={company} />}
-          {activeTab === 'documents' && <DocumentsTab phone={actualPhone} company={company} />}
-        </Suspense>
-      </div>
-
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          .no-print { display: none !important; }
-          body { background: white !important; }
-          .bg-slate-50 { background: white !important; }
-        }
-      `}} />
-    </ResponsivePage>
+      <section className="mt-4 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-paper-200">
+        <div className="flex gap-1 overflow-x-auto border-b border-paper-200 px-2" role="tablist" aria-label="Client pages">
+          {TABS.map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`min-h-12 shrink-0 whitespace-nowrap border-b-2 px-4 text-sm font-semibold ${tab === id ? 'border-ink-600 text-ink-700' : 'border-transparent text-paper-600 hover:text-paper-900'}`}>{name}</button>)}
+        </div>
+        <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab)[1]}>
+          {tab === 'ledger' && (
+            <LedgerTab s={s} open={setOrder}>
+              <select aria-label="Period" className={`${inputCls} h-12 sm:!w-52`} value={period} onChange={(e) => setPeriod(e.target.value)}>{periods.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+              {period === 'pick' && <DateRangeFields from={dates.from} to={dates.to} onChange={setDates} className="sm:w-80" fieldClassName="!h-11" />}
+            </LedgerTab>
+          )}
+          {tab === 'payments' && <PaymentsTab orders={mine} open={setOrder} />}
+          {tab === 'prospect' && <ProspectTab key={business} {...lists} />}
+          {tab === 'appointments' && <AppointmentsTab key={business} {...lists} />}
+          {tab === 'timeline' && <TimelineTab key={business} {...lists} />}
+          {tab === 'documents' && <DocumentsTab key={business} {...lists} />}
+          {tab === 'details' && <DetailsTab data={data} billTo={s.billTo} />}
+        </div>
+      </section>
+      {order && <OrderPanel data={data} orderId={order} onClose={() => setOrder('')} />}
+      {paper && <StatementPreview data={data} business={business} from={from} to={to} onClose={() => setPaper(false)} />}
+    </div>
   );
-};
-
-export default Client360Ledger;
+}

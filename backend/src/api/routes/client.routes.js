@@ -21,6 +21,15 @@ router.get('/mobile/:phone/history', async (req, res, next) => {
     res.json({ success: true, data: out.data });
   } catch (err) { next(err); }
 });
+// The ledger given to the client: orders, services, payments and balance. Scoped like the history above.
+router.get('/mobile/:phone/statement', async (req, res, next) => {
+  try {
+    const { getClientStatement } = require('../../domains/sales/clientStatement.service');
+    const out = await getClientStatement(req.params.phone, req.user);
+    if (out.status !== 200) return res.status(out.status).json({ success: false, message: out.message });
+    res.json({ success: true, data: out.data });
+  } catch (err) { next(err); }
+});
 router.get('/mobile/:phone/ledger', ownClientPhone, client360Controller.getLedgerSummaryByMobile);
 router.get('/mobile/:phone/prospect', ownClientPhone, client360Controller.getProspectsByMobile);
 router.get('/mobile/:phone/followups', ownClientPhone, client360Controller.getFollowupsByMobile);
