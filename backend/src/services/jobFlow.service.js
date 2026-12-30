@@ -7,6 +7,9 @@ const PRINT_DONE = ['Completed', 'Production Completed', 'Ready For Service'];
 // Orders with no work left. Their lines are never "coming up".
 const CLOSED = ['Draft', 'Pending_Approval', 'Cancelled', 'Completed', 'Delivered'];
 
+/** Finished and fully paid: never shown as late. Under a rupee owed is only rounding. */
+const settled = (order) => order.status === 'Completed' && (order.grandTotal || 0) - (order.totalPaid || 0) < 1;
+
 const idOf = (v) => (v ? String(v._id || v) : null);
 
 /** Service may work on it: printing passed its check, or service has already begun. */
@@ -49,4 +52,4 @@ const LOCK_POPULATE = [
   ['lineItems.designerWorkflow.assignedDesigners.userId', 'name'],
 ];
 
-module.exports = { DESIGN_DONE, CLOSED, idOf, serviceOpen, productionOpen, lockOf, LOCKED_TEXT, LOCK_POPULATE };
+module.exports = { DESIGN_DONE, CLOSED, settled, idOf, serviceOpen, productionOpen, lockOf, LOCKED_TEXT, LOCK_POPULATE };

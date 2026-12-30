@@ -9,7 +9,7 @@ const Order = require('../../domains/orders/order.model');
 const jobTiming = require('../../services/jobTiming');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
-const { CLOSED, serviceOpen: inService, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
+const { CLOSED, settled, serviceOpen: inService, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
 const { tellDeciders } = require('../../services/delayMessages.service');
 const { APPROVED_ONLY } = require('../../domains/vendors/approval');
 
@@ -69,7 +69,7 @@ const toJob = (order, index, { withHistory = false } = {}) => {
     salesExec: order.salesExec ? { _id: idOf(order.salesExec), name: order.salesExec.name || '' } : null,
     site: sw.siteAddress || addressOf(order),
     due,
-    late: !!due && !done && endOfDay(due) < today,
+    late: !!due && !done && !settled(order) && endOfDay(due) < today,
     dueToday: !!due && !done && new Date(due).toDateString() === today.toDateString(),
     status: sw.status || 'Pending Service',
     stage,

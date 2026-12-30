@@ -10,19 +10,21 @@ export function getOrderProgress(order) {
   const extra = order.status !== 'Cancelled' && paid - total > 1 ? Math.round(paid - total) : 0;
   const paidPct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
 
-  const designPending = items.some((it) => {
-    const st = it.designerWorkflow?.currentStatus || it.designerStatus;
-    if (!st) return order.designStatus === 'Need Design';
+  const closed = order.status === 'Completed'; // the whole order was closed, whatever its items say
+  const designOf = (it) => it.designerWorkflow?.currentStatus || it.designerStatus;
+  const designPending = !closed && items.some((it) => {
+    const st = designOf(it);
+    if (!st) return ['Need Design', 'Pending', 'In_Progress'].includes(order.designStatus);
     return !DESIGN_DONE.includes(st);
   });
-  const productionPending = items.length > 0 && items.some((it) => !PRODUCTION_DONE.includes(it.productionWorkflow?.status));
-  const servicePending = items.length > 0 && items.some((it) => (it.serviceWorkflow?.status || it.serviceStatus) !== 'Service Completed');
+  const productionPending = !closed && items.length > 0 && items.some((it) => !PRODUCTION_DONE.includes(it.productionWorkflow?.status));
+  const servicePending = !closed && items.length > 0 && items.some((it) => (it.serviceWorkflow?.status || it.serviceStatus) !== 'Service Completed');
 
   const verified = order.verificationStatus === 'Verified' || order.verificationStatus === undefined;
   const designDone = verified && !designPending;
   const productionDone = designDone && (items.length ? !productionPending : order.status === 'Completed');
   const serviceDone = productionDone && (items.length ? !servicePending : order.status === 'Completed');
-  const paidDone = order.paymentStatus === 'Paid' || (total > 0 && due <= 0);
+  const paidDone = order.paymentStatus === 'Paid' || (total > 0 && due < 1);
 
   const raw = [
     { key: 'verify', label: 'Verified', done: verified },
@@ -44,14 +46,18 @@ export function getOrderProgress(order) {
   if (extra) alerts.push(`₹${extra.toLocaleString('en-IN')} received above the order value`);
   if (order.verificationStatus === 'Pending') alerts.push('Order waiting for manager verification');
 
+  // "Pending" until someone starts, then "In ..."
+  const designStarted = items.some((it) => !['Assigned', undefined, null, ''].includes(designOf(it)) && !DESIGN_DONE.includes(designOf(it)));
+  const printStarted = items.some((it) => { const st = it.productionWorkflow?.status; return st && !['Pending Production', 'Scheduled'].includes(st) && !PRODUCTION_DONE.includes(st); });
+
   const completed = steps.every((s) => s.done);
   let stageLabel;
   let tone = 'work';
   if (order.status === 'Cancelled') { stageLabel = 'Cancelled'; tone = 'warn'; }
   else if (completed) { stageLabel = 'Completed'; tone = 'done'; }
   else if (!verified) { stageLabel = 'Awaiting approval'; tone = 'warn'; }
-  else if (!designDone) stageLabel = 'In design';
-  else if (!productionDone) stageLabel = 'In printing';
+  else if (!designDone) stageLabel = designStarted ? 'In design' : 'Design pending';
+  else if (!productionDone) stageLabel = printStarted ? 'In printing' : 'Printing pending';
   else if (!serviceDone) stageLabel = 'Fitting due';
   else { stageLabel = 'Payment due'; tone = 'warn'; }
 

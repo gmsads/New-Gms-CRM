@@ -1,3 +1,13 @@
+/** The delivery label of an order. Completed and fully paid orders are never "overdue" (under a rupee owed is rounding). */
+export const orderDelivery = (order) => {
+  if (!order?.deliveryDate) return null;
+  const owed = Number(order.grandTotal ?? order.amount ?? 0) - Number(order.totalPaid || 0);
+  if (order.status === 'Completed' && (order.paymentStatus === 'Paid' || owed < 1)) {
+    return { daysRemaining: null, priority: 'DONE', label: 'Completed', color: 'bg-go-50 text-go-700 border-go-200' };
+  }
+  return calculateDeliveryPriority(order.deliveryDate);
+};
+
 export const calculateDeliveryPriority = (deliveryDate) => {
   if (!deliveryDate) return {
     daysRemaining: null,

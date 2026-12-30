@@ -50,6 +50,8 @@ async function loadJobs(designerId) {
     (o.lineItems || []).forEach((item, itemIndex) => {
       const wf = item.designerWorkflow;
       if (!wf || !isMine(o, item, designerId)) return;
+      // The order is finished: a design nobody closed is no longer waiting work.
+      if (['Completed', 'Delivered'].includes(o.status) && !DONE.includes(wf.currentStatus || 'Assigned')) return;
       const assignedAt = (wf.assignedDesigners || []).find((d) => !designerId || String(d.userId) === String(designerId))?.assignedAt
         || wf.statusHistory?.[0]?.changedAt || o.createdAt;
       jobs.push({

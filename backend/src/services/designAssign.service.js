@@ -5,6 +5,8 @@ const User = require('../domains/users/user.model');
 const DesignSettings = require('../domains/design/designSettings.model');
 const DesignerAway = require('../domains/design/designerAway.model');
 
+const { CLOSED } = require('./jobFlow.service');
+
 const DONE = ['Completed', 'Client-Design Approved'];
 const SIZES = ['Simple', 'Medium', 'Complex'];
 // Roles that always manage design assignments. Design leads (set in settings) also can.
@@ -115,7 +117,7 @@ function workedMinutes(wf, settings, now = new Date()) {
 
 // Open work per designer: number of jobs and the hours they should take.
 async function openLoad(settings) {
-  const orders = await Order.find({ 'lineItems.designerWorkflow': { $exists: true }, status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] }, orderType: { $ne: 'Historical' } })
+  const orders = await Order.find({ 'lineItems.designerWorkflow': { $exists: true }, status: { $nin: CLOSED }, orderType: { $ne: 'Historical' } })
     .select('lineItems.designerWorkflow designAssignedTo').lean();
   const load = {};
   for (const o of orders) {
@@ -186,7 +188,7 @@ async function notify(list) {
 }
 
 // Gives every unassigned design job on this order to one designer. Mutates the order; the caller saves it.
-async function autoAssignOrder(order, actor, { force = false } = {}) {
+async function autoAssignOrder(order, actor, { force = false, quiet = false } = {}) {
   const settings = await getSettings();
   const waiting = order.lineItems.filter((li) => li.designerWorkflow && !DONE.includes(li.designerWorkflow.currentStatus) && !(li.designerWorkflow.assignedDesigners || []).length);
   if (!waiting.length) return { assigned: false, reason: 'Nothing to assign' };
@@ -214,7 +216,7 @@ async function autoAssignOrder(order, actor, { force = false } = {}) {
   order.addTimelineEvent('Designer Assigned', `${designer.name} assigned automatically: ${pick.why}.`, actor);
   if (pick.turn) await DesignSettings.updateOne({ key: 'main' }, { $set: { lastTurn: designer._id } });
   const list = waiting.slice(0, 3).map((li) => li.description).join(', ') + (waiting.length > 3 ? ` and ${waiting.length - 3} more` : '');
-  await notify([{ recipient: designer._id, sender: actor?._id, type: 'System', title: waiting.length === 1 ? 'New design job for you' : `${waiting.length} design jobs for you`, message: `${order.clientSnapshot?.company || order.clientSnapshot?.name || 'A client'}: ${list}.`.slice(0, 500), link: '/design/work?tab=assigned' }]);
+  if (!quiet) await notify([{ recipient: designer._id, sender: actor?._id, type: 'System', title: waiting.length === 1 ? 'New design job for you' : `${waiting.length} design jobs for you`, message: `${order.clientSnapshot?.company || order.clientSnapshot?.name || 'A client'}: ${list}.`.slice(0, 500), link: '/design/work?tab=assigned' }]);
   return { assigned: true, designer: { _id: designer._id, name: designer.name }, why: pick.why, count: waiting.length };
 }
 

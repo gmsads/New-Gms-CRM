@@ -10,7 +10,7 @@ const jobTiming = require('../../services/jobTiming');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
 const MANAGER_ROLES = ['ADMIN', 'MD_CEO', 'PRODUCTION_MANAGER', 'OPERATION_MANAGER'];
-const { CLOSED, serviceOpen, productionOpen, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
+const { CLOSED, settled, serviceOpen, productionOpen, lockOf, LOCKED_TEXT, LOCK_POPULATE } = require('../../services/jobFlow.service');
 const DELAY_REASONS = ['Material Shortage', 'Machine Failure', 'Labour Issue', 'Vendor Delay', 'Busy Schedule', 'Client Delay', 'Design Change', 'Other'];
 
 const STAGE_OF = {
@@ -61,7 +61,7 @@ const toJob = (order, index, { withHistory = false } = {}) => {
     client: { name: order.clientSnapshot?.name || '', company: order.clientSnapshot?.company || '', phone: order.clientSnapshot?.phone || '' },
     salesExec: order.salesExec ? { _id: idOf(order.salesExec), name: order.salesExec.name || '' } : null,
     due,
-    late: !!due && !done && endOfDay(due) < today,
+    late: !!due && !done && !settled(order) && endOfDay(due) < today,
     dueToday: !!due && !done && new Date(due).toDateString() === today.toDateString(),
     status,
     stage,
@@ -141,7 +141,7 @@ exports.getProductionJobs = async (req, res) => {
       'lineItems.0': { $exists: true },
       status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] },
       orderType: { $ne: 'Historical' },
-    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status salesExec handledBy designStatus designRequired designAssignedTo');
+    }).select('orderNumber clientSnapshot orderType lineItems deliveryDate status grandTotal totalPaid salesExec handledBy designStatus designRequired designAssignedTo');
     for (const [p, s] of POPULATE) q = q.populate(p, s);
     const orders = await q.lean();
     const mineOnly = req.query.assignedToMe === 'true' || req.user.role === 'PRODUCTION_EXEC';

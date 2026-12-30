@@ -3,6 +3,7 @@ const orderPeople = require('../../services/orderPeople.service');
 const mongoose = require('mongoose');
 const Order = require('../../domains/orders/order.model');
 const DesignAsset = require('../../domains/design/asset.model');
+const { CLOSED } = require('../../services/jobFlow.service');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 
 // Helper to sanitize the order and return just the service
@@ -65,6 +66,8 @@ exports.getServices = async (req, res) => {
       order.lineItems.forEach((item, index) => {
         // This list is a designer's own work, also for a designer who leads the others.
         if (!isOwnOrOpen(req, order, item)) return;
+        // The order is finished: a design nobody closed is no longer waiting work.
+        if (['Completed', 'Delivered'].includes(order.status) && !da.DONE.includes(item.designerWorkflow?.currentStatus)) return;
         // The job's own designer wins over the designer of the whole order.
         const isAssigned = da.designerIdsOf(order, item).includes(String(req.user._id));
 
@@ -634,7 +637,7 @@ exports.transferWork = async (req, res) => {
 
 // Every open design job with its client, timing and designer. Shared by the board and the transfer page.
 async function openJobs(settings, filter = {}) {
-  const orders = await Order.find({ 'lineItems.designerWorkflow': { $exists: true }, status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] }, orderType: { $ne: 'Historical' }, ...filter })
+  const orders = await Order.find({ 'lineItems.designerWorkflow': { $exists: true }, status: { $nin: CLOSED }, orderType: { $ne: 'Historical' }, ...filter })
     .select('orderNumber client clientSnapshot lineItems.description lineItems.deliveryDate lineItems.designerWorkflow deliveryDate designAssignedTo createdAt').lean();
   const now = new Date();
   const jobs = [];
@@ -882,7 +885,7 @@ exports.addRemark = async (req, res) => {
 exports.assignWaiting = async (req, res) => {
   try {
     needManager(req);
-    const orders = await Order.find({ 'lineItems.designerWorkflow': { $exists: true }, status: { $nin: ['Draft', 'Pending_Approval', 'Cancelled'] }, orderType: { $ne: 'Historical' }, designAssignedTo: null });
+    const orders = await Order.find({ 'lineItems.designerWorkflow': { $exists: true }, status: { $nin: CLOSED }, orderType: { $ne: 'Historical' }, designAssignedTo: null });
     let jobs = 0; const people = {};
     for (const o of orders) {
       const r = await da.autoAssignOrder(o, req.user, { force: true });

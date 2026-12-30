@@ -129,7 +129,7 @@ const runChunkedImport = async (endpoint, data, token, isOrder = false, size = 1
   const allErrors = [];
   const unknownExecutives = new Set();
   let noGst = 0;
-  const extra = { merged: 0, alreadyThere: 0, reassigned: 0 };
+  const extra = { merged: 0, alreadyThere: 0, reassigned: 0, toDesign: 0, toPrinting: 0, toFitting: 0 };
 
   for (const chunk of chunks) {
     const res = await api.post(endpoint, chunk, token);

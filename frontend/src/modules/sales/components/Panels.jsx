@@ -17,7 +17,7 @@ import { yearOptions } from '../../../utils/years';
 import { ProductCatalogueModal } from '../../../pages/SalesExec/components/ProductCatalogueModal';
 import { exportOrdersToExcel } from '../../../utils/orderExcel';
 import Pager from '../../../components/ui/Pager';
-import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
+import { orderDelivery } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
 import CustomerInformationForm from '../../../components/common/CustomerInformationForm';
@@ -2926,7 +2926,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
   const contact = order.clientSnapshot?.name;
   const phone = order.clientSnapshot?.phone;
   const createdRaw = orderDay(order);
-  const delivery = order.deliveryDate ? calculateDeliveryPriority(order.deliveryDate) : null;
+  const delivery = orderDelivery(order);
   const stageTone = { done: 'bg-go-400/20 text-go-100 ring-go-300/40', warn: 'bg-gold-400/20 text-gold-100 ring-gold-300/40', work: 'bg-white/10 text-white ring-white/25' }[prog.tone];
   const itemStage = (label, raw, doneList) => {
     const v = raw && !/update pending|^pending$|^assigned$/i.test(raw) ? String(raw).replace(/_/g, ' ').replace(/^(Service|Production|Design) (?=Completed)/i, '') : 'Not started';

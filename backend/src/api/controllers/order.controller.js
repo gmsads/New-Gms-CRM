@@ -18,7 +18,7 @@ const attention = require('../../services/orderAttention');
 const orderGroups = require('../../services/orderGroups');
 const { applyDesignChoice } = require('../../domains/orders/designChoice');
 const { hasAddress, realGst, fillSnapshotFromProspect, finishSnapshot, missingOnProspect } = require('../../utils/customerDetails');
-const { readOrders, employeeFinder } = require('../../services/orderImport.service');
+const { readOrders, employeeFinder, workStarted } = require('../../services/orderImport.service');
 const orderPeople = require('../../services/orderPeople.service');
 const { USERS: CAN_ASSIGN } = require('../../services/handover.service'); // who may give work to somebody else
 
@@ -357,7 +357,8 @@ exports.bulkImport = async (req, res) => {
 
     let successCount = 0;
     const errors = [];
-    const save = async ({ order: body, date, executive }) => {
+    const waiting = { design: [], production: [], service: [] }; // unfinished orders, by whose turn it is
+    const save = async ({ order: body, date, executive, stage }) => {
       try {
         const owner = findEmployee(executive);
         if (executive && !owner) unknownExecutives.add(executive);
@@ -372,6 +373,13 @@ exports.bulkImport = async (req, res) => {
           if (!order.isDeleted && order.paymentRecords.some((p) => p.paymentId)) {
             throw new Error('This order already has payments entered in the CRM, so it was left as it is.');
           }
+          if (!order.isDeleted && workStarted(order)) throw new Error('Work on this order has already started in the CRM, so it was left as it is.');
+          // Uploaded again: jobs that are still waiting stay with the designer they were given to.
+          body.lineItems.forEach((item, i) => {
+            const old = order.lineItems[i]?.designerWorkflow;
+            if (item.designerWorkflow?.currentStatus === 'Assigned' && old?.currentStatus === 'Assigned' && old.assignedDesigners?.length) item.designerWorkflow = old.toObject ? old.toObject() : old;
+          });
+          if (stage !== 'design') order.designAssignedTo = null;
           Object.assign(order, body, { isDeleted: false, deletedAt: null, deletedBy: null });
         } else {
           order = new Order(body);
@@ -379,18 +387,44 @@ exports.bulkImport = async (req, res) => {
         await order.save();
         if (date) await Order.updateOne({ _id: order._id }, { $set: { createdAt: date, updatedAt: date } }, { timestamps: false, overwriteImmutable: true });
         successCount++;
+        waiting[stage]?.push(order);
       } catch (err) {
         errors.push({ orderNumber: body.orderNumber || 'Unknown', error: err.message });
       }
     };
     const BATCH_SIZE = 25;
     for (let i = 0; i < records.length; i += BATCH_SIZE) await Promise.all(records.slice(i, i + BATCH_SIZE).map(save));
+    await giveOutImported(waiting, req.user);
 
-    res.status(201).json({ success: true, successCount, failedCount: errors.length, errors, unknownExecutives: [...unknownExecutives], noGst: records.filter((r) => r.order.lineItems.every((i) => !i.gstRate)).length });
+    res.status(201).json({ success: true, successCount, failedCount: errors.length, errors, unknownExecutives: [...unknownExecutives], toDesign: waiting.design.length, toPrinting: waiting.production.length, toFitting: waiting.service.length, noGst: records.filter((r) => r.order.lineItems.every((i) => !i.gstRate)).length });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+/** Unfinished imported orders: a designer for each design, and one bell for each person who has new work. */
+async function giveOutImported(waiting, actor) {
+  try {
+    const designAssign = require('../../services/designAssign.service');
+    const jobs = new Map();
+    // One by one, so each pick sees the work the last one gave out.
+    for (const order of waiting.design) {
+      const r = await designAssign.autoAssignOrder(order, actor, { quiet: true });
+      await order.save();
+      if (r.assigned) { const id = String(r.designer._id); jobs.set(id, (jobs.get(id) || 0) + r.count); }
+    }
+    const bell = (recipient, title, message, link) => ({ recipient, sender: actor._id, type: 'System', title, message, link });
+    const s = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    const list = [...jobs].map(([id, n]) => bell(id, `${s(n, 'design job')} for you`, 'From the orders sheet that was imported.', '/design/work?tab=assigned'));
+    if (waiting.production.length) {
+      const bosses = await User.find({ role: 'PRODUCTION_MANAGER', status: { $in: ['ACTIVE', 'PROBATION'] } }).select('_id').lean();
+      list.push(...bosses.map((u) => bell(u._id, `${s(waiting.production.length, 'order')} ready to print`, 'From the orders sheet that was imported. Start them or give them to a printer.', '/production/manager/queue')));
+    }
+    await designAssign.notify(list);
+  } catch (err) {
+    console.error('Imported orders could not all be given to designers:', err.message); // they still show as waiting
+  }
+}
 
 const canSeeProspect = async (user, p) => {
   const ids = await getAccessibleUserIds(user);

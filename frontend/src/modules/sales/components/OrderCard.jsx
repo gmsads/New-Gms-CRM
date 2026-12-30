@@ -1,7 +1,7 @@
 import { Calendar, Check, Edit, FileText, IndianRupee, ShieldCheck, Trash2, AlertTriangle, Users } from 'lucide-react';
 import ClientNameLink from '../../../components/common/ClientNameLink';
 import { PeopleLines } from '../../../components/common/OrderPeople';
-import { calculateDeliveryPriority } from '../../../utils/deliveryUtils';
+import { orderDelivery } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import { orderDay } from '../../../utils/customer';
 
@@ -21,7 +21,7 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
   const p = getOrderProgress(order);
   const company = order.clientSnapshot?.company;
   const contact = order.clientSnapshot?.name || (typeof order.client === 'string' ? order.client : '') || '';
-  const delivery = order.deliveryDate ? calculateDeliveryPriority(order.deliveryDate) : null;
+  const delivery = orderDelivery(order);
   // Sales people see the names on their own orders only when a second person is involved.
   const showPeople = showExec || !!order.people?.handler || !!order.people?.needsPerson;
   // Closed at a field executive's meeting: the sales credit is shared with them.

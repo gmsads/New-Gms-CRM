@@ -11,6 +11,8 @@ export const importSummary = (rows, res) => {
     lines.push('', `${res.failedCount} not imported:`, ...(res.errors || []).slice(0, 5).map((e) => `${e.orderNumber}: ${e.error}`));
     if (res.failedCount > 5) lines.push(`and ${res.failedCount - 5} more`);
   }
+  const next = [[res.toDesign, 'to the designers'], [res.toPrinting, 'to production for printing'], [res.toFitting, 'to the service team']].filter(([n]) => n > 0);
+  if (next.length) lines.push('', `Still pending: ${next.map(([n, to]) => `${n} ${to}`).join(', ')}.`);
   if (res.noGst > 0) lines.push('', `${res.noGst} ${res.noGst === 1 ? 'order has' : 'orders have'} no GST in the sheet, so ${res.noGst === 1 ? 'it was' : 'they were'} saved without GST.`);
   const names = res.unknownExecutives || [];
   if (names.length) lines.push('', `These executives have no matching employee, so their orders are under your name: ${names.join(', ')}.`, 'Add them in Employees and import the same sheet again to correct it.');

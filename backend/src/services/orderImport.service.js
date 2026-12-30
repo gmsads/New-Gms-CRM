@@ -119,8 +119,40 @@ const DESIGN_DONE = (at) => ({ workflowType: 'DESIGN_CREATED', currentStatus: 'C
 const PRODUCTION_DONE = (qty, at) => ({ status: 'Completed', handoverStatus: 'Handed Over', producedQuantity: qty, qcStatus: 'Approved', startedAt: at, actualCompletion: at });
 const SERVICE_DONE = (at) => ({ status: 'Service Completed', startedAt: at, completedAt: at });
 
+// The sheet's status word -> where the work is, and the order status that goes with it.
+//   pending, onboarding, design pending -> design       printing -> production
+//   installation pending                -> service      completed, or nothing written -> done
+const STATUS_OF = { design: 'Design_Pending', production: 'In_Production', service: 'Ready_To_Deliver', done: 'Completed' };
+const ORDER = ['design', 'production', 'service', 'done'];
+const HELD = ['Draft', 'Pending_Approval', 'Cancelled'];
+// Our own export writes the CRM's status names.
+const CRM_STATUS = {
+  draft: ['Draft', 'design'], pendingapproval: ['Pending_Approval', 'design'], confirmed: ['Confirmed', 'design'],
+  designpending: ['Design_Pending', 'design'], designinprogress: ['Design_InProgress', 'design'], designreview: ['Design_Review', 'design'],
+  designapproved: ['Design_Approved', 'production'], inproduction: ['In_Production', 'production'],
+  readytodeliver: ['Ready_To_Deliver', 'service'], delivered: ['Completed', 'done'], completed: ['Completed', 'done'],
+};
+function readStatus(v) {
+  const known = CRM_STATUS[squash(v)];
+  if (known) return { status: known[0], stage: known[1] };
+  const at = (stage) => ({ status: STATUS_OF[stage], stage });
+  const s = text(v).toLowerCase();
+  if (s.includes('cancel')) return { status: 'Cancelled', stage: 'design' };
+  if (s.includes('draft')) return { status: 'Draft', stage: 'design' };
+  const finished = /complet|done|finish/.test(s); // "printing completed" is ready for the next step
+  if (/design/.test(s)) return at(finished || /approved/.test(s) ? 'production' : 'design');
+  if (/print|production/.test(s)) return at(finished ? 'service' : 'production');
+  if (/install|fitting/.test(s)) return at(finished ? 'done' : 'service');
+  if (/approv/.test(s) && !finished) return { status: 'Pending_Approval', stage: 'design' };
+  if (/confirm|review/.test(s)) return { status: s.includes('review') ? 'Design_Review' : 'Confirmed', stage: 'design' };
+  if (/on ?-?boarding/.test(s)) return at('design');
+  if (/progress/.test(s)) return at('production');
+  if (/pending/.test(s) && !/balance|payment|amount/.test(s)) return at(/deliver/.test(s) ? 'service' : 'design');
+  return at('done');
+}
+
 /** How far an item has moved: design, production, service or done. */
-function stageOf(row, orderStatus) {
+function stageOf(row, orderStage) {
   if (has(row.isCompleted)) {
     if (/^(y|true|1)/i.test(text(row.isCompleted))) return 'done';
     const s = `${text(row.remark)} ${text(row.status)}`.toLowerCase();
@@ -129,26 +161,15 @@ function stageOf(row, orderStatus) {
     if (s.includes('nstallation')) return 'service';
     return 'design';
   }
-  return orderStatus === 'Completed' ? 'done' : 'design';
+  return has(row.status) ? readStatus(row.status).stage : orderStage; // later rows of an order leave it empty
 }
 function applyStage(item, stage, at) {
-  const reached = ['design', 'production', 'service', 'done'].indexOf(stage);
+  const reached = ORDER.indexOf(stage);
+  if (!reached) item.designerWorkflow = { workflowType: 'DESIGN_CREATED', currentStatus: 'Assigned' }; // waiting for a designer
   if (reached >= 1) { item.designerStatus = 'Completed'; item.designerWorkflow = DESIGN_DONE(at); }
   if (reached >= 2) { item.productionWorkflow = PRODUCTION_DONE(item.quantity, at); item.operationStatus = 'completed'; }
   if (reached >= 3) { item.serviceWorkflow = SERVICE_DONE(at); item.serviceStatus = 'completed'; }
   return item;
-}
-
-function statusFromWords(v) {
-  const s = text(v).toLowerCase();
-  if (s.includes('cancel')) return 'Cancelled';
-  if (s.includes('draft')) return 'Draft';
-  if (s.includes('confirm')) return 'Confirmed';
-  if (/production|progress/.test(s)) return 'In_Production';
-  if (s.includes('review')) return 'Design_Review';
-  if (s.includes('deliver')) return 'Delivered';
-  if (s.includes('pending') && !s.includes('balance')) return 'Pending_Approval';
-  return 'Completed';
 }
 
 // Sheets often round the total to the rupee, so 18% may be up to a rupee off. Very small amounts
@@ -177,8 +198,8 @@ function buildOrder(rows, importerId) {
   const advance = Math.max(0, num(top.advance));
 
   // ── Items
-  const wordsStatus = statusFromWords(top.status);
-  const stages = rows.map((r) => stageOf(r, wordsStatus));
+  const words = readStatus(top.status);
+  const stages = rows.map((r) => stageOf(r, words.stage));
   const items = rows.map((r, i) => {
     const quantity = num(r.qty) >= 1 ? num(r.qty) : 1;
     let unitPrice = Math.max(0, num(r.rate));
@@ -242,19 +263,22 @@ function buildOrder(rows, importerId) {
 
   // ── Status
   const done = stages.every((s) => s === 'done');
-  let status = wordsStatus;
+  const stage = ORDER.find((s) => stages.includes(s)); // the item furthest behind
+  let status = words.status;
   if (done) status = 'Completed';
-  else if (has(top.isCompleted)) status = { design: 'Confirmed', production: 'In_Production', service: 'Ready_To_Deliver' }[stages.find((s) => s !== 'done')];
+  else if (!HELD.includes(status) && (has(top.isCompleted) || words.stage !== stage)) status = STATUS_OF[stage];
+  const working = !done && !HELD.includes(status);
 
   const line = (label, v) => has(v) && `${label}: ${text(v)}`;
   const deliveryDate = readDate(rows.map((r) => r.delivery).find(has));
   return {
     date,
+    stage: done ? 'done' : working ? stage : 'held',
     executive: text(top.executive),
     email: text(top.email),
     order: {
       ...(has(top.orderNumber) && { orderNumber: text(top.orderNumber) }),
-      orderType: text(top.orderType) || 'Historical',
+      orderType: text(top.orderType) || (working ? 'retail' : 'Historical'), // 'Historical' orders are locked
       clientSnapshot: {
         name: text(top.client) || text(top.company) || 'Historical Client',
         company: text(top.company), phone: text(top.phone), email: text(top.email),
@@ -266,8 +290,10 @@ function buildOrder(rows, importerId) {
       paymentRecords,
       status,
       designStatus: stages.includes('design') ? 'Pending' : 'Completed',
+      designRequired: working && stage === 'design',
+      ...(working && stage === 'design' && { designRequestedAt: new Date() }),
       // Old orders were checked long ago, so they never join the "to verify" list
-      ...(!['Draft', 'Pending_Approval', 'Cancelled'].includes(status) && { verificationStatus: 'Verified' }),
+      ...(!HELD.includes(status) && { verificationStatus: 'Verified' }),
       notes: ['From an old orders sheet', line('Executive', top.executive), line('Created by', top.createdBy), line('Lead source', top.source),
         line('Other lead source', top.otherSource), line('Service', top.service), line('Status', top.status), line('Remark', top.remark)].filter(Boolean).join('\n'),
     },
@@ -293,6 +319,13 @@ function employeeFinder(users) {
   };
 }
 
+/** Someone has worked on this order in the CRM, so a sheet must not replace it. */
+const workStarted = (order) => order.lineItems.some((i) => {
+  const d = i.designerWorkflow || {};
+  return d.startedAt || (d.statusHistory || []).some((h) => h.changedBy && h.status !== 'Assigned') || (i.serviceFiles || []).length
+    || (i.productionWorkflow?.auditLogs || []).length || (i.serviceWorkflow?.auditLogs || []).length;
+});
+
 const readOrders = (rawRows, importerId) => groupRows(rawRows).map((rows) => buildOrder(rows, importerId));
 
-module.exports = { readOrders, employeeFinder, readDate };
+module.exports = { readOrders, employeeFinder, readDate, workStarted };
