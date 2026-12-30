@@ -7,7 +7,7 @@ export const NOTICE_TEAM_ROLES = ['SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATIO
 export const ISSUE_HANDLER_ROLES = [...NOTICE_FULL_ROLES, ...NOTICE_TEAM_ROLES, 'ACCOUNTS'];
 
 export const canSendNotices = (u) => !isIntern(u) && (isTeamLead(u) || NOTICE_FULL_ROLES.includes(u?.role) || NOTICE_TEAM_ROLES.includes(u?.role));
-export const handlesIssues = (u) => isTeamLead(u) || ISSUE_HANDLER_ROLES.includes(u?.role);
+export const handlesIssues = (u) => !isIntern(u) && (isTeamLead(u) || ISSUE_HANDLER_ROLES.includes(u?.role));
 
 export const STATUS_LOOK = {
   Open: 'bg-gold-50 text-gold-800 ring-gold-200',

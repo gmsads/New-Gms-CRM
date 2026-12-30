@@ -110,6 +110,22 @@ async function joinTeam(manager, department, people, actor) {
   if (!team) await Team.create({ name: `${manager.name}'s team`, department: department || 'Sales', manager: manager._id, members: people, createdBy: actor._id });
 }
 
+/** The manager and everyone above them, nearest first. */
+async function chainOf(boss) {
+  const chain = []; let up = boss;
+  for (let hops = 0; up && hops < 25; hops += 1) { chain.push(up._id); up = up.reportingManager ? await User.findById(up.reportingManager).select('reportingManager').lean() : null; }
+  return chain;
+}
+
+/** After 'Reports to' changes on its own: out of the old manager's team and into the new one's. */
+exports.followManager = async (person, bossId, actor) => {
+  const boss = bossId ? await User.findById(bossId).select('name role position department reportingManager').lean() : null;
+  const keep = [person._id, ...await chainOf(boss)];
+  await Team.updateMany({ isActive: true, manager: { $nin: keep }, members: person._id }, { $pull: { members: person._id } });
+  await Team.updateMany({ isActive: true, manager: { $nin: keep }, teamLeader: person._id }, { $unset: { teamLeader: 1 } });
+  if (boss) await joinTeam(boss, boss.department, [person._id], actor);
+};
+
 async function apply(person, plan, reason, user, req, approval) {
   const { to, boss, reports, branch, kind, team } = plan;
   const was = { role: person.role, position: person.position || null, department: person.department, reportingManager: person.reportingManager || null };
@@ -130,8 +146,7 @@ async function apply(person, plan, reason, user, req, approval) {
   if (runsTeam(person) && reports.length) {
     const ids = reports.map((r) => r._id);
     // The old manager stops seeing them, unless that manager is above the new one.
-    const chain = [person._id]; let up = boss;
-    for (let hops = 0; up && hops < 25; hops += 1) { chain.push(up._id); up = up.reportingManager ? await User.findById(up.reportingManager).select('reportingManager').lean() : null; }
+    const chain = [person._id, ...await chainOf(boss)];
     await Team.updateMany({ isActive: true, manager: { $nin: chain }, members: { $in: ids } }, { $pull: { members: { $in: ids } } });
     await User.updateMany({ _id: { $in: ids } }, { $set: { reportingManager: person._id } });
     await joinTeam(person, person.department, ids, user);

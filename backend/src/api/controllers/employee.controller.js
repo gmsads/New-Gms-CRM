@@ -7,6 +7,7 @@ const { POSITIONS, usesPosition, titleOf } = require('../../domains/hr/positions
 const Notification = require('../../domains/hr/notification.model');
 const { createAuditLog } = require('../../guards/audit.helper');
 const { getManagedUserIds } = require('../../utils/team.helper');
+const { followManager } = require('../../services/promotion.service');
 const { setMonthSales } = require('../../services/targetProgress.service');
 const { dayKey } = require('../../domains/targets/targetDates');
 
@@ -266,6 +267,8 @@ exports.updateEmployee = async (req, res) => {
     if (changedFields.length > 0) {
       employee.lastModifiedBy = req.user._id;
       await employee.save();
+      // Managers' dashboards and order lists read the team, so it follows the reporting line.
+      if (changedFields.includes('reportingManager')) await followManager(employee, employee.reportingManager, req.user);
 
       await createAuditLog({
         action: 'PROFILE_UPDATED', performedBy: req.user,
