@@ -12,6 +12,8 @@ import { Field } from '../finance/components/money';
 import { inputCls } from '../finance/components/moneyUtils';
 import { FormDialog, Notice } from '../people/peopleParts';
 import LeaveForm, { BackForm } from '../people/LeaveForm';
+import DeletePerson from '../people/DeletePerson';
+import { isAdmin } from '../people/peopleUtils';
 
 const ROLES_ALLOWED = ['CEO','COO','BRANCH_HEAD','SALES_EXEC','SALES_MANAGER','FIELD_EXEC','OPERATION_EXEC','OPERATION_MANAGER','PRODUCTION_MANAGER','PRODUCTION_EXEC','DESIGNER','SERVICE_MANAGER','SERVICE_EXEC','IT','ACCOUNTS','AGENT','VENDOR','HR'];
 const DEPTS = ['Sales','Operations','Design & Creative','Field','IT','Accounts','Human Resources','Vendor Management','Management'];
@@ -584,7 +586,7 @@ const IN_TAB = {
 };
 const TABS = [['Active', 'Active'], ['Inactive', 'Inactive'], ['Vendors', 'Vendors and agents'], ['All', 'All']];
 
-const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) => {
+const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp, onDelete, mayDelete, waiting }) => {
   const [expanded, setExpanded] = useState(false);
   const displayEmps = expanded ? employees : employees.slice(0, 4);
   const hasMore = employees.length > 4;
@@ -608,20 +610,21 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
               onClick={() => onEditEmp(emp)}
             >
-              <div className={`h-10 w-10 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm overflow-hidden ${getAvatarColor(emp.name)}`}>
+              <div className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm overflow-hidden ${getAvatarColor(emp.name)}`}>
                 {emp.profileImage ? (
                   <img src={`${BASE_URL}${emp.profileImage}`} alt={emp.name} className="w-full h-full object-cover" onError={(e) => e.target.style.display = 'none'} />
                 ) : (
                   emp.name.split(' ').map(n=>n[0]).join('').slice(0,2)
                 )}
               </div>
-              <div>
-                <p className="text-sm font-bold text-slate-700">{emp.name}</p>
+              <div className="min-w-0">
+                <p className="break-words text-sm font-bold text-slate-700">{emp.name}</p>
                 <p className="text-[11px] font-mono font-semibold text-slate-400 mt-0.5">#{emp.username || emp._id.toString().slice(-6)}</p>
+                {waiting.has(String(emp._id)) && <p className="text-xs font-semibold text-gold-800">Delete: waiting for approval</p>}
                 {emp.noticeUntil && isWorking(emp) && <p className="text-xs font-semibold text-gold-800">Last day {new Date(emp.noticeUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}</p>}
               </div>
             </button>
-            <div className="flex items-center gap-4">
+            <div className="flex shrink-0 items-center gap-3 pl-2">
               <button 
                 onClick={() => onResetPass(emp)} 
                 className="text-slate-300 hover:text-indigo-600 transition-colors" 
@@ -636,6 +639,11 @@ const RoleCard = ({ role, employees, onResetPass, onToggleStatus, onEditEmp }) =
               >
                 <div className={`w-4 h-4 bg-white rounded-full transition-transform shadow-sm ${isWorking(emp) ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
+              {mayDelete(emp) && (
+                <button type="button" onClick={() => onDelete(emp)} aria-label={`Delete ${emp.name}`} title="Delete" className="-m-2 grid h-9 w-9 place-items-center rounded-full text-slate-400 transition-colors hover:bg-stop-50 hover:text-stop-700">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -665,6 +673,11 @@ const HREmployees = ({ employees = [], onRefresh }) => {
   const [settingsModal, setSettingsModal] = useState(null);
 
   const [statusChangeEmp, setStatusChangeEmp] = useState(null);
+  const [deleteEmp, setDeleteEmp] = useState(null);
+  const requests = useApi('/employee-removals');
+  const waiting = new Set((requests.data?.data?.waiting || []).map((r) => String(r.person.id)));
+  // HR cannot delete Admin, CEO or MD logins, and nobody deletes themselves.
+  const mayDelete = (emp) => String(emp._id) !== String(user?._id) && !waiting.has(String(emp._id)) && (isAdmin(user) || !['ADMIN', 'MD_CEO', 'CEO', 'MD'].includes(emp.role));
 
   const { data: settingsData } = useApi('/settings');
   const uniqueRoles = settingsData?.roles || ROLES_ALLOWED;
@@ -759,6 +772,9 @@ const HREmployees = ({ employees = [], onRefresh }) => {
                 onResetPass={setResetEmp}
                 onToggleStatus={handleToggleClick}
                 onEditEmp={openPerson}
+                onDelete={setDeleteEmp}
+                mayDelete={mayDelete}
+                waiting={waiting}
               />
             ))}
           </div>
@@ -771,6 +787,7 @@ const HREmployees = ({ employees = [], onRefresh }) => {
       {statusChangeEmp && isWorking(statusChangeEmp) && (isVendor(statusChangeEmp)
         ? <VendorOffForm emp={statusChangeEmp} onClose={() => setStatusChangeEmp(null)} onSubmit={switchVendorOff} />
         : <LeaveForm token={user?.token} person={statusChangeEmp} way="now" onClose={() => setStatusChangeEmp(null)} onDone={statusDone} />)}
+      {deleteEmp && <DeletePerson user={user} person={deleteEmp} onClose={() => setDeleteEmp(null)} onDone={(text) => { setSaid(text); setDeleteEmp(null); requests.refetch(); onRefresh(); }} />}
       {settingsModal && <SettingsModal open={true} onClose={() => setSettingsModal(null)} type={settingsModal} />}
     </div>
   );

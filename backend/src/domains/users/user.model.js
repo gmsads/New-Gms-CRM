@@ -105,6 +105,10 @@ const userSchema = new mongoose.Schema(
     exitDate: { type: Date },
     noticeUntil: { type: Date }, // serving notice: last working day. No new work is given automatically.
     exitReason: { type: String },
+    // Deleted by Admin: login off and out of the staff lists. Not isDeleted, which would blank the name on old records.
+    removedAt: { type: Date },
+    removedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    removeReason: { type: String },
     exitType: {
       type: String,
       enum: ['RESIGNED', 'TERMINATED', 'RETIRED', 'CONTRACT_ENDED'],

@@ -11,12 +11,12 @@ exports.getDashboardStats = async (req, res) => {
   try {
     const now = Date.now();
     const [totalEmployees, activeEmployees, exitsLastYear, openJobs, newCandidates, newJoinees, pendingLeaves] = await Promise.all([
-      User.countDocuments(STAFF),
+      User.countDocuments({ ...STAFF, removedAt: null }),
       User.countDocuments({ ...STAFF, status: { $in: ['ACTIVE', 'PROBATION'] } }),
       User.countDocuments({ ...STAFF, exitDate: { $gte: new Date(now - 365 * DAY) } }),
       JobOpening.countDocuments({ status: 'OPEN' }),
       Candidate.countDocuments({ status: 'APPLIED' }),
-      User.countDocuments({ ...STAFF, dateOfJoining: { $gte: new Date(now - 30 * DAY) } }),
+      User.countDocuments({ ...STAFF, removedAt: null, dateOfJoining: { $gte: new Date(now - 30 * DAY) } }),
       Leave.countDocuments({ status: 'PENDING' }),
     ]);
 

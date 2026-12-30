@@ -378,6 +378,16 @@ export const inboxApi = {
     return res.blob();
   },
 };
+// HR asks to delete an employee; Admin, CEO, MD or the branch head decides.
+export const employeeDeleteApi = {
+  count:   (token)                   => api.get('/employee-removals/count', token),
+  ask:     (employee, reason, token) => api.post('/employee-removals', { employee, reason }, token),
+  approve: (id, note, token)         => api.post(`/employee-removals/${id}/approve`, { note }, token),
+  reject:  (id, note, token)         => api.post(`/employee-removals/${id}/reject`, { note }, token),
+  cancel:  (id, note, token)         => api.post(`/employee-removals/${id}/cancel`, {}, token),
+  restore: (employee, token)         => api.post(`/employee-removals/restore/${employee}`, {}, token),
+};
+
 export const vendorApprovalApi = {
   count:  (token) => api.get('/vendor-approvals/count', token),
   queue:  (token) => api.get('/vendor-approvals/queue', token),

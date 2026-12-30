@@ -23,7 +23,8 @@ const notifyAdmins = async (type, title, message, relatedEntity) => {
 exports.getEmployees = async (req, res) => {
   try {
     const { status, role, department, search, reportingManager, page = 1, limit = 1000 } = req.query;
-    const filter = {};
+    // Deleted people are left out, unless HR or Admin asks for them.
+    const filter = { removedAt: req.query.removed === 'true' && ['HR', 'ADMIN', 'MD_CEO'].includes(req.user.role) ? { $ne: null } : null };
     if (status) filter.status = status;
     if (role) filter.role = role;
     if (department) filter.department = department;
@@ -44,11 +45,12 @@ exports.getEmployees = async (req, res) => {
       query = query.select('_id name email role department status').sort('name');
     } else {
       // Sales managers and branch heads get the directory, not HR files (ID documents, family contacts).
-      const hrFields = ['HR', 'ADMIN', 'MD_CEO'].includes(req.user.role) ? '' : ' -documents -parentGuardianName -parentGuardianContact -inactiveRemark -exitReason';
+      const hrFields = ['HR', 'ADMIN', 'MD_CEO'].includes(req.user.role) ? '' : ' -documents -parentGuardianName -parentGuardianContact -inactiveRemark -exitReason -removeReason';
       query = query.select('-password -aadhaarNumber -currentSalary -passwordResetToken' + hrFields)
         .populate('createdBy', 'name role')
         .populate('approvedBy', 'name role')
         .populate('reportingManager', 'name role')
+        .populate('removedBy', 'name')
         .sort('-createdAt');
     }
     let [employees, total] = await Promise.all([
@@ -140,6 +142,7 @@ exports.createEmployee = async (req, res) => {
     const existing = await User.findOne({ $or: [{ email }, { phone }] });
     if (existing) {
       const field = existing.email === email ? 'email' : 'phone';
+      if (existing.removedAt) return res.status(409).json({ message: `This ${field} belongs to ${existing.name}, who was deleted. An Admin can bring them back from Inactive Employees, under Deleted.` });
       return res.status(409).json({ message: `An employee with this ${field} already exists.` });
     }
 
@@ -210,6 +213,7 @@ exports.updateEmployee = async (req, res) => {
     const employee = await User.findById(req.params.id);
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
     if (!guardPrivilegedTarget(req, res, employee)) return;
+    if (employee.removedAt) return res.status(409).json({ message: `${employee.name} is deleted. An Admin has to bring them back first.` });
 
     // 1. Process standard profile updates
     const allowedUpdates = [
@@ -350,19 +354,8 @@ exports.changeStatus = async (req, res) => {
 // ── DELETE /api/employees/:id (soft delete — Admin only) ─────────
 exports.deleteEmployee = async (req, res) => {
   try {
-    const employee = await User.findById(req.params.id);
-    if (!employee) return res.status(404).json({ message: 'Employee not found' });
-
-    const reason = req.body?.reason || 'Permanently deactivated by Admin';
-    const r = await staffExit.changeStatus(employee, { status: 'INACTIVE', reason, lastDay: istKey(new Date()) }, req.user);
-
-    await createAuditLog({
-      action: 'EMPLOYEE_DEACTIVATED', performedBy: req.user,
-      targetEmployee: employee, previousValue: { status: r.before },
-      newValue: { status: 'INACTIVE', workMoved: r.moved }, req, notes: reason,
-    });
-
-    res.json({ message: 'Employee deactivated (soft deleted).', moved: r.moved, manager: r.manager || null, problem: r.problem });
+    const r = await require('../../services/employeeRemoval.service').ask({ employee: req.params.id, reason: req.body?.reason || 'Deleted by Admin' }, req.user, req);
+    res.json({ message: 'Employee deleted.', ...r });
   } catch (err) {
     res.status(err.statusCode || 500).json({ message: err.message });
   }
@@ -377,6 +370,7 @@ exports.resetEmployeePassword = async (req, res) => {
 
     // Restrict HR from resetting Admin/MD_CEO/CEO/MD passwords
     if (!guardPrivilegedTarget(req, res, employee)) return;
+    if (employee.removedAt) return res.status(409).json({ message: `${employee.name} is deleted. An Admin has to bring them back first.` });
 
     const tempPassword          = newTempPassword();
     employee.password           = tempPassword;

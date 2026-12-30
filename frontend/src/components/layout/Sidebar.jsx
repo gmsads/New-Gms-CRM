@@ -4,14 +4,14 @@ import {
   LayoutDashboard, Users, Megaphone, CheckSquare, Settings,
   PieChart, Sunrise, ClipboardList, Navigation, Briefcase, FileText, Palette, Truck, Server, X, ShieldCheck,
   Clock, ShoppingCart, Calendar, IndianRupee, BarChart2, Search, AlertCircle, CheckCircle,
-  ChevronDown, ChevronRight, UserPlus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
+  ChevronDown, ChevronRight, UserPlus, UserMinus, Quote, Package, Target, Bell, Eye, LifeBuoy, Inbox,
   Image as ImageIcon, ArrowRightLeft, Crown, MapPin, Activity, PhoneCall, Zap, Link2, Building2, Landmark, Printer, Wrench, BookOpen,
   MessageCircle, Wallet, Laptop, DoorOpen,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import useDesignRole from '../../modules/design/useDesignRole';
-import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, clientUpdatesApi, inboxApi } from '../../services/api';
+import api, { orderApi, appointmentApi, approvalApi, paymentApi, analyticsApi, vendorApprovalApi, employeeDeleteApi, clientUpdatesApi, inboxApi } from '../../services/api';
 import { canSendNotices, handlesIssues } from '../../modules/support/supportRoles';
 
 export const getRoleDashboardPath = (role) => {
@@ -72,6 +72,7 @@ const menuConfig = [
   { title: 'Design Assets',    icon: Palette,         path: '/design',    roles: ['ADMIN','DESIGNER','OPERATION_EXEC'] },
   { title: 'Design Team',      icon: Users,           path: '/design/assign', roles: ['CEO','COO','BRANCH_HEAD','OPERATION_MANAGER'] },
   { title: 'Vendor Approvals', icon: ShieldCheck,     path: '/vendor-approvals', roles: ['CEO','COO','BRANCH_HEAD'] },
+  { title: 'Employee Deletes', icon: UserMinus,       path: '/employee-deletes', roles: ['BRANCH_HEAD'] },
   { title: 'Tasks',            icon: CheckSquare,     path: '/tasks',     roles: ['ALL'] },
   { title: 'My Leaves',        icon: Calendar,        path: '/leaves',    roles: ['ALL'] },
   { 
@@ -83,6 +84,7 @@ const menuConfig = [
       { title: 'Dashboard',   path: '/hr/dashboard',   icon: LayoutDashboard },
       { title: 'Employees',   path: '/hr/employees',   icon: Users },
       { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
+      { title: 'Employee Deletes', path: '/employee-deletes', icon: UserMinus },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Letters',     path: '/hr/documents',   icon: FileText },
       { title: 'Company Items', path: '/hr/assets',    icon: Laptop },
@@ -261,6 +263,7 @@ const adminMenuConfig = [
     subItems: [
       { title: 'Employees', path: '/hr/employees', icon: Users },
       { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
+      { title: 'Employee Deletes', path: '/employee-deletes', icon: UserMinus },
       { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
       { title: 'Attendance', path: '/attendance', icon: Clock },
       { title: 'Branches', path: '/attendance/branches', icon: MapPin },
@@ -453,6 +456,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
   const [approvalCount, setApprovalCount] = useState(0);            // orders + leaves waiting
   const [advanceApprovalCount, setAdvanceApprovalCount] = useState(0); // orders only (advance payment)
   const [vendorApprovalCount, setVendorApprovalCount] = useState(0);   // vendors + vehicles added by the service team
+  const [deleteCount, setDeleteCount] = useState(0);   // HR's requests to delete an employee
   const [issueCount, setIssueCount] = useState(0);
   useEffect(() => {
     if (!user?.token || !handlesIssues(user.role)) return undefined;
@@ -504,6 +508,10 @@ const Sidebar = ({ isOpen, setOpen }) => {
       // ── Vendors and vehicles waiting for approval
       if (['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD'].includes(user.role)) {
         vendorApprovalApi.count(token).then(res => setVendorApprovalCount(res.data?.total || 0)).catch(console.error);
+      }
+
+      if (['ADMIN', 'MD_CEO', 'BRANCH_HEAD'].includes(user.role)) {
+        employeeDeleteApi.count(token).then(res => setDeleteCount(res.data || 0)).catch(console.error);
       }
 
       // ── Pending Payments (Accountant dashboard badge)
@@ -805,6 +813,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Dashboard', path: '/hr/dashboard', icon: LayoutDashboard },
     { title: 'Employees', path: '/hr/employees', icon: Users },
     { title: 'Inactive Employees', path: '/hr/inactive', icon: Users },
+    { title: 'Employee Deletes', path: '/employee-deletes', icon: UserMinus },
     { title: 'Recruitment', path: '/hr/recruitment', icon: UserPlus },
     { title: 'Letters', path: '/hr/documents', icon: FileText },
     { title: 'Company Items', path: '/hr/assets', icon: Laptop },
@@ -978,6 +987,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           'Advance Payment Approvals': advanceApprovalCount,
           'Order Verification': orderVerificationCount,
           'Vendor Approvals': vendorApprovalCount,
+          'Employee Deletes': deleteCount,
         };
         const put = (items) => items.map((it) => (it.subItems?.length
           ? { ...it, subItems: put(it.subItems) }
@@ -1007,6 +1017,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
           if (item.title === 'Approvals') return { ...item, badge: approvalCount > 0 ? approvalCount.toString() : null };
           if (item.title === 'Appointments') return { ...item, badge: appointmentCount > 0 ? appointmentCount.toString() : null };
           if (item.title === 'Vendor Approvals') return { ...item, badge: vendorApprovalCount > 0 ? String(vendorApprovalCount) : null };
+          if (item.title === 'Employee Deletes') return { ...item, badge: deleteCount > 0 ? String(deleteCount) : null };
           return item;
         });
 

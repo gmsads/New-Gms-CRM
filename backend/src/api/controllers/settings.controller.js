@@ -7,7 +7,10 @@ const DEFAULT_DEPTS = ['Sales','Operations','Design & Creative','Field','IT','Ac
 const getSettings = async () => {
   let settings = await Settings.findOne({ type: 'GLOBAL' });
   if (!settings) {
-    settings = await Settings.create({ type: 'GLOBAL', roles: DEFAULT_ROLES, departments: DEFAULT_DEPTS });
+    try { settings = await Settings.create({ type: 'GLOBAL', roles: DEFAULT_ROLES, departments: DEFAULT_DEPTS }); } catch (err) {
+      if (err.code !== 11000) throw err; // another request created it at the same moment
+      settings = await Settings.findOne({ type: 'GLOBAL' });
+    }
   }
   return settings;
 };

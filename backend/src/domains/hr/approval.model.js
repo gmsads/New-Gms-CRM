@@ -17,6 +17,7 @@ const approvalSchema = new mongoose.Schema(
         'SALARY_CHANGE',
         'REACTIVATION',
         'DOCUMENT_VERIFICATION',
+        'EMPLOYEE_DELETE',
         'ATTENDANCE_EDIT_OLD', // editing attendance >2 days ago
       ],
       required: true,
@@ -46,7 +47,7 @@ const approvalSchema = new mongoose.Schema(
     // ── Approval state ────────────────────────────────────
     status: {
       type: String,
-      enum: ['PENDING', 'APPROVED', 'REJECTED', 'REVISED'],
+      enum: ['PENDING', 'APPROVED', 'REJECTED', 'REVISED', 'CANCELLED'],
       default: 'PENDING',
     },
 
@@ -80,5 +81,7 @@ approvalSchema.index({ status: 1, type: 1 });
 approvalSchema.index({ initiatedBy: 1 });
 approvalSchema.index({ targetEmployee: 1 });
 approvalSchema.index({ createdAt: -1 });
+// One waiting delete request per person.
+approvalSchema.index({ targetEmployee: 1, type: 1 }, { unique: true, name: 'one_waiting_delete', partialFilterExpression: { type: 'EMPLOYEE_DELETE', status: 'PENDING' } });
 
 module.exports = mongoose.model('Approval', approvalSchema);

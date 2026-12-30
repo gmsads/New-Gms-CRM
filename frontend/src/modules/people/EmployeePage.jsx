@@ -12,6 +12,7 @@ import { AssetForm, TakeBackForm } from './assetForms';
 import { LetterList, LetterMaker } from './letterParts';
 import LeaveForm, { BackForm } from './LeaveForm';
 import WorkOf from './WorkOf';
+import DeletePerson from './DeletePerson';
 import { ASSET_ACTION, CHARGE, EXIT, isAdmin, isWorking, niceDay, plural, roleName, rs } from './peopleUtils';
 
 const PRIVILEGED = ['ADMIN', 'MD_CEO', 'CEO', 'MD'];
@@ -98,9 +99,9 @@ export default function EmployeePage({ employees = [], onRefresh }) {
   const mayChange = e && (isAdmin(user) || !PRIVILEGED.includes(e.role)) && e.role !== 'VENDOR';
   const tabs = [['overview', 'Overview'], ...(d?.work ? [['work', 'Work']] : []), ['time', 'Attendance and leave'], ['pay', 'Pay'], ['items', 'Items'], ['papers', 'Documents'], ['log', 'History']];
   const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'overview';
-  const gone = e?.isDeleted;
+  const gone = e?.isDeleted || !!e?.removedAt;
   const working = isWorking(e) && !gone;
-  const status = gone ? ['Removed', 'stop'] : d?.exit?.status === 'NOTICE' && working ? [`On notice until ${niceDay(d.exit.lastDay)}`, 'gold'] : STATUS[e?.status] || [words(e?.status), 'plain'];
+  const status = gone ? ['Deleted', 'stop'] : d?.exit?.status === 'NOTICE' && working ? [`On notice until ${niceDay(d.exit.lastDay)}`, 'gold'] : STATUS[e?.status] || [words(e?.status), 'plain'];
   const inExit = d?.exit && ['NOTICE', 'LEFT', 'CLOSED'].includes(d.exit.status) && (d.exit.status === 'NOTICE' || !working);
 
   return (
@@ -117,8 +118,11 @@ export default function EmployeePage({ employees = [], onRefresh }) {
                   {inExit && <Link to={`/hr/exit/${id}`} className={`${btnQuiet} h-11`}>{EXIT[d.exit.status][0]}: open exit</Link>}
                   {!inExit && working && String(id) !== String(user?._id) && <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('leave')}>Leaving or away</button>}
                   {!gone && !working && <button type="button" className={`${btnQuiet} h-11`} onClick={() => setOpen('back')}>Make active again</button>}
+                  {!gone && !d.removal && String(id) !== String(user?._id) && <button type="button" className={`${btnQuiet} h-11 text-stop-700`} onClick={() => setOpen('delete')}>{isAdmin(user) ? 'Delete employee' : 'Ask to delete'}</button>}
                 </div>
               )}
+              {!gone && d.removal && <p className="mt-3 rounded-2xl bg-gold-50 px-4 py-3 text-sm text-gold-900">{d.removal.by || 'HR'} asked to delete this employee on {niceDay(d.removal.at)}. <Link to="/employee-deletes" className="font-semibold underline">Open the request</Link></p>}
+              {e.removedAt && <p className="mt-3 rounded-2xl bg-stop-50 px-4 py-3 text-sm text-stop-800">Deleted on {niceDay(e.removedAt)}{e.removeReason ? `. Reason: ${e.removeReason}` : ''}. {isAdmin(user) ? <Link to="/hr/inactive?status=DELETED" className="font-semibold underline">Bring them back</Link> : 'Only an Admin can bring them back.'}</p>}
             </Panel>
             <Tabs label="Show" value={tab} options={tabs} onChange={(t) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true })} />
             {tab === 'overview' && <Overview d={d} e={e} />}
@@ -148,6 +152,7 @@ export default function EmployeePage({ employees = [], onRefresh }) {
       </Loaded>
       {open === 'edit' && <EditEmployeeModal emp={{ ...e, documents: d.uploads.map((u) => u.url) }} employees={employees} uniqueRoles={lists?.roles} uniqueDepts={lists?.departments} onClose={() => setOpen('')} onRefresh={() => again('Details saved.')} />}
       {open === 'leave' && <LeaveForm token={token} person={e} onClose={() => setOpen('')} onDone={(m) => again(m)} />}
+      {open === 'delete' && <DeletePerson user={user} person={e} onClose={() => setOpen('')} onDone={again} />}
       {open === 'letter' && <LetterMaker token={token} person={e} onClose={() => setOpen('')} onDone={(l) => again(`${l.title} made. It is under Documents.`)} />}
       {open === 'give' && <AssetForm token={token} person={{ id, name: e.name }} onClose={() => setOpen('')} onDone={() => again('Company item given.')} />}
       {open === 'back' && <BackForm token={token} person={e} onClose={() => setOpen('')} onDone={again} />}

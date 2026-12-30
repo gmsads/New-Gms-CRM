@@ -60,6 +60,7 @@ async function openExit(person, set, user) {
 exports.changeStatus = async (person, b, user) => {
   const { status } = b;
   if (!['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PROBATION'].includes(status)) throw fail('Invalid status value.');
+  if (person.removedAt) throw fail(`${person.name} is deleted. An Admin has to bring them back first.`, 409);
   const off = !WORKING.includes(status);
   if (off && String(person._id) === String(user._id)) throw fail('You cannot switch off your own login.');
   if (off && ['ADMIN', 'MD_CEO', 'CEO', 'MD'].includes(person.role) && WORKING.includes(person.status)

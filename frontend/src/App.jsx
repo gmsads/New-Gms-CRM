@@ -73,6 +73,7 @@ const RevenueReport = React.lazy(() => import('./modules/review/OrderReports').t
 const WorkflowReport = React.lazy(() => import('./modules/review/OrderReports').then(m => ({ default: m.WorkflowReport })));
 const AuditScreen = React.lazy(() => import('./modules/review/AuditScreen'));
 const HandoverPage = React.lazy(() => import('./modules/people/HandoverPage'));
+const EmployeeDeletes = React.lazy(() => import('./modules/people/EmployeeDeletes'));
 const InactiveEmployees = React.lazy(() => import('./modules/review/InactiveEmployees'));
 
 // Tele CRM Pages
@@ -241,6 +242,7 @@ const AppRoutes = () => {
           <Route path="analytics"   element={guard(<Analytics />, ['SALES_MANAGER','SR_SALES_MANAGER','OPERATION_MANAGER'], ['REPORTS_ACCESS'])} />
           <Route path="inbox" element={guard(<ErrorBoundary><Inbox /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'SALES_EXEC', 'SR_SALES_EXEC', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
           <Route path="client-updates" element={guard(<ErrorBoundary><ClientUpdates /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'OPERATION_MANAGER', 'PRODUCTION_MANAGER', 'SERVICE_MANAGER'])} />
+          <Route path="employee-deletes" element={guard(<ErrorBoundary><EmployeeDeletes /></ErrorBoundary>, ['HR', 'CEO', 'MD', 'BRANCH_HEAD'])} />
           <Route path="vendor-approvals" element={guard(<ErrorBoundary><VendorApprovals /></ErrorBoundary>, ['CEO', 'MD', 'COO', 'BRANCH_HEAD'])} />
           <Route path="vendors/*"   element={<VendorLayout />} />
           <Route path="it"          element={guard(<IT />, ['IT'])} />
