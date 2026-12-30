@@ -139,7 +139,7 @@ export default function OwnerDailyReport() {
 
   const steps = p ? [
     { label: 'New leads', value: num(p.leads), note: null },
-    { label: 'Calls made', value: num(p.calls.total), note: `${num(p.calls.connected)} connected, ${num(p.calls.talkMinutes)} min talk` },
+    { label: 'Calls made', value: num(p.calls.total), note: `${num(p.calls.connected)} connected${p.calls.talkMinutes ? `, ${num(p.calls.talkMinutes)} min talk` : ''}` },
     { label: 'New prospects', value: num(p.prospects.count), note: `${num(p.prospects.hot)} hot` },
     { label: 'Meetings', value: num(p.appointments.total), note: `${num(p.appointments.met)} met, ${num(p.appointments.won)} won, ${num(p.appointments.cancelled)} cancelled` },
     { label: 'Quotations sent', value: num(p.quotations.count), note: inr(p.quotations.value) },

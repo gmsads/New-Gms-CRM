@@ -18,7 +18,8 @@ const CONNECTED_IF = { $and: [
   { $eq: ['$callStatus', 'Connected'] },
   { $or: [{ $in: [{ $ifNull: ['$timeSource', ''] }, [...MEASURED, 'none']] }, { $gte: [{ $ifNull: ['$durationSeconds', 0] }, OLD_CONNECTED_SECONDS] }] },
 ] };
-const TALK = { $cond: [{ $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] }, { $ifNull: ['$durationSeconds', 0] }, 0] };
+const IS_TIMED = { $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] };
+const TALK = { $cond: [IS_TIMED, { $ifNull: ['$durationSeconds', 0] }, 0] };
 
 const measured = (c) => MEASURED.includes(c.timeSource);
 const connected = (c) => c.callStatus === 'Connected' && (measured(c) || c.timeSource === 'none' || (c.durationSeconds || 0) >= OLD_CONNECTED_SECONDS);
@@ -37,4 +38,4 @@ function tenDigits(v) {
 }
 const isMobile = (d) => /^[6-9]\d{9}$/.test(d);
 
-module.exports = { MEASURED, MADE, CONNECTED_IF, TALK, measured, connected, talk, tenDigits, isMobile };
+module.exports = { MEASURED, MADE, CONNECTED_IF, IS_TIMED, TALK, measured, connected, talk, tenDigits, isMobile };

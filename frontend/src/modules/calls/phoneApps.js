@@ -16,6 +16,12 @@ export function useTouchScreen() {
 /** Only Android lets a web page open a chosen calling app. */
 export const canPickApp = () => /Android/i.test(navigator.userAgent);
 
+const APP = 'gms_call_app';
+export const APPS = { phone: 'Phone', truecaller: 'Truecaller' };
+/** The calling app this person always uses on this phone, or '' to be asked each time. */
+export const savedApp = () => { try { const a = localStorage.getItem(APP); return APPS[a] ? a : ''; } catch { return ''; } };
+export const saveApp = (a) => { try { if (a) localStorage.setItem(APP, a); else localStorage.removeItem(APP); } catch { /* private window */ } };
+
 /** Opens the phone's own call screen with the number filled in. A web page is not allowed to press Call there. */
 export function openPhone(ten, app = 'phone') {
   const n = /^\d{10}$/.test(ten) ? `+91${ten}` : ten;

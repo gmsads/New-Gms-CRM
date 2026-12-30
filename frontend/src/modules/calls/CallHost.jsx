@@ -8,7 +8,7 @@ import { clock, showPhone } from './callFormat';
 import AfterCall from './AfterCall';
 import { Box, main } from './CallBox';
 import Dialpad from './Dialpad';
-import { canPickApp, openPhone } from './phoneApps';
+import { APPS, canPickApp, openPhone, saveApp, savedApp } from './phoneApps';
 
 const KEEP = 'gms_call'; // a reload during a call must not lose it. Ids only, no names or numbers.
 const keep = (v) => { try { if (v) sessionStorage.setItem(KEEP, JSON.stringify(v)); else sessionStorage.removeItem(KEEP); } catch { /* private window */ } };
@@ -22,6 +22,7 @@ export default function CallHost() {
   // stage: starting | choose | live | unsaved | after | failed
   const [now, setNow] = useState(null);
   const [list, setList] = useState(null); // { leads, at }
+  const [always, setAlways] = useState(false); // use the same calling app from now on
   const [secs, setSecs] = useState(0);
   const busy = useRef(false); // a call is going on, or its result is not saved yet
 
@@ -69,6 +70,7 @@ export default function CallHost() {
       }
     }
     // Nothing is called yet, so dialling another number may still replace this one.
+    if (canPickApp() && savedApp()) { await callOwnPhone({ phone, name, lead }, savedApp()); return; }
     if (canPickApp()) { busy.current = false; setNow({ stage: 'choose', phone, name, lead }); return; }
     await callOwnPhone({ phone, name, lead });
   }, [refresh, token, callOwnPhone]);
@@ -152,9 +154,10 @@ export default function CallHost() {
       {now?.stage === 'choose' && (
         <Box icon={Phone} title={`Call ${name}`} text="Call with" onClose={() => setNow(null)}>
           <div className="mt-3 flex gap-2">
-            <button type="button" onClick={() => callOwnPhone(now, 'phone')} className={`${main} bg-go-600 text-white hover:bg-go-700`}>Phone</button>
-            <button type="button" onClick={() => callOwnPhone(now, 'truecaller')} className={`${main} bg-ink-600 text-white hover:bg-ink-700`}>Truecaller</button>
+            {Object.entries(APPS).map(([app, label]) => <button key={app} type="button" onClick={() => { if (always) saveApp(app); callOwnPhone(now, app); }} className={`${main} text-white ${app === 'phone' ? 'bg-go-600 hover:bg-go-700' : 'bg-ink-600 hover:bg-ink-700'}`}>{label}</button>)}
           </div>
+          <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-ink-900"><input type="checkbox" className="h-5 w-5 accent-ink-600" checked={always} onChange={(e) => setAlways(e.target.checked)} />Always use the one I pick</label>
+          <p className="text-sm text-paper-600">Press Call on the next screen. After the call, come back here to save the result.</p>
         </Box>
       )}
       {now?.stage === 'live' && (

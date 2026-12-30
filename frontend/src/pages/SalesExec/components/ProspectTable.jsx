@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { prospectApi } from '../../../services/api';
+import { openCall } from '../../../modules/calls/openCall';
 // No mock data — real data comes via props from API
 
 
@@ -361,7 +362,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
                 <td className="px-4 py-3 whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     {/* Call & WhatsApp */}
-                    <button onClick={() => window.location.href = `tel:${p.phone}`} title="Call Prospect" className="h-7 w-7 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors shadow-sm">
+                    <button onClick={() => openCall({ phone: p.phone, name: p.contactPerson || p.companyName })} title="Call Prospect" className="h-7 w-7 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors shadow-sm">
                       <Phone className="h-3.5 w-3.5 text-blue-700" />
                     </button>
                     <button onClick={() => window.open(`https://wa.me/${p.phone?.replace(/\\D/g, '')}`, '_blank')} title="WhatsApp Prospect" className="h-7 w-7 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors shadow-sm">
@@ -512,7 +513,7 @@ export const ProspectTable = ({ prospects = [], sortByFollowUp = false, onWhatsA
 
                 <div className="p-3 border-t border-slate-100 bg-white flex flex-wrap gap-2 justify-between items-center">
                   <div className="flex gap-2">
-                    <button onClick={() => window.location.href = `tel:${p.phone}`} className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors">
+                    <button onClick={() => openCall({ phone: p.phone, name: p.contactPerson || p.companyName })} aria-label="Call" className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 flex items-center justify-center transition-colors">
                       <Phone className="h-4 w-4 text-blue-700" />
                     </button>
                     <button onClick={() => window.open(`https://wa.me/${p.phone?.replace(/\D/g, '')}`, '_blank')} className="h-8 w-8 rounded-full bg-emerald-50 hover:bg-emerald-100 flex items-center justify-center transition-colors">

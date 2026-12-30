@@ -6,7 +6,7 @@ const LeadFollowup = require('../models/leadFollowup.model');
 const LeadActivity = require('../models/leadActivity.model');
 const Order = require('../../orders/order.model');
 const mongoose = require('mongoose');
-const { MADE, CONNECTED_IF, TALK, connected: isConnected, talk: talkOf, measured } = require('./callRules');
+const { MADE, CONNECTED_IF, IS_TIMED, TALK, connected: isConnected, talk: talkOf, measured } = require('./callRules');
 
 // Average over the calls somebody measured. The others would only pull it down.
 const averageTalk = (calls) => { const t = calls.filter((c) => measured(c) && isConnected(c)); return t.length ? Math.round(t.reduce((s, c) => s + talkOf(c), 0) / t.length) : 0; };
@@ -467,6 +467,7 @@ class AnalyticsService {
       pending,
       totalCallingTime,
       averageCallDuration,
+      timedCalls: calls.filter(measured).length, // 0: nobody measured any call, so the two times above mean nothing
       productivity
     };
 
@@ -512,8 +513,9 @@ class AnalyticsService {
           clientName: { $ifNull: [{ $cond: ['$nameHidden', null, '$leadInfo.contactPerson'] }, { $ifNull: [{ $cond: ['$nameHidden', null, '$contactName'] }, 'N/A'] }] },
           mobileNumber: { $ifNull: ['$calleePhone', { $ifNull: ['$leadInfo.phone', 'N/A'] }] },
           callStartTime: { $ifNull: ['$callStartTime', '$createdAt'] },
-          callEndTime: { $ifNull: ['$endTime', '$createdAt'] },
-          duration: TALK,
+          // A call from someone's own phone is not timed, so it has no end time and no duration.
+          callEndTime: { $cond: [IS_TIMED, { $ifNull: ['$endTime', null] }, null] },
+          duration: { $cond: [IS_TIMED, TALK, null] },
           disposition: { $ifNull: ['$businessDisposition', { $ifNull: ['$callStatus', 'Unknown'] }] },
           remarks: { $ifNull: ['$remarks', ''] }
         }
