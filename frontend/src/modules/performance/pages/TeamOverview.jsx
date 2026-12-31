@@ -28,7 +28,7 @@ const cellColor = (f) => (!f?.applies ? '#EEF0F5' : f.score >= 90 ? '#23935F' : 
 
 function TargetBar({ r }) {
   if (!r.target) return <span className="text-xs text-paper-400">No target</span>;
-  const pct = Math.min(100, (r.sales / r.target) * 100);
+  const pct = Math.min(100, r.targetPercent || 0);
   const pace = Math.min(100, ((r.pace?.value || 0) / r.target) * 100);
   const ahead = (r.pace?.aheadBy || 0) >= 0;
   return (
@@ -107,9 +107,10 @@ export default function TeamOverview({ rows, loading, error, truncated, onPick, 
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Team at a glance */}
-      <section className="relative overflow-hidden rounded-[28px] bg-ink-950 text-white p-5 sm:p-7" aria-label="Team summary">
+      <section className="relative overflow-hidden rounded-[28px] bg-ink-950 text-white p-5 sm:p-7" aria-label="Team summary" aria-busy={loading}>
+        {loading && <p role="status" className="relative mb-4 text-sm font-semibold text-gold-200">Updating the figures…</p>}
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-30 blur-3xl" style={{ background: 'radial-gradient(circle, #1479C2, transparent 70%)' }} />
-        <div className="relative grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center">
+        <div className={`relative grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center ${loading ? 'opacity-30' : ''}`}>
           <div className="flex items-center gap-5">
             <div>
               <div className="text-sm text-ink-200">Team score</div>
@@ -147,7 +148,7 @@ export default function TeamOverview({ rows, loading, error, truncated, onPick, 
             </div>
           </div>
         </div>
-        {behind > 0 && <div className="relative mt-5 text-sm text-ink-100">{behind} of {shown.filter((r) => r.target).length} people with a target are behind pace.</div>}
+        {behind > 0 && !loading && <div className="relative mt-5 text-sm text-ink-100">{behind} of {shown.filter((r) => r.target).length} people with a target are behind pace.</div>}
       </section>
 
       {renderYear?.(g)}
@@ -175,7 +176,7 @@ export default function TeamOverview({ rows, loading, error, truncated, onPick, 
       )}
 
       {/* Ranking */}
-      <section className="rounded-3xl bg-white ring-1 ring-paper-200" aria-labelledby="rank-h">
+      <section className={`rounded-3xl bg-white ring-1 ring-paper-200 ${loading ? 'opacity-40' : ''}`} aria-labelledby="rank-h">
         <div className="flex flex-col gap-3 p-5 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 id="rank-h" className="font-display text-lg font-bold text-ink-950">Ranking</h2>
           <div className="flex flex-wrap items-center gap-2">

@@ -108,7 +108,7 @@ export const TYPE_GROUPS = [
 const SUMMED = ['target', 'achieved', 'value', 'orders', 'received', 'due', 'settled', 'prospects', 'calls', 'messages'];
 /**
  * Adds up month figures. `toTarget` holds the sales of cells that have a target, so a percentage
- * never counts sales of people who were not given one.
+ * never counts sales of people, or of months, without one.
  */
 export function addUp(cells) {
   const out = { types: {}, toTarget: 0 };
@@ -124,5 +124,7 @@ export function addUp(cells) {
   out.percent = out.target > 0 ? (out.toTarget / out.target) * 100 : null;
   return out;
 }
+/** What to show beside a target: the sales measured against it, so it always matches the percentage. */
+export const reached = (x) => (x.target ? x.toTarget : x.achieved);
 /** 46.65 -> "46.7%", 108.2 -> "108%" */
 export const percentText = (p) => (p == null ? '' : `${p >= 100 || p === 0 ? Math.round(p) : Math.round(p * 10) / 10}%`);

@@ -95,7 +95,7 @@ function dayWindow(firstKey, lastKey, tz, now, extra) {
     days.push({ day: dt.getUTCDate(), key, weekday, working: RULES.workWeek.includes(weekday), past: key < todayKey, today: key === todayKey });
   }
   const isCurrent = firstKey <= todayKey && todayKey <= lastKey;
-  return { start, end, days, isCurrent, isFuture: !isCurrent && start > now, firstKey, lastKey, ...extra };
+  return { tz, start, end, days, isCurrent, isFuture: !isCurrent && start > now, firstKey, lastKey, ...extra };
 }
 
 function monthWindow(month, tz, now = new Date()) {
@@ -155,7 +155,7 @@ async function collect(userId, win) {
       { $match: { ...ORDERS, salesExec: id } },
       { $addFields: { _d: ORDER_DAY } },
       { $match: { _d: inMonth } },
-      { $group: { _id: { status: '$status', type: { $toLower: { $ifNull: ['$orderType', ''] } } }, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
+      { $group: { _id: { status: '$status', type: { $toLower: { $ifNull: ['$orderType', ''] } }, month: { $dateToString: { date: '$_d', format: '%Y-%m', timezone: win.tz } } }, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
     ]),
     Payment.aggregate([
       { $match: { collectedBy: id, collectedAt: inMonth } },
@@ -233,6 +233,9 @@ function build(raw, win, tz) {
   };
 
   const target = targetFor(raw.targets, win, tz);
+  // Over a year, sales of a month without a target are not measured against the other months' targets.
+  const inTargetMonth = (key) => win.kind !== 'year' || targetFor(raw.targets, monthWindow(key, tz), tz) > 0;
+  const reachedValue = target > 0 ? round(sum(toTarget.filter((r) => inTargetMonth(r._id.month)), 'value')) : sales.targetValue;
 
   // Collections
   const pay = (status, refund = false) => raw.payments.filter((r) => r._id.status === status && (r._id.type === 'Refund') === refund).reduce((s, r) => s + r.amount, 0);
@@ -294,7 +297,7 @@ function build(raw, win, tz) {
   // ── Factors ──
   const W = RULES.weights;
   const f = [];
-  f.push({ key: 'sales', label: 'Sales vs target', weight: W.sales, applies: target > 0, score: pct(sales.targetValue, target), detail: target > 0 ? `₹${sales.targetValue.toLocaleString('en-IN')} of ₹${target.toLocaleString('en-IN')}` : `No target set for this ${win.unit}` });
+  f.push({ key: 'sales', label: 'Sales vs target', weight: W.sales, applies: target > 0, score: pct(reachedValue, target), detail: target > 0 ? `₹${reachedValue.toLocaleString('en-IN')} of ₹${target.toLocaleString('en-IN')}` : `No target set for this ${win.unit}` });
   f.push({ key: 'collection', label: 'Collections', weight: W.collection, applies: sales.value > 0 || collection.collected > 0, score: sales.value > 0 ? pct(collection.verified, sales.value) : (collection.verified > 0 ? 100 : 0), detail: `₹${collection.verified.toLocaleString('en-IN')} verified of ₹${sales.value.toLocaleString('en-IN')} booked` });
   f.push({ key: 'attendance', label: 'Attendance', weight: W.attendance, applies: attendance.tracked && attendance.expectedDays > 0, score: pct(workedDays, attendance.expectedDays), detail: attendance.tracked ? `${round(workedDays, 1)} of ${attendance.expectedDays} working days${lateDays ? `, ${lateDays} late (half credit)` : ''}` : 'Attendance not recorded' });
   f.push({ key: 'calls', label: 'Calls made', weight: W.calls, applies: calling.total > 0 || assigned > 0, score: pct(calling.total, calling.goal), detail: `${calling.total} calls, goal ${calling.goal}` });
@@ -316,22 +319,22 @@ function build(raw, win, tz) {
   // Target pace
   const workingLeft = win.days.filter((d) => d.working && !d.past).length;
   const workingTotal = win.days.filter((d) => d.working).length;
-  const remaining = Math.max(0, target - sales.targetValue);
+  const remaining = Math.max(0, target - reachedValue);
   // Where sales should be by now if the target were spread evenly over working days.
   const paceShare = win.isFuture ? 0 : (workingTotal ? (workingTotal - workingLeft) / workingTotal : 1);
   const paceValue = round(target * paceShare);
   const targetStatus = {
     target,
-    achieved: sales.targetValue,
-    percent: target > 0 ? round((sales.targetValue / target) * 100, 1) : null,
-    reached: target > 0 && sales.targetValue >= target,
+    achieved: reachedValue,
+    percent: target > 0 ? round((reachedValue / target) * 100, 1) : null,
+    reached: target > 0 && reachedValue >= target,
     remaining,
     workingDaysLeft: workingLeft,
     workingDaysTotal: workingTotal,
     neededPerDay: remaining > 0 && workingLeft > 0 ? round(remaining / workingLeft) : 0,
     paceValue,
     pacePercent: round(paceShare * 100, 1),
-    aheadBy: round(sales.targetValue - paceValue),
+    aheadBy: round(reachedValue - paceValue),
   };
 
   return { score, level, factors: f, sales, target: targetStatus, collection, attendance, calling, leads, pipeline, unit: win.unit };

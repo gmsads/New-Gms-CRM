@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, IndianRupee, MessageCircle, Phone, Target, UserPlus } from 'lucide-react';
 import UserAvatar from '../../../components/common/UserAvatar';
-import { money, num, BANDS, bandOf, TYPE_GROUPS, addUp, percentText, MONTHS_SHORT, ROLE_LABEL } from './perfFormat';
+import { money, num, BANDS, bandOf, TYPE_GROUPS, addUp, percentText, reached, MONTHS_SHORT, ROLE_LABEL } from './perfFormat';
 
 const TARGET_BAR = '#A9C6E8';
 const NO_TARGET_BAR = '#8D97AD';
@@ -39,7 +39,7 @@ function PercentChip({ percent }) {
 /* ── Chart: target and achieved, side by side for each month ───────────────────── */
 function MonthChart({ months, thisMonth, selected, onSelect }) {
   const [hover, setHover] = useState(null);
-  const bar = (m) => (m.target ? m.toTarget : m.achieved);
+  const bar = reached;
   const top = niceTop(Math.max(...months.map((m) => Math.max(m.target, bar(m)))));
   const at = months.find((m) => m.key === (hover || selected));
   const future = at.key > thisMonth;
@@ -90,6 +90,9 @@ function MonthChart({ months, thisMonth, selected, onSelect }) {
   );
 }
 
+/** New and Retail sales that no target covers. */
+const outside = (x) => Math.round(x.achieved - reached(x));
+
 const Line = ({ label, value, strong }) => (
   <div className="flex items-baseline justify-between gap-3 py-2 text-sm">
     <dt className="text-paper-600">{label}</dt>
@@ -125,12 +128,13 @@ function MonthCard({ m, current, onOpen, canSetTarget }) {
       <BandBar percent={m.percent} className="mt-3 h-2.5" />
       <dl className="mt-2 divide-y divide-paper-100">
         <Line label="Target" value={m.target ? money(m.target) : canSetTarget ? <Link to="/operations/targets" className="font-semibold text-ink-600 underline underline-offset-2">Set a target</Link> : 'Not set'} />
-        <Line label="Achieved" value={money(m.achieved)} strong />
+        <Line label="Achieved" value={money(reached(m))} strong />
         <Line label="All sales" value={`${money(m.value)}, ${orders(m.orders)}`} />
       </dl>
       {more && (
         <div className="border-t border-paper-100">
           <dl className="divide-y divide-paper-100">
+            {outside(m) > 0 && <Line label="New and Retail without a target" value={money(outside(m))} />}
             <Line label="Received on New and Retail" value={money(m.received)} />
             <Line label="Still due on New and Retail" value={money(m.due)} />
             {m.settled > 0 && <Line label="Settled (given up)" value={money(m.settled)} />}
@@ -152,7 +156,7 @@ function MonthCard({ m, current, onOpen, canSetTarget }) {
 /* ── Team: every person, every month ───────────────────────────────────────────── */
 function PeopleMonths({ people, thisMonth, onPick }) {
   const [all, setAll] = useState(false);
-  const rows = people.map((p) => ({ ...p, total: addUp([{ ...addUp(p.months), toTarget: undefined }]) })).filter((p) => p.total.target || p.total.value)
+  const rows = people.map((p) => ({ ...p, total: addUp(p.months) })).filter((p) => p.total.target || p.total.value)
     .sort((a, b) => (b.total.percent ?? -1) - (a.total.percent ?? -1) || b.total.value - a.total.value);
   const shown = all ? rows : rows.slice(0, 12);
   const quiet = people.length - rows.length;
@@ -184,7 +188,7 @@ function PeopleMonths({ people, thisMonth, onPick }) {
               </span>
               <span className="flex items-baseline justify-between gap-2 lg:block lg:text-right">
                 <span className="hidden lg:inline"><PercentChip percent={p.total.percent} /></span>
-                <span className="block text-xs tabular-nums text-paper-600 lg:mt-1">{p.total.target ? `${money(p.total.achieved)} of ${money(p.total.target)}` : `${money(p.total.value)} sales`}</span>
+                <span className="block text-xs tabular-nums text-paper-600 lg:mt-1">{p.total.target ? `${money(p.total.toTarget)} of ${money(p.total.target)}` : `${money(p.total.value)} sales`}</span>
               </span>
             </button>
           </li>
@@ -209,7 +213,7 @@ export default function YearBoard({ d, people, loading, error, year, onYear, onO
   const team = !d.person;
   const months = people[0]?.months.map((c, i) => ({ key: c.key, ...addUp(people.map((p) => p.months[i])) })) || [];
   if (!months.length) return null;
-  const total = addUp(people.map((p) => ({ ...addUp(p.months), toTarget: undefined }))); // a person's whole year counts when they have any target in it
+  const total = addUp(people.flatMap((p) => p.months));
   const now = new Date().getFullYear();
   const empty = !total.value && !total.target;
   const lastShown = [...months].reverse().find((m) => m.key <= d.thisMonth && (m.value || m.target));
@@ -226,7 +230,7 @@ export default function YearBoard({ d, people, loading, error, year, onYear, onO
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 id="yb-h" className="font-display text-xl font-bold text-ink-950">Target and achieved in {d.year}</h2>
-            <p className="mt-0.5 text-sm text-paper-500">{who}. Only New and Retail orders count toward the target.</p>
+            <p className="mt-0.5 text-sm text-paper-500">{who}{team ? ', people working here now' : ''}. Only New and Retail orders count toward the target.</p>
           </div>
           <div className="flex items-center gap-2" role="group" aria-label="Year">
             <button type="button" className={step} onClick={() => onYear(d.year - 1)} disabled={d.year <= 2015} aria-label={`Show ${d.year - 1}`}><ChevronLeft className="h-4 w-4" /></button>
@@ -252,11 +256,11 @@ export default function YearBoard({ d, people, loading, error, year, onYear, onO
                 <PercentChip percent={total.percent} />
               </div>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-2">
-                <span className="font-display text-3xl font-bold tabular-nums text-ink-950">{money(total.achieved)}</span>
+                <span className="font-display text-3xl font-bold tabular-nums text-ink-950">{money(reached(total))}</span>
                 <span className="text-sm text-paper-600">{total.target ? `achieved, target ${money(total.target)}` : 'achieved, no target set'}</span>
               </div>
               <BandBar percent={total.percent} className="mt-3 h-4" />
-              {team && total.target > 0 && Math.round(total.achieved) !== Math.round(total.toTarget) && <p className="mt-2 text-xs text-paper-500">The percentage counts only people who have a target: {money(total.toTarget)}.</p>}
+              {outside(total) > 0 && <p className="mt-2 text-sm text-paper-600">Another {money(outside(total))} of New and Retail sales came {team ? 'from people or months' : 'in months'} without a target.</p>}
               <div className="mt-3 grid gap-x-8 sm:grid-cols-2">
                 <dl className="divide-y divide-paper-100">
                   <Line label="All sales" value={money(total.value)} strong />
