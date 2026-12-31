@@ -13,6 +13,7 @@ import {
 import PeriodPicker from './PeriodPicker';
 import { DeskTimeCard, DeskTimeTeam } from './DeskTime';
 import TeamOverview from './TeamOverview';
+import { talkLine } from '../../calls/callFormat';
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -255,7 +256,7 @@ function CallsCard({ r }) {
       <div className="grid grid-cols-3 gap-3">
         <Figure label="Calls made" value={num(c.total)} sub={`${c.perDay} a day`} />
         <Figure label="Conversations" value={num(c.connected)} sub="Client answered" />
-        <Figure label="Talk time" value={!c.talkMinutes && c.connected ? 'Not measured' : c.talkMinutes >= 60 ? `${Math.floor(c.talkMinutes / 60)}h ${c.talkMinutes % 60}m` : `${c.talkMinutes}m`} />
+        <Figure label="Talk time" value={talkLine({ talk: c.talkSeconds, timed: c.timedCalls, about: c.aboutSeconds, picked: c.connected })} />
       </div>
       <div className="mt-4 space-y-1.5">
         <div className="flex justify-between text-xs"><span className="text-paper-500">Calls vs goal</span><span className="font-semibold tabular-nums text-ink-900">{num(c.total)} / {num(c.goal)}</span></div>

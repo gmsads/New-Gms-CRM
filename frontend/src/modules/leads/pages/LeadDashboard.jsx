@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
 import { CeoFunnelWidget, EnterpriseConfigModal } from '../components/EnterpriseTelePanels';
+import { RankedBars } from '../../../components/ui/viz';
+import { talkLine } from '../../calls/callFormat';
 import { Users, PhoneCall, CheckCircle2, Clock, Flame, Megaphone, Activity, TrendingUp, AlertCircle, Settings } from 'lucide-react';
 
 /**
@@ -12,6 +14,7 @@ export default function LeadDashboard() {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [topExecs, setTopExecs] = useState([]);
+  const [pipeline, setPipeline] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showConfigModal, setShowConfigModal] = useState(false);
 
@@ -22,6 +25,7 @@ export default function LeadDashboard() {
         if (res.success) {
           setStats(res.stats);
           setTopExecs(res.topExecs || []);
+          setPipeline(res.pipeline || []);
         }
       })
       .catch(console.error)
@@ -35,10 +39,10 @@ export default function LeadDashboard() {
   const cards = [
     { label: 'Total Leads Pool', value: stats?.totalLeads || 0, icon: Users, color: 'text-blue-500 bg-blue-500/10' },
     { label: "Today's New Leads", value: stats?.todayLeads || 0, icon: TrendingUp, color: 'text-emerald-500 bg-emerald-500/10' },
-    { label: "Today's Tele Calls", value: stats?.todayCalls || 0, icon: PhoneCall, color: 'text-purple-500 bg-purple-500/10' },
+    { label: "Today's Tele Calls", value: stats?.todayCalls || 0, note: stats?.noResultCalls ? `${stats.noResultCalls} with no result saved` : '', icon: PhoneCall, color: 'text-purple-500 bg-purple-500/10' },
     { label: 'Connected Calls', value: stats?.connectedCalls || 0, icon: CheckCircle2, color: 'text-teal-500 bg-teal-500/10' },
     { label: 'Busy / Waiting', value: stats?.busyCalls || 0, icon: Clock, color: 'text-amber-500 bg-amber-500/10' },
-    { label: 'Not Reachable', value: stats?.notConnectedCalls || 0, icon: AlertCircle, color: 'text-rose-500 bg-rose-500/10' },
+    { label: 'Not Picked Up', value: stats?.notConnectedCalls || 0, icon: AlertCircle, color: 'text-rose-500 bg-rose-500/10' },
     { label: 'Interested Leads', value: stats?.interestedLeads || 0, icon: Flame, color: 'text-amber-600 bg-amber-600/10' },
     { label: 'Converted to Prospect', value: stats?.convertedLeads || 0, icon: Activity, color: 'text-emerald-600 bg-emerald-600/10' },
   ];
@@ -67,6 +71,7 @@ export default function LeadDashboard() {
             <div className="min-w-0">
               <p className="text-xs font-bold text-muted-foreground uppercase truncate">{c.label}</p>
               <h3 className="text-xl sm:text-2xl font-black text-foreground mt-1 font-mono truncate">{c.value}</h3>
+              {c.note && <p className="mt-0.5 text-xs text-muted-foreground">{c.note}</p>}
             </div>
             <div className={`p-3 rounded-xl ${c.color} shrink-0`}>
               <c.icon className="h-6 w-6" />
@@ -86,14 +91,14 @@ export default function LeadDashboard() {
               <p className="text-xs text-muted-foreground py-4 text-center">No telecalling activity recorded today.</p>
             ) : (
               topExecs.map((ex, idx) => (
-                <div key={idx} className="flex items-center justify-between bg-muted/40 p-3 rounded-lg text-sm">
+                <div key={idx} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-muted/40 p-3 rounded-lg text-sm">
                   <div className="flex items-center gap-3">
                     <span className="font-mono font-bold text-primary">#{idx + 1}</span>
                     <span className="font-bold">{ex.callerName || 'Sales Executive'}</span>
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-mono">
-                    <span>📞 {ex.callsCount} calls</span>
-                    <span className="text-emerald-500 font-bold">{Math.round(ex.talkTimeSeconds / 60)}m talk time</span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                    <span>{ex.callsCount} {ex.callsCount === 1 ? 'call' : 'calls'}, {ex.connectedCount} picked up</span>
+                    <span className="font-bold text-emerald-700">Talk time: {talkLine({ talk: ex.talkTimeSeconds, timed: ex.timedCalls, about: ex.aboutSeconds, picked: ex.connectedCount })}</span>
                   </div>
                 </div>
               ))
@@ -103,11 +108,9 @@ export default function LeadDashboard() {
 
         <div className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-4">
           <h3 className="font-bold text-base flex items-center gap-2">
-            📢 Active Pipeline Distribution
+            📢 Leads by status
           </h3>
-          <div className="flex flex-col items-center justify-center h-48 text-muted-foreground text-xs border border-dashed rounded-xl">
-            [Chart Area: Tele Sales vs Sales vs Appointment Conversion Funnel]
-          </div>
+          <RankedBars rows={pipeline.map((s) => ({ key: s.status, label: s.status, value: s.count }))} empty="No leads yet." />
         </div>
       </div>
 

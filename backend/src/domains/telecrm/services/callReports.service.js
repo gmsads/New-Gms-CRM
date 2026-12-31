@@ -8,7 +8,7 @@ const LeadCall = require('../models/leadCall.model');
 const User = require('../../users/user.model');
 const Team = require('../../hr/team.model');
 const calls = require('./calls.service');
-const { MEASURED, CONNECTED_IF, TALK, tenDigits } = require('./callRules');
+const { MEASURED, CONNECTED_IF, TALK, ABOUT, tenDigits } = require('./callRules');
 const { callScope, limitCalls, seesAll } = require('../../../utils/callScope');
 
 const DAY = 864e5; const TZ = 'Asia/Kolkata';
@@ -71,9 +71,9 @@ const NUMBERS = {
   made: count(MADE_IF), reached: count({ $and: [MADE_IF, CONNECTED_IF] }),
   incoming: count({ $eq: ['$direction', 'Inbound'] }), answered: count({ $and: [{ $eq: ['$direction', 'Inbound'] }, CONNECTED_IF] }), missed: count({ $eq: ['$callStatus', 'Missed'] }),
   notPlaced: count({ $eq: ['$callStatus', 'Not Placed'] }),
-  talk: { $sum: TALK }, timed: count({ $and: [CONNECTED_IF, { $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] }] }), longest: { $max: TALK },
+  talk: { $sum: TALK }, about: { $sum: ABOUT }, timed: count({ $and: [CONNECTED_IF, { $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] }] }), longest: { $max: TALK },
 };
-const EMPTY = { made: 0, reached: 0, incoming: 0, answered: 0, missed: 0, notPlaced: 0, talk: 0, timed: 0, longest: 0 };
+const EMPTY = { made: 0, reached: 0, incoming: 0, answered: 0, missed: 0, notPlaced: 0, talk: 0, about: 0, timed: 0, longest: 0 };
 const tidy = ({ _id, ...n }) => ({ ...EMPTY, ...n, average: n.timed ? Math.round(n.talk / n.timed) : 0 });
 const CLIENT = { phone: { $first: '$calleePhone' }, name: { $first: { $cond: ['$nameHidden', '', '$contactName'] } }, company: { $first: { $cond: ['$nameHidden', '', '$companyName'] } }, realName: { $first: '$contactName' }, realCompany: { $first: '$companyName' }, last: { $first: '$startTime' }, lastBy: { $first: '$callerName' }, hidden: { $max: { $ifNull: ['$nameHidden', false] } } };
 
@@ -82,7 +82,7 @@ async function report(user, q) {
   const ids = await people(user, q.person);
   const all = seesAll(user);
   const match = limitCalls({ isDeleted: { $ne: true }, startTime: { $gte: start, $lt: end } }, ids);
-  const client = (c) => ({ phone: c._id, name: all ? c.realName || '' : c.name || '', company: all ? c.realCompany || '' : c.company || '', hidden: !all && c.hidden, last: c.last, lastBy: c.lastBy || '', calls: c.made + c.incoming, reached: c.reached + c.answered, talk: c.talk });
+  const client = (c) => ({ phone: c._id, name: all ? c.realName || '' : c.name || '', company: all ? c.realCompany || '' : c.company || '', hidden: !all && c.hidden, last: c.last, lastBy: c.lastBy || '', calls: c.made + c.incoming, reached: c.reached + c.answered, talk: c.talk, about: c.about, timed: c.timed });
   const [r] = await LeadCall.aggregate([
     { $match: match },
     { $sort: { startTime: -1 } },
@@ -91,7 +91,7 @@ async function report(user, q) {
       people: [{ $match: { callerId: { $ne: null } } }, { $group: { _id: '$callerId', ...NUMBERS, name: { $first: '$callerName' } } }],
       days: [{ $group: { _id: { $dateToString: { date: '$startTime', format: '%Y-%m-%d', timezone: TZ } }, ...NUMBERS } }, { $sort: { _id: 1 } }],
       hours: [{ $match: { $expr: MADE_IF } }, { $group: { _id: { $hour: { date: '$startTime', timezone: TZ } }, ...NUMBERS } }, { $sort: { _id: 1 } }],
-      clients: [{ $match: { phone10: { $type: 'string' } } }, { $group: { _id: '$phone10', ...NUMBERS, ...CLIENT } }, { $sort: { talk: -1, made: -1, _id: 1 } }, { $limit: 50 }],
+      clients: [{ $match: { phone10: { $type: 'string' } } }, { $group: { _id: '$phone10', ...NUMBERS, ...CLIENT } }, { $sort: { talk: -1, about: -1, made: -1, _id: 1 } }, { $limit: 50 }],
       neverPicked: [{ $match: { phone10: { $type: 'string' } } }, { $group: { _id: '$phone10', ...NUMBERS, ...CLIENT } }, { $match: { reached: 0, answered: 0, made: { $gte: 1 } } }, { $sort: { made: -1, last: -1, _id: 1 } }, { $limit: 100 }],
     } },
   ]).allowDiskUse(true);
@@ -106,7 +106,7 @@ async function report(user, q) {
   ]);
   const info = new Map(users.map((u) => [String(u._id), u]));
   const rows = r.people.map((p) => ({ id: String(p._id), ...tidy(p), name: info.get(String(p._id))?.name || p.name || 'Former staff', role: info.get(String(p._id))?.role || '' }))
-    .sort((a, b) => b.talk - a.talk || b.reached - a.reached || b.made - a.made || a.name.localeCompare(b.name));
+    .sort((a, b) => b.talk - a.talk || b.about - a.about || b.reached - a.reached || b.made - a.made || a.name.localeCompare(b.name));
   const teamRows = teams.map((t) => {
     const members = new Set([t.manager, t.teamLeader, ...(t.members || [])].filter(Boolean).map(String));
     const mine = rows.filter((p) => members.has(p.id));

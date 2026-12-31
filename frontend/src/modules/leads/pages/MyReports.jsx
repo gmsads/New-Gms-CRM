@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
 import { employeeApi } from '../../../services/api';
-import { aboutText } from '../../calls/callFormat';
+import { aboutText, talkLine } from '../../calls/callFormat';
 import { 
   BarChart3, RefreshCw, ChevronLeft, ChevronRight, Download
 } from 'lucide-react';
@@ -125,7 +125,7 @@ export default function MyReports() {
 
   // Exact and approximate time are both shown, never added into one number. A talk nobody timed must not look like 0 seconds.
   const { timedCalls = 0, connected = 0, totalCallingTime = 0, averageCallDuration = 0, aboutTime = 0, aboutAverage = 0 } = data?.kpis || {};
-  const totalTime = timedCalls ? `${formatDuration(totalCallingTime)}${aboutTime ? ` + ${aboutText(aboutTime)}` : ''}` : connected ? aboutOr(aboutTime) : '0s';
+  const totalTime = talkLine({ talk: totalCallingTime, timed: timedCalls, about: aboutTime, picked: connected });
   const averageTime = timedCalls ? formatDuration(averageCallDuration) : connected ? aboutOr(aboutAverage) : '0s';
 
   return (

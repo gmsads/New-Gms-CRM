@@ -22,6 +22,9 @@ const CONNECTED_IF = { $and: [
 const IS_TIMED = { $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] };
 const TALK = { $cond: [IS_TIMED, { $ifNull: ['$durationSeconds', 0] }, 0] };
 
+/** The same guess as `about` below, for database sums. */
+const ABOUT = { $cond: [{ $and: [{ $eq: ['$timeSource', 'none'] }, { $eq: ['$callStatus', 'Connected'] }] }, { $ifNull: ['$aboutSeconds', 0] }, 0] };
+
 /** A guess for a call nobody measured, or null. Never added to talk time. */
 const about = (c) => (c.timeSource === 'none' && c.callStatus === 'Connected' && c.aboutSeconds ? c.aboutSeconds : null);
 /** The person says why nobody talked: their own phone cannot tell busy from switched off. */
@@ -44,4 +47,4 @@ function tenDigits(v) {
 }
 const isMobile = (d) => /^[6-9]\d{9}$/.test(d);
 
-module.exports = { MEASURED, MADE, CONNECTED_IF, IS_TIMED, TALK, measured, about, personSays, connected, talk, tenDigits, isMobile };
+module.exports = { MEASURED, MADE, CONNECTED_IF, IS_TIMED, TALK, ABOUT, measured, about, personSays, connected, talk, tenDigits, isMobile };

@@ -265,7 +265,8 @@ export const CeoFunnelWidget = ({ token }) => {
 
   return (
     <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-      <h3 className="text-base font-bold mb-4 flex items-center gap-2"><BarChart2 className="w-5 h-5 text-indigo-600" /> CEO Operational Funnel</h3>
+      <h3 className="text-base font-bold flex items-center gap-2"><BarChart2 className="w-5 h-5 text-indigo-600" /> CEO Operational Funnel</h3>
+      <p className="mb-4 mt-1 text-sm text-muted-foreground">Number of leads at each step, all dates. A lead called many times counts once.</p>
       <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
         {Object.entries(funnel).map(([step, val]) => (
           <div key={step} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-center">

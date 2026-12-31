@@ -3,10 +3,11 @@ import { ColumnsCard } from '../../components/ui/dashCharts';
 import { SERIES } from '../../components/ui/vizTokens';
 import { openClientLedger } from '../../components/clientLedger/openClientLedger';
 import { openCall } from './openCall';
-import { nameOf, showPhone, talkText, when } from './callFormat';
+import { nameOf, showPhone, talkLine, talkText, when } from './callFormat';
 
 const hourText = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 const dayText = (d) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const time = (r) => talkLine({ ...r, picked: r.reached + (r.answered || 0) });
 const share = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
 const Tile = ({ label, value, hint }) => (
@@ -19,7 +20,7 @@ const Tile = ({ label, value, hint }) => (
 
 /** One card per person on phones, a table from tablets up. */
 function Totals({ title, subtitle, rows, rank }) {
-  const cols = [['Calls made', (r) => r.made], ['Picked up', (r) => `${r.reached} (${share(r.reached, r.made)}%)`], ['Calls answered', (r) => r.answered], ['Talk time', (r) => talkText(r.talk)], ['Average', (r) => (r.average ? talkText(r.average) : '–')], ['Longest', (r) => (r.longest ? talkText(r.longest) : '–')]];
+  const cols = [['Calls made', (r) => r.made], ['Picked up', (r) => `${r.reached} (${share(r.reached, r.made)}%)`], ['Calls answered', (r) => r.answered], ['Talk time', time], ['Average', (r) => (r.average ? talkText(r.average) : '–')], ['Longest', (r) => (r.longest ? talkText(r.longest) : '–')]];
   return (
     <ChartCard title={title} subtitle={subtitle}>
       {!rows.length ? <p className="py-6 text-center text-sm text-paper-600">No calls in this period.</p> : (
@@ -75,11 +76,11 @@ export default function CallReports({ data }) {
       <dl aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Tile label="Calls made" value={t.made} hint={t.notPlaced ? `${t.notPlaced} more did not start` : ''} />
         <Tile label="Picked up" value={t.reached} hint={`${share(t.reached, t.made)}% of calls made`} />
-        <Tile label="Talk time" value={talkText(t.talk)} hint={`From ${t.timed} timed ${t.timed === 1 ? 'call' : 'calls'}`} />
+        <Tile label="Talk time" value={time(t)} hint={`From ${t.timed} timed ${t.timed === 1 ? 'call' : 'calls'}`} />
         <Tile label="Average talk" value={t.average ? talkText(t.average) : '–'} hint={t.longest ? `Longest ${talkText(t.longest)}` : ''} />
         <Tile label="Clients called us" value={t.incoming} hint={t.missed ? `${t.missed} missed` : ''} />
       </dl>
-      {t.reached + t.answered > t.timed && <p className="rounded-xl bg-paper-100 p-3 text-sm text-paper-800">Calls from a person’s own phone, and calls from before company-number calling, are counted here but have no talk time. Only company-number calls are timed.</p>}
+      {t.reached + t.answered > t.timed && <p className="rounded-xl bg-paper-100 p-3 text-sm text-paper-800">“About” is a guess for calls from a person’s own phone: the time between opening the phone’s call screen and coming back to the CRM. “Not measured” means even that is not known. Average and longest use exact times only.</p>}
       {data.people.length > 1 || data.teams.length ? <Totals rank title="People" subtitle="Most talk time first" rows={data.people} /> : null}
       {data.teams.length > 0 && <Totals title="Teams" subtitle="A person in two teams counts in both" rows={data.teams} />}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -89,7 +90,7 @@ export default function CallReports({ data }) {
         </ChartCard>
         <Clients title="Missed, not called back" subtitle={data.waiting.total > data.waiting.calls.length ? `Latest ${data.waiting.calls.length} of ${data.waiting.total}` : 'All dates'} rows={data.waiting.calls} empty="Every missed call was called back." line={(c) => `Called us ${when(c.at)}`} />
         <Clients title="Never picked up" subtitle="Called in this period, not once answered" rows={data.neverPicked} empty="Nobody. Every client called has picked up at least once." line={(c) => `${c.calls} ${c.calls === 1 ? 'call' : 'calls'}, last ${when(c.last)}`} />
-        <Clients className="lg:col-span-2" title="Talk time by client" subtitle="Up to 50 clients, most talk time first" rows={data.clients} empty="No calls in this period." line={(c) => `${talkText(c.talk)} in ${c.calls} ${c.calls === 1 ? 'call' : 'calls'}, last by ${c.lastBy || 'nobody'}`} />
+        <Clients className="lg:col-span-2" title="Talk time by client" subtitle="Up to 50 clients, most talk time first" rows={data.clients} empty="No calls in this period." line={(c) => `${time({ ...c, answered: 0 })} in ${c.calls} ${c.calls === 1 ? 'call' : 'calls'}, last by ${c.lastBy || 'nobody'}`} />
       </div>
     </div>
   );

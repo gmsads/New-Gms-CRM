@@ -303,25 +303,30 @@ class AnalyticsService {
   }
 
   async getCeoAndManagerAnalytics() {
-    const totalLeads = await Lead.countDocuments();
+    const LIVE = { isDeleted: { $ne: true } };
+    const totalLeads = await Lead.countDocuments(LIVE);
     const totalCalls = await LeadCall.countDocuments(MADE);
     const connectedCalls = await LeadCall.countDocuments({ ...MADE, $expr: CONNECTED_IF });
-    const convertedLeads = await Lead.countDocuments({ currentStatus: 'Converted' });
+    const convertedLeads = await Lead.countDocuments({ ...LIVE, currentStatus: 'Converted' });
 
-    // Funnel
-    const newLeads = await Lead.countDocuments({ currentStatus: 'New' });
-    const callingLeads = await Lead.countDocuments({ currentStatus: 'Calling' });
-    const interestedLeads = await LeadCall.countDocuments({ interested: true });
-    const meetingLeads = await LeadCall.countDocuments({ needMeeting: true });
+    // Funnel: every step counts leads, so a lead called three times is one lead.
+    const any = (cond) => ({ $max: { $cond: [cond, 1, 0] } });
+    const [steps = {}] = await LeadCall.aggregate([
+      { $match: { ...MADE, leadId: { $ne: null } } },
+      { $group: { _id: '$leadId', connected: any(CONNECTED_IF), interested: any({ $eq: ['$interested', true] }), meetings: any({ $eq: ['$needMeeting', true] }) } },
+      { $lookup: { from: Lead.collection.name, localField: '_id', foreignField: '_id', as: 'lead', pipeline: [{ $match: LIVE }, { $project: { _id: 1 } }] } },
+      { $match: { 'lead.0': { $exists: true } } },
+      { $group: { _id: null, called: { $sum: 1 }, connected: { $sum: '$connected' }, interested: { $sum: '$interested' }, meetings: { $sum: '$meetings' } } },
+    ]);
 
     return {
       funnel: {
         imported: totalLeads,
-        assigned: totalLeads - newLeads,
-        called: callingLeads,
-        connected: connectedCalls,
-        interested: interestedLeads,
-        meetings: meetingLeads,
+        assigned: await Lead.countDocuments({ ...LIVE, assignedEmployee: { $ne: null } }),
+        called: steps.called || 0,
+        connected: steps.connected || 0,
+        interested: steps.interested || 0,
+        meetings: steps.meetings || 0,
         converted: convertedLeads
       },
       kpi: {

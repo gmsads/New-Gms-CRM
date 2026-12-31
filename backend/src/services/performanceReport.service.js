@@ -18,7 +18,7 @@ const Target = require('../domains/targets/target.model');
 const Lead = require('../domains/telecrm/models/lead.model');
 const LeadCall = require('../domains/telecrm/models/leadCall.model');
 const { field: MEETING_OWNER } = require('../utils/meetingOwner');
-const { MADE, CONNECTED_IF, TALK } = require('../domains/telecrm/services/callRules');
+const { MADE, CONNECTED_IF, IS_TIMED, TALK, ABOUT } = require('../domains/telecrm/services/callRules');
 
 // ── Rules: change these to tune how performance is scored ─────────────────────────
 const RULES = {
@@ -182,7 +182,7 @@ async function collect(userId, win) {
     Lead.find({ assignedEmployee: id, $or: [{ assignedDate: inMonth }, { assignedDate: null, createdAt: inMonth }] }).select('_id').lean(),
     LeadCall.aggregate([
       { $match: { callerId: id, startTime: inMonth, ...MADE } },
-      { $group: { _id: null, total: { $sum: 1 }, connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } }, seconds: { $sum: TALK }, leads: { $addToSet: '$leadId' }, prospects: { $sum: { $cond: ['$convertedToProspect', 1, 0] } } } },
+      { $group: { _id: null, total: { $sum: 1 }, connected: { $sum: { $cond: [CONNECTED_IF, 1, 0] } }, seconds: { $sum: TALK }, timed: { $sum: { $cond: [{ $and: [CONNECTED_IF, IS_TIMED] }, 1, 0] } }, about: { $sum: ABOUT }, leads: { $addToSet: '$leadId' }, prospects: { $sum: { $cond: ['$convertedToProspect', 1, 0] } } } },
     ]),
   ]);
   return { orders, payments, prospects: prospects[0], appts, followups, quotes, attendance, targets, leadsAssigned, calls: calls[0] };
@@ -254,9 +254,9 @@ function build(raw, win, tz) {
   const attendance = { tracked: raw.attendance.length > 0, workedDays, expectedDays, leaveDays, absentDays, hours: round(hours, 1), avgHours: workedDays ? round(hours / workedDays, 1) : 0, streak, bestStreak, lateDays, onTimeDays, avgLateMinutes: lateDays ? Math.round(lateMinutes / lateDays) : 0, workedDays: round(workedDays, 1), calendar: win.days.length <= 42 ? calendar : [] };
 
   // Calls and leads
-  const calls = raw.calls || { total: 0, connected: 0, seconds: 0, leads: [], prospects: 0 };
+  const calls = raw.calls || { total: 0, connected: 0, seconds: 0, timed: 0, about: 0, leads: [], prospects: 0 };
   const workingSoFar = win.days.filter((d) => d.working && (d.past || d.today)).length;
-  const calling = { total: calls.total, connected: calls.connected, talkMinutes: round(calls.seconds / 60), goal: RULES.callsPerDay * Math.max(attendance.tracked ? attendance.expectedDays : workingSoFar, 0), toProspect: calls.prospects, perDay: workingSoFar ? round(calls.total / workingSoFar, 1) : 0 };
+  const calling = { total: calls.total, connected: calls.connected, talkMinutes: round(calls.seconds / 60), talkSeconds: calls.seconds, timedCalls: calls.timed, aboutSeconds: calls.about, goal: RULES.callsPerDay * Math.max(attendance.tracked ? attendance.expectedDays : workingSoFar, 0), toProspect: calls.prospects, perDay: workingSoFar ? round(calls.total / workingSoFar, 1) : 0 };
   const assigned = raw.leadsAssigned.length;
   const assignedIds = new Set(raw.leadsAssigned.map((l) => String(l._id)));
   const contacted = (calls.leads || []).filter((l) => assignedIds.has(String(l))).length;

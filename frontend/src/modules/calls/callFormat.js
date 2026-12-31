@@ -9,6 +9,12 @@ export const talkText = (s) => {
 };
 /** A guess, said as one: 127 -> "about 2 min" */
 export const aboutText = (s) => (s < 60 ? `about ${Math.round(s)} sec` : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${(s / 3600).toFixed(1)} hours`);
+/** Talk time of a group of calls. Exact and guessed time are both shown, never added. `picked`: how many calls were answered. */
+export const talkLine = ({ talk = 0, timed = 0, about = 0, picked = 0 }) => {
+  if (timed) return about ? `${talkText(talk)} + ${aboutText(about)}` : talkText(talk);
+  if (about) return aboutText(about).replace(/^a/, 'A');
+  return picked ? 'Not measured' : '0s';
+};
 /** 127 -> "2:07" */
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });

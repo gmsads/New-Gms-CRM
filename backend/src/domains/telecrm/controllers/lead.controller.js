@@ -13,7 +13,7 @@ const qaService = require('../services/qa.service');
 const fraudDetectionService = require('../services/fraudDetection.service');
 const LeadActivity = require('../models/leadActivity.model');
 const callsService = require('../services/calls.service');
-const { MADE, CONNECTED_IF, TALK, MEASURED, tenDigits } = require('../services/callRules');
+const { MADE, CONNECTED_IF, IS_TIMED, TALK, ABOUT, MEASURED, tenDigits } = require('../services/callRules');
 const { callScope, managesCalls, seesAll } = require('../../../utils/callScope');
 const Lead = require('../models/lead.model');
 const LeadCall = require('../models/leadCall.model');
@@ -156,25 +156,32 @@ class LeadController {
 
       const [
         totalLeads, todayLeads, todayCalls, connectedCalls, busyCalls, 
-        notConnectedCalls, interestedLeads, qualifiedLeads, convertedLeads, hotLeads
+        notConnectedCalls, noResultCalls, interestedLeads, qualifiedLeads, convertedLeads, hotLeads
       ] = await Promise.all([
         Lead.countDocuments({ isDeleted: { $ne: true } }),
         Lead.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd }, isDeleted: { $ne: true } }),
         LeadCall.countDocuments(madeToday),
         LeadCall.countDocuments({ ...madeToday, $expr: CONNECTED_IF }),
         LeadCall.countDocuments({ ...madeToday, callStatus: 'Busy' }),
-        LeadCall.countDocuments({ ...madeToday, $expr: { $not: [CONNECTED_IF] } }),
+        // Busy calls and calls without a saved result have their own numbers, so each call is counted once.
+        LeadCall.countDocuments({ ...madeToday, callStatus: { $nin: ['Not Placed', 'Busy', 'Dialled'] }, $expr: { $not: [CONNECTED_IF] } }),
+        LeadCall.countDocuments({ ...madeToday, callStatus: 'Dialled' }),
         Lead.countDocuments({ currentStatus: 'Interested', isDeleted: { $ne: true } }),
         Lead.countDocuments({ currentStatus: 'Qualified', isDeleted: { $ne: true } }),
         Lead.countDocuments({ currentStatus: 'Converted', isDeleted: { $ne: true } }),
         Lead.countDocuments({ priority: { $in: ['High', 'Urgent'] }, currentStatus: { $nin: ['Converted', 'Lost'] }, isDeleted: { $ne: true } })
       ]);
 
+      const pipeline = (await Lead.aggregate([
+        { $match: { isDeleted: { $ne: true } } }, { $group: { _id: '$currentStatus', count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } },
+      ])).map((s) => ({ status: s._id || 'New', count: s.count }));
+
       // Top executive leaderboard
       const topExecs = await LeadCall.aggregate([
-        { $match: { ...madeToday, $expr: CONNECTED_IF } },
-        { $group: { _id: '$callerId', callerName: { $first: '$callerName' }, callsCount: { $sum: 1 }, talkTimeSeconds: { $sum: TALK } } },
-        { $sort: { callsCount: -1 } },
+        { $match: madeToday },
+        { $group: { _id: '$callerId', callerName: { $first: '$callerName' }, callsCount: { $sum: 1 }, connectedCount: { $sum: { $cond: [CONNECTED_IF, 1, 0] } },
+          talkTimeSeconds: { $sum: TALK }, timedCalls: { $sum: { $cond: [{ $and: [CONNECTED_IF, IS_TIMED] }, 1, 0] } }, aboutSeconds: { $sum: ABOUT } } },
+        { $sort: { connectedCount: -1, callsCount: -1, _id: 1 } },
         { $limit: 5 }
       ]);
 
@@ -182,9 +189,10 @@ class LeadController {
         success: true,
         stats: {
           totalLeads, todayLeads, todayCalls, connectedCalls, busyCalls, 
-          notConnectedCalls, interestedLeads, qualifiedLeads, convertedLeads, hotLeads
+          notConnectedCalls, noResultCalls, interestedLeads, qualifiedLeads, convertedLeads, hotLeads
         },
-        topExecs
+        topExecs,
+        pipeline
       });
     } catch (err) {
       next(err);
