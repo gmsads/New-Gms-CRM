@@ -8,7 +8,8 @@ import { clock, showPhone } from './callFormat';
 import AfterCall from './AfterCall';
 import { Box, main } from './CallBox';
 import Dialpad from './Dialpad';
-import { APPS, canPickApp, openPhone, saveApp, savedApp } from './phoneApps';
+import { APPS, canPickApp, newRef, openPhone, saveApp, savedApp, useCallsApp } from './phoneApps';
+import { away, sinceTap, startAway, stopAway, watchAway } from './awayTime';
 
 const KEEP = 'gms_call'; // a reload during a call must not lose it. Ids only, no names or numbers.
 const keep = (v) => { try { if (v) sessionStorage.setItem(KEEP, JSON.stringify(v)); else sessionStorage.removeItem(KEEP); } catch { /* private window */ } };
@@ -24,6 +25,7 @@ export default function CallHost() {
   const [list, setList] = useState(null); // { leads, at }
   const [always, setAlways] = useState(false); // use the same calling app from now on
   const [secs, setSecs] = useState(0);
+  const appReady = useCallsApp();
   const busy = useRef(false); // a call is going on, or its result is not saved yet
 
   const refresh = useCallback(() => api.get('/telecrm/calls/ready', token).then((r) => {
@@ -41,15 +43,15 @@ export default function CallHost() {
 
   // Own phone: its call screen opens, and the CRM keeps the fact that a call was made.
   // `again`: the phone was opened before, only the saving failed.
-  const callOwnPhone = useCallback(async ({ phone, name, lead }, app, again = false) => {
+  const callOwnPhone = useCallback(async ({ phone, name, lead, ref = newRef() }, app, again = false) => {
     busy.current = true;
-    if (!again) openPhone(tenDigits(phone) || phone, app);
+    if (!again) { startAway(); openPhone(tenDigits(phone) || phone, app, ref); }
     setNow({ stage: 'starting', phone, name, lead }); // a second tap must not log a second call
     try {
-      const { data } = await leadApi.initiateCall(phone, lead?._id, token);
+      const { data } = await leadApi.initiateCall(phone, lead?._id, token, { ref, ago: sinceTap() });
       keep({ id: data.callId, lead: lead?._id, own: true });
-      setNow({ stage: 'after', phone, name, lead, call: { id: data.callId, seconds: null, connected: false } });
-    } catch (e) { setNow({ stage: 'unsaved', phone, name, lead, error: e.message }); }
+      setNow({ stage: 'after', own: true, phone, name, lead, call: { id: data.callId, seconds: null, connected: false } });
+    } catch (e) { setNow({ stage: 'unsaved', phone, name, lead, ref, error: e.message }); }
   }, [token]);
 
   const begin = useCallback(async ({ phone, name, lead }) => {
@@ -100,9 +102,22 @@ export default function CallHost() {
     Promise.all([api.get(`/telecrm/calls/${saved.id}`, token), saved.lead ? leadApi.getActivity(saved.lead, token).catch(() => null) : null]).then(([r, l]) => {
       if (busy.current) return;
       busy.current = true;
-      setNow({ stage: saved.own ? 'after' : 'live', phone: r.data.phone, name: r.data.name || r.data.company, lead: l?.data?.lead, call: r.data });
+      setNow({ stage: saved.own ? 'after' : 'live', own: saved.own, phone: r.data.phone, name: r.data.name || r.data.company, lead: l?.data?.lead, call: r.data });
     }).catch(() => keep(null));
   }, [token]);
+
+  // Own phone: when the person comes back, keep how long they were away. The server marks it as a guess.
+  const ownId = now?.stage === 'after' && now.own ? now.call.id : null;
+  useEffect(() => {
+    if (!ownId) return undefined;
+    let sent = false;
+    return watchAway(() => {
+      const t = away();
+      if (!t || sent) return;
+      sent = true;
+      api.post(`/telecrm/calls/${ownId}/about`, t, token).then(() => stopAway(), (e) => { if (!e.status || e.status >= 500) sent = false; });
+    });
+  }, [ownId, token]);
 
   // How is the call going?
   const liveId = now?.stage === 'live' ? now.call.id : null;
@@ -154,8 +169,8 @@ export default function CallHost() {
       {now?.stage === 'starting' && <Box icon={Phone} title={`Calling ${name}`} text="Getting ready…" />}
       {now?.stage === 'choose' && (
         <Box icon={Phone} title={`Call ${name}`} text="Call with" onClose={() => setNow(null)}>
-          <div className="mt-3 flex gap-2">
-            {Object.entries(APPS).map(([app, label]) => <button key={app} type="button" onClick={() => { if (always) saveApp(app); callOwnPhone(now, app); }} className={`${main} text-white ${app === 'phone' ? 'bg-go-600 hover:bg-go-700' : 'bg-ink-600 hover:bg-ink-700'}`}>{label}</button>)}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {Object.entries(APPS).filter(([app]) => app !== 'gms' || (appReady && tenDigits(now.phone))).map(([app, label]) => <button key={app} type="button" onClick={() => { if (always) saveApp(app); callOwnPhone(now, app); }} className={`${main} text-white ${app === 'phone' ? 'bg-go-600 hover:bg-go-700' : 'bg-ink-600 hover:bg-ink-700'}`}>{label}</button>)}
           </div>
           <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-ink-900"><input type="checkbox" className="h-5 w-5 accent-ink-600" checked={always} onChange={(e) => setAlways(e.target.checked)} />Always use the one I pick</label>
           <p className="text-sm text-paper-600">Press Call on the next screen. After the call, come back here to save the result.</p>

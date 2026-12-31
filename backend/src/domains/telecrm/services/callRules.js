@@ -5,6 +5,7 @@
  * timeSource says where the talk time came from:
  *   provider  the calling company measured it
  *   phone     the staff member's phone app measured it
+ *             (0 seconds means nobody talked; the person then says why)
  *   none      called from the person's own phone, so nobody measured it. The person marks the result.
  *   (absent)  saved before this existed. Their seconds were guessed, so they never count as talk time.
  */
@@ -20,6 +21,11 @@ const CONNECTED_IF = { $and: [
 ] };
 const IS_TIMED = { $in: [{ $ifNull: ['$timeSource', ''] }, MEASURED] };
 const TALK = { $cond: [IS_TIMED, { $ifNull: ['$durationSeconds', 0] }, 0] };
+
+/** A guess for a call nobody measured, or null. Never added to talk time. */
+const about = (c) => (c.timeSource === 'none' && c.callStatus === 'Connected' && c.aboutSeconds ? c.aboutSeconds : null);
+/** The person says why nobody talked: their own phone cannot tell busy from switched off. */
+const personSays = (c) => !MEASURED.includes(c.timeSource) || (c.timeSource === 'phone' && !c.durationSeconds);
 
 const measured = (c) => MEASURED.includes(c.timeSource);
 const connected = (c) => c.callStatus === 'Connected' && (measured(c) || c.timeSource === 'none' || (c.durationSeconds || 0) >= OLD_CONNECTED_SECONDS);
@@ -38,4 +44,4 @@ function tenDigits(v) {
 }
 const isMobile = (d) => /^[6-9]\d{9}$/.test(d);
 
-module.exports = { MEASURED, MADE, CONNECTED_IF, IS_TIMED, TALK, measured, connected, talk, tenDigits, isMobile };
+module.exports = { MEASURED, MADE, CONNECTED_IF, IS_TIMED, TALK, measured, about, personSays, connected, talk, tenDigits, isMobile };

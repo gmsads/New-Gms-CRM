@@ -6,7 +6,7 @@ const LeadFollowup = require('../models/leadFollowup.model');
 const LeadActivity = require('../models/leadActivity.model');
 const Order = require('../../orders/order.model');
 const mongoose = require('mongoose');
-const { MADE, CONNECTED_IF, IS_TIMED, TALK, connected: isConnected, talk: talkOf, measured } = require('./callRules');
+const { MADE, CONNECTED_IF, IS_TIMED, TALK, connected: isConnected, talk: talkOf, measured, about } = require('./callRules');
 
 // Average over the calls somebody measured. The others would only pull it down.
 const averageTalk = (calls) => { const t = calls.filter((c) => measured(c) && isConnected(c)); return t.length ? Math.round(t.reduce((s, c) => s + talkOf(c), 0) / t.length) : 0; };
@@ -468,6 +468,7 @@ class AnalyticsService {
       totalCallingTime,
       averageCallDuration,
       timedCalls: calls.filter(measured).length, // 0: nobody measured any call, so the two times above mean nothing
+      ...(() => { const guessed = calls.map(about).filter(Boolean); const sum = guessed.reduce((a, b) => a + b, 0); return { aboutTime: sum, aboutAverage: guessed.length ? Math.round(sum / guessed.length) : 0 }; })(),
       productivity
     };
 
@@ -513,7 +514,10 @@ class AnalyticsService {
           clientName: { $ifNull: [{ $cond: ['$nameHidden', null, '$leadInfo.contactPerson'] }, { $ifNull: [{ $cond: ['$nameHidden', null, '$contactName'] }, 'N/A'] }] },
           mobileNumber: { $ifNull: ['$calleePhone', { $ifNull: ['$leadInfo.phone', 'N/A'] }] },
           callStartTime: { $ifNull: ['$callStartTime', '$createdAt'] },
-          // A call from someone's own phone is not timed, so it has no end time and no duration.
+          // A call from someone's own phone is not timed. What we can guess goes in its own fields.
+          aboutEndTime: { $cond: [{ $eq: ['$timeSource', 'none'] }, { $ifNull: ['$aboutEndTime', null] }, null] },
+          about: { $cond: [{ $and: [{ $eq: ['$timeSource', 'none'] }, { $eq: ['$callStatus', 'Connected'] }] }, { $ifNull: ['$aboutSeconds', null] }, null] },
+          talked: CONNECTED_IF,
           callEndTime: { $cond: [IS_TIMED, { $ifNull: ['$endTime', null] }, null] },
           duration: { $cond: [IS_TIMED, TALK, null] },
           disposition: { $ifNull: ['$businessDisposition', { $ifNull: ['$callStatus', 'Unknown'] }] },

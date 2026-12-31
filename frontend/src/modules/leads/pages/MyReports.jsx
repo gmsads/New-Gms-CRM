@@ -3,10 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import leadApi from '../../../services/lead.api';
 import { employeeApi } from '../../../services/api';
+import { aboutText } from '../../calls/callFormat';
 import { 
   BarChart3, RefreshCw, ChevronLeft, ChevronRight, Download
 } from 'lucide-react';
 
+const clockTime = (d) => new Date(d).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 /** "Dialled" only says the phone was opened: nobody saved what came of the call. */
 const resultOf = (c) => (c.disposition === 'Dialled' ? 'No result saved' : c.disposition);
 
@@ -96,8 +98,8 @@ export default function MyReports() {
        row['Client Name'] = c.clientName;
        row['Mobile Number'] = c.mobileNumber;
        row['Call Start Time'] = new Date(c.callStartTime).toLocaleString();
-       row['Call End Time'] = c.callEndTime ? new Date(c.callEndTime).toLocaleString() : '';
-       row['Duration (Sec)'] = c.duration ?? 'Not measured';
+       row['Call End Time'] = c.callEndTime ? new Date(c.callEndTime).toLocaleString() : c.aboutEndTime ? `about ${clockTime(c.aboutEndTime)}` : '';
+       row['Duration (Sec)'] = c.duration ?? (c.about ? aboutText(c.about) : c.talked ? 'Not measured' : 'Did not talk');
        row['Disposition'] = resultOf(c);
        row['Remarks'] = c.remarks;
        return row;
@@ -113,6 +115,7 @@ export default function MyReports() {
 
   // A call from someone's own phone is not timed. It must not look like a call of 0 seconds.
   const untimed = !loading && data?.kpis?.callsMade > 0 && !data.kpis.timedCalls;
+  const aboutOr = (s) => (s ? aboutText(s).replace(/^a/, 'A') : 'Not measured');
   const formatDuration = (seconds) => {
     if (seconds === null || seconds === undefined) return 'Not measured';
     if (!seconds) return '0s';
@@ -246,8 +249,8 @@ export default function MyReports() {
             <KpiCard label="Sales" value={data.kpis?.sales || 0} />
             <KpiCard label="Lost" value={data.kpis?.lost || 0} />
             <KpiCard label="Pending" value={data.kpis?.pending || 0} />
-            <KpiCard label="Total Calling Time" value={untimed ? 'Not measured' : formatDuration(data.kpis?.totalCallingTime || 0)} />
-            <KpiCard label="Average Call Duration" value={untimed ? 'Not measured' : formatDuration(data.kpis?.averageCallDuration || 0)} />
+            <KpiCard label="Total Calling Time" value={untimed ? aboutOr(data.kpis.aboutTime) : formatDuration(data.kpis?.totalCallingTime || 0)} />
+            <KpiCard label="Average Call Duration" value={untimed ? aboutOr(data.kpis.aboutAverage) : formatDuration(data.kpis?.averageCallDuration || 0)} />
             <KpiCard label="Productivity %" value={`${data.kpis?.productivity || 0}%`} />
             
             {isMgmt && (
@@ -270,8 +273,8 @@ export default function MyReports() {
                 <Download className="h-4 w-4" /> Export CSV
               </button>
             </div>
-            {data.callActivities?.some((c) => c.duration === null) && (
-              <p className="border-b border-border bg-muted/20 px-4 py-3 text-sm text-foreground">"Not measured" means the call was made from the person's own phone. A website cannot see how long a phone call lasts. Calls through the company number are timed.</p>
+            {data.callActivities?.some((c) => c.duration === null && c.talked) && (
+              <p className="border-b border-border bg-muted/20 px-4 py-3 text-sm text-foreground">"About" is for calls from the person's own phone: the time between opening the phone's call screen and coming back to the CRM. It includes ringing, so it is not exact. "Not measured" means even that is not known. Exact times come from the company number or the GMS Calls app, and only those are added up when there are any.</p>
             )}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -297,8 +300,8 @@ export default function MyReports() {
                         <td className="p-3 text-sm text-foreground whitespace-nowrap">{call.clientName}</td>
                         <td className="p-3 text-sm text-foreground whitespace-nowrap">{call.mobileNumber}</td>
                         <td className="p-3 text-sm text-foreground whitespace-nowrap">{new Date(call.callStartTime).toLocaleString()}</td>
-                        <td className="p-3 text-sm text-foreground whitespace-nowrap">{call.callEndTime ? new Date(call.callEndTime).toLocaleString() : '–'}</td>
-                        <td className="p-3 text-sm text-foreground whitespace-nowrap">{formatDuration(call.duration)}</td>
+                        <td className="p-3 text-sm text-foreground whitespace-nowrap">{call.callEndTime ? new Date(call.callEndTime).toLocaleString() : call.aboutEndTime ? `About ${clockTime(call.aboutEndTime)}` : '–'}</td>
+                        <td className="p-3 text-sm text-foreground whitespace-nowrap">{call.duration !== null ? formatDuration(call.duration) : call.talked ? aboutOr(call.about) : '–'}</td>
                         <td className="p-3 text-sm font-semibold whitespace-nowrap">
                           <span className="px-2 py-1 rounded-md bg-muted/50 text-xs">
                             {resultOf(call)}

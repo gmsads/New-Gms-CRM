@@ -7,6 +7,7 @@ import leadApi from '../../../services/lead.api';
 import useConnected from '../useConnected';
 import Recording from '../../calls/Recording';
 import { openCall } from '../../calls/openCall';
+import { aboutText } from '../../calls/callFormat';
 
 /**
  * LeadPopup — the card that opens when a lead is clicked on My Leads Desk or in Lead Pool Master.
@@ -115,7 +116,7 @@ export default function LeadPopup({
           kind: connected ? 'call' : 'missed',
           when: c.callStartTime || c.startTime || c.createdAt,
           title: c.direction === 'Inbound' ? (connected ? 'Client called us' : 'Missed call from the client') : c.businessDisposition || c.callStatus || 'Call',
-          detail: [timed && `Talked ${secs(c.durationSeconds)}`, c.callerName].filter(Boolean).join(' · '),
+          detail: [timed ? `Talked ${secs(c.durationSeconds)}` : connected && c.timeSource === 'none' && c.aboutSeconds && `Talked ${aboutText(c.aboutSeconds)}`, c.callerName].filter(Boolean).join(' · '),
           note: c.remarks,
           recording: c.hasRecording ? { id: c._id, phone: full.phone, at: c.startTime, recording: 'saved' } : null,
         };

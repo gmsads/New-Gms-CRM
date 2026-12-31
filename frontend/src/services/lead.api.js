@@ -25,7 +25,7 @@ export const leadApi = {
   assignOnDemand: (batchSize, campaignId, token) => api.post('/telecrm/on-demand', { batchSize, campaignId }, token),
   
   // Telephony & Disposition
-  initiateCall: (calleePhone, leadId, token) => api.post('/telecrm/calls/initiate', { calleePhone, leadId }, token),
+  initiateCall: (calleePhone, leadId, token, more = {}) => api.post('/telecrm/calls/initiate', { calleePhone, leadId, ...more }, token),
   saveCallDisposition: (data, token) => api.post('/telecrm/calls/popup', data, token),
   
   // Campaigns

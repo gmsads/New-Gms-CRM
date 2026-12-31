@@ -28,3 +28,8 @@ wacrm-audit-temp/
 
 # Call recordings saved on this computer (never public, never in git)
 backend/private-files/
+
+# Android app build files and signing keys
+android/*/build/
+*.jks
+*.keystore

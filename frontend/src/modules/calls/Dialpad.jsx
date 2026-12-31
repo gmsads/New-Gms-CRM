@@ -53,7 +53,7 @@ export default function Dialpad({ token, ready, onClose }) {
           ))}
         </div>
         <button type="submit" disabled={!ten} className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-go-600 text-base font-semibold text-white hover:bg-go-700 disabled:opacity-40"><Phone className="h-5 w-5" aria-hidden="true" /> Call</button>
-        <p className="mt-3 text-center text-xs text-paper-600">{ready?.company ? 'Your phone rings first, then the client is called from the company number.' : canPickApp() && app ? `Calls from your own phone with ${APPS[app]}.` : canPickApp() ? 'Calls from your own phone. You choose Phone or Truecaller next.' : 'Company number is not connected yet. This calls from your own phone.'}</p>
+        <p className="mt-3 text-center text-xs text-paper-600">{ready?.company ? 'Your phone rings first, then the client is called from the company number.' : canPickApp() && app ? `Calls from your own phone with ${APPS[app]}.` : canPickApp() ? 'Calls from your own phone. You choose the calling app next.' : 'Company number is not connected yet. This calls from your own phone.'}</p>
         {!ready?.company && canPickApp() && app && <button type="button" onClick={() => { saveApp(''); setApp(''); }} className="mx-auto flex min-h-11 items-center px-3 text-sm font-semibold text-ink-700 underline">Ask me each time</button>}
         <div className="mt-2 flex justify-center gap-2 text-sm font-semibold text-ink-700">
           <Link to="/calls" onClick={onClose} className="inline-flex min-h-11 items-center px-3 hover:underline">All calls</Link>

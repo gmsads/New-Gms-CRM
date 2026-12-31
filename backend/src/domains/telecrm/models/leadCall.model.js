@@ -94,6 +94,12 @@ const leadCallSchema = new mongoose.Schema(
     // See services/callRules.js for what timeSource means.
     timeSource: { type: String, enum: ['provider', 'phone', 'none'] },
     phone10: { type: String },
+    // Own phone, nobody measured it: how long the CRM was out of sight. A guess, kept apart from durationSeconds.
+    aboutSeconds: { type: Number },
+    aboutEndTime: { type: Date },
+    // The GMS Calls phone app proves which call it is reporting with this one-time code.
+    phoneRef: { type: String, select: false },
+    phoneReportedAt: { type: Date },
     contactName: { type: String },
     nameHidden: { type: Boolean, default: false }, // the caller may not see whose number this is
     prospectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Prospect' },
@@ -129,6 +135,7 @@ leadCallSchema.index({ callStatus: 1 });
 leadCallSchema.index({ callLifecycleStage: 1 });
 leadCallSchema.index({ providerCallId: 1 });
 leadCallSchema.index({ startTime: -1 });
+leadCallSchema.index({ phoneRef: 1 }, { partialFilterExpression: { phoneRef: { $type: 'string' } } });
 leadCallSchema.index({ phone10: 1, startTime: -1 });
 leadCallSchema.index({ needsCallback: 1, startTime: -1 }, { partialFilterExpression: { needsCallback: true } });
 leadCallSchema.index({ recordingNextAt: 1 }, { partialFilterExpression: { recordingState: 'waiting' } });

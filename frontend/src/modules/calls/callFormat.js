@@ -7,6 +7,8 @@ export const talkText = (s) => {
   const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60);
   return h ? `${h}h ${m}m` : `${m}m ${n % 60}s`;
 };
+/** A guess, said as one: 127 -> "about 2 min" */
+export const aboutText = (s) => (s < 60 ? `about ${Math.round(s)} sec` : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${(s / 3600).toFixed(1)} hours`);
 /** 127 -> "2:07" */
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });

@@ -53,6 +53,7 @@ self.addEventListener('fetch', (event) => {
 
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/uploads') ||
+    url.pathname.endsWith('.apk') ||
     url.port === '5000'
   ) {
     return;

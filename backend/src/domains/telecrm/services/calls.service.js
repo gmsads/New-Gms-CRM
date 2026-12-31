@@ -16,7 +16,7 @@ const User = require('../../users/user.model');
 const Notification = require('../../hr/notification.model');
 const exotel = require('./exotel.service');
 const recordings = require('./callRecordings.service');
-const { tenDigits, isMobile, measured, connected } = require('./callRules');
+const { tenDigits, isMobile, measured, about, personSays, connected } = require('./callRules');
 const { getAccessibleUserIds } = require('../../../utils/team.helper');
 const { callScope, limitCalls, managesCalls, seesAll } = require('../../../utils/callScope');
 const { decrypt } = require('../../../utils/secretBox');
@@ -76,7 +76,7 @@ function view(c, viewer) {
   return {
     id: String(c._id), phone: c.phone10 || c.calleePhone, name: hide ? '' : c.contactName || c.leadId?.contactPerson || '', company: hide ? '' : c.leadId?.companyName || c.companyName || '', hidden: Boolean(hide),
     direction: c.direction || 'Outbound', status: c.callStatus, connected: connected(c), problem: c.problem || '', live: Boolean(c.live), talking: Boolean(c.live && c.callLifecycleStage === 'Connected'),
-    seconds: measured(c) ? c.durationSeconds || 0 : null, at: c.startTime || c.createdAt, by: c.callerId ? { id: String(c.callerId._id || c.callerId), name: c.callerName || c.callerId.name || '' } : null, mine,
+    seconds: measured(c) ? c.durationSeconds || 0 : null, about: about(c), at: c.startTime || c.createdAt, by: c.callerId ? { id: String(c.callerId._id || c.callerId), name: c.callerName || c.callerId.name || '' } : null, mine,
     recording: recordings.fileOf(c) ? 'saved' : c.recordingState || '', leadId: c.leadId && !hide ? String(c.leadId._id || c.leadId) : null, prospectId: (!hide && c.prospectId) || null, orderId: (!hide && c.orderId) || null,
     outcome: c.businessDisposition || '', note: c.note || c.remarks || '', needsCallback: Boolean(c.needsCallback), calledBackAt: c.calledBackAt || null,
   };
@@ -148,14 +148,48 @@ async function start(user, body) {
   return view(await LeadCall.findById(row._id).lean(), user);
 }
 
+const MAX_AWAY = 4 * 3600;
+const isRef = (v) => typeof v === 'string' && /^[a-f\d]{32}$/.test(v);
+const whole = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+
+/** How long the CRM was out of sight during an own-phone call. The first answer stays. */
+async function saveAbout(user, id, { seconds, endedAgo }) {
+  const c = await ownCall(user, id);
+  const s = whole(seconds, MAX_AWAY); const ago = whole(endedAgo, MAX_AWAY);
+  const passed = (Date.now() - new Date(c.startTime)) / SEC;
+  if (!s || s < 5 || ago === null || s + ago > passed + 30) throw no('This time is not possible for this call.');
+  if (c.timeSource === 'none' && !c.aboutSeconds) await LeadCall.updateOne({ _id: c._id, timeSource: 'none', aboutSeconds: null }, { $set: { aboutSeconds: s, aboutEndTime: new Date(Date.now() - ago * SEC) } });
+  return view(await LeadCall.findById(c._id).lean(), user);
+}
+
+/** The phone app read the call from the phone's own call list. Works once for each call. */
+async function phoneReport({ ref, phone, seconds, endedAgo }) {
+  const s = whole(seconds, 24 * 3600); const ago = whole(endedAgo, 2 * 86400);
+  if (!isRef(ref) || s === null || ago === null) throw no('This report is not complete.');
+  const c = await LeadCall.findOne({ phoneRef: ref, startTime: { $gt: new Date(Date.now() - 2 * 86400 * SEC) } }).lean();
+  // The CRM may not have saved the call yet, so the app tries a 404 again later.
+  if (!c || c.phone10 !== tenDigits(phone)) throw no('This call was not found.', 404);
+  if (c.phoneReportedAt) return;
+  const end = new Date(Date.now() - ago * SEC);
+  if (end < new Date(new Date(c.startTime) - 5 * MIN) || s > (end - new Date(c.startTime)) / SEC + 5 * 60) throw no('This time is not possible for this call.');
+  const said = ['Connected', 'Dialled'].includes(c.callStatus) ? 'No Answer' : c.callStatus;
+  await LeadCall.updateOne({ _id: c._id, phoneReportedAt: null }, { $set: {
+    phoneReportedAt: new Date(), provider: 'Android Companion', timeSource: 'phone', durationSeconds: s, talkDuration: s, endTime: end, callEndTime: end, callStatus: s ? 'Connected' : said,
+    ...(s && { callConnectTime: new Date(end - s * SEC), connectedTime: new Date(end - s * SEC) }), ...(c.callLifecycleStage !== 'Disposed' && { callLifecycleStage: s ? 'Completed' : 'No Answer' }),
+  } });
+}
+
 /** A call made from the person's own phone. Nothing measures it, so only the fact is kept. */
-async function logOwnPhone(user, { phone, lead }) {
+async function logOwnPhone(user, { phone, lead, ref, ago }) {
   const ten = tenDigits(phone);
+  // Saved late when the network was gone during the call.
+  const at = new Date(Date.now() - (Number.isFinite(ago) && ago > 0 ? Math.min(ago, MAX_AWAY) : 0) * SEC);
   const who = ten ? await whoIs(ten) : null;
   const call = await LeadCall.create({
     leadId: lead?._id || who?.lead?._id, prospectId: who?.prospect?._id, orderId: who?.order?._id, callerId: user._id, callerName: user.name || 'Executive',
     calleePhone: String(phone || '').slice(0, 30) || 'No phone number', phone10: ten || undefined, contactName: who?.name || lead?.contactPerson, companyName: who?.company || lead?.companyName || lead?.contactPerson,
-    nameHidden: Boolean(!lead && who && !await maySee(user, who)), provider: 'Own phone', callStatus: 'Dialled', timeSource: 'none', startTime: new Date(), callStartTime: new Date(), callLifecycleStage: 'Initiated',
+    nameHidden: Boolean(!lead && who && !await maySee(user, who)), provider: 'Own phone', callStatus: 'Dialled', timeSource: 'none', startTime: at, callStartTime: at, callLifecycleStage: 'Initiated',
+    ...(ten && isRef(ref) && { phoneRef: ref }),
   });
   await clearMissed(ten, call.startTime, user._id);
   return call;
@@ -404,7 +438,7 @@ async function newLead(user, id, body) {
 async function saveNote(user, id, note, result, extra = {}) {
   if (extra.outcome) return saveOutcome(user, id, note, extra);
   const text = String(note || '').trim().slice(0, 1000);
-  if (SAID.includes(result) && mongoose.isValidObjectId(id)) await LeadCall.updateOne({ _id: id, callerId: user._id, timeSource: 'none' }, { $set: { callStatus: result, callLifecycleStage: 'Completed', endTime: new Date() } });
+  if (SAID.includes(result) && mongoose.isValidObjectId(id)) await LeadCall.updateOne({ _id: id, callerId: user._id, $or: [{ timeSource: 'none' }, ...(result === 'Connected' ? [] : [{ timeSource: 'phone', durationSeconds: 0 }])] }, { $set: { callStatus: result, callLifecycleStage: 'Completed' } });
   const c = mongoose.isValidObjectId(id) && await LeadCall.findOneAndUpdate({ _id: id, callerId: user._id }, { $set: { note: text } }, { returnDocument: 'after' }).lean();
   if (!c) throw no('This call was not found.', 404);
   return view(c, user);
@@ -426,6 +460,7 @@ async function saveOutcome(user, id, note, { outcome, followupDate, followupTime
     note: text, businessDisposition: label, interested: false, needMeeting: false, needQuotation: false, ...flags, callLifecycleStage: 'Disposed', 'stageTimestamps.disposedAt': new Date(),
     // The calling company measured its own calls, so only an own-phone call takes the person's word for it.
     ...(c.timeSource === 'none' && { callStatus: pickedUp ? 'Connected' : outcome, endTime: new Date() }),
+    ...(c.timeSource === 'phone' && personSays(c) && !pickedUp && { callStatus: outcome }),
   } }, { returnDocument: 'after' }).lean();
   const p = c.prospectId && await Prospect.findOne({ _id: c.prospectId, ...LIVE }).select('assignedTo createdBy').lean();
   if (p && await owns(user, p.assignedTo, p.createdBy)) {
@@ -462,4 +497,4 @@ async function sweep() {
 }
 function startWorker(every = Number(process.env.CALL_SWEEP_MS) || MIN) { setInterval(sweep, every).unref(); }
 
-module.exports = { ready, lookup, start, logOwnPhone, current, view, onStatus, onIncoming, onIncomingEnded, saveNote, afterCall, newLead, dismissMissed, sweep, startWorker, clearMissed };
+module.exports = { ready, lookup, start, logOwnPhone, saveAbout, phoneReport, current, view, onStatus, onIncoming, onIncomingEnded, saveNote, afterCall, newLead, dismissMissed, sweep, startWorker, clearMissed };

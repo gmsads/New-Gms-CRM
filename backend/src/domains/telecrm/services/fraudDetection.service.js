@@ -26,7 +26,8 @@ class FraudDetectionService {
     }
 
     // 2. Check for Connected Call without Recording
-    if (timed && call.callStatus === 'Connected' && talk > 10 && !call.recordingKey && !call.recordingState && !call.recordingUrl) {
+    // Only company-number calls are recorded.
+    if (call.timeSource === 'provider' && call.callStatus === 'Connected' && talk > 10 && !call.recordingKey && !call.recordingState && !call.recordingUrl) {
       await FraudAlert.create({
         executiveId,
         executiveName,

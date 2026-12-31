@@ -318,7 +318,7 @@ class LeadController {
   // down; it never rings anybody. Company-number calls start at /calls/start.
   async initiateCall(req, res, next) {
     try {
-      const { calleePhone, leadId } = req.body || {};
+      const { calleePhone, leadId, ref, ago } = req.body || {};
       let lead = null;
       if (leadId) {
         lead = mongoose.isValidObjectId(leadId) ? await Lead.findById(leadId) : null;
@@ -326,7 +326,7 @@ class LeadController {
         try { await queueManagementService.lockLead(leadId, req.user._id); } catch { /* someone else may be on it; the call is still logged */ }
         await Lead.updateOne({ _id: lead._id }, { $set: { currentStatus: 'Calling', firstCalledAt: lead.firstCalledAt || new Date() } });
       }
-      const call = await callsService.logOwnPhone(req.user, { phone: typeof calleePhone === 'string' ? calleePhone : lead?.phone, lead });
+      const call = await callsService.logOwnPhone(req.user, { phone: typeof calleePhone === 'string' ? calleePhone : lead?.phone, lead, ref, ago });
       try { await liveStatusService.updateStatus(req.user._id, req.user.name, 'Calling'); } catch { /* only the live board */ }
       res.json({ success: true, data: { callId: call._id } });
     } catch (err) {
@@ -380,6 +380,7 @@ class LeadController {
       if (!MEASURED.includes(callRecord.timeSource)) {
         callRecord.set({ callStatus: said, timeSource: 'none', durationSeconds: 0, talkDuration: 0, endTime: startedAt });
       }
+      else if (callRecord.timeSource === 'phone' && !callRecord.durationSeconds && said !== 'Connected') callRecord.set({ callStatus: said });
       callRecord.set({
         acwSeconds: Number(acwSeconds) || 0, remarks, interested, needMeeting, needQuotation, convertedToProspect: convertToProspect || false,
         businessDisposition: bDisp, callLifecycleStage: 'Disposed', 'stageTimestamps.disposedAt': startedAt,
@@ -506,7 +507,7 @@ class LeadController {
 
       const [calls, followups] = await Promise.all([
         LeadCall.find({ leadId: lead._id })
-          .select('callerName callStatus businessDisposition durationSeconds timeSource direction callerId recordingKey recordingUrl recordingState remarks interested needMeeting needQuotation startTime callStartTime createdAt')
+          .select('callerName callStatus businessDisposition durationSeconds timeSource aboutSeconds direction callerId recordingKey recordingUrl recordingState remarks interested needMeeting needQuotation startTime callStartTime createdAt')
           .sort({ createdAt: -1 }).limit(20).lean(),
         LeadFollowup.find({ leadId: lead._id })
           .select('userName followupDate followupTime scheduledAt remarks status type completedAt createdAt')

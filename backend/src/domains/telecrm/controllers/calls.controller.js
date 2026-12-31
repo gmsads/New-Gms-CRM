@@ -21,6 +21,7 @@ exports.lookup = run((req) => calls.lookup(req.user, String(req.query.phone || '
 exports.start = run((req) => calls.start(req.user, req.body || {}));
 exports.one = run(async (req) => found(await calls.current(req.user, req.params.id)));
 exports.note = run((req) => calls.saveNote(req.user, req.params.id, req.body?.note, req.body?.result, req.body || {}));
+exports.about = run((req) => calls.saveAbout(req.user, req.params.id, req.body || {}));
 exports.after = run((req) => calls.afterCall(req.user, req.params.id));
 exports.lead = run((req) => calls.newLead(req.user, req.params.id, req.body || {}));
 exports.dismiss = run((req) => calls.dismissMissed(req.user, req.params.id));

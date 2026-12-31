@@ -8,9 +8,10 @@ import Pager from '../../components/ui/Pager';
 import { openClientLedger } from '../../components/clientLedger/openClientLedger';
 import { QaReviewModal } from '../leads/components/EnterpriseTelePanels';
 import { CALL_DONE_EVENT, openCall } from './openCall';
-import { PERIODS, datesOf, nameOf, resultOf, showPhone, talkText, when } from './callFormat';
+import { PERIODS, aboutText, datesOf, nameOf, resultOf, showPhone, talkText, when } from './callFormat';
 import CallReports from './CallReports';
 import Recording from './Recording';
+import GetCallsApp from './GetCallsApp';
 
 const TABS = [['all', 'Calls'], ['missed', 'To call back'], ['reports', 'Reports']];
 const RESULTS = [['', 'All results'], ['connected', 'Talked'], ['notpicked', 'Not picked up'], ['incoming', 'Client called us'], ['missed', 'Missed by us'], ['notplaced', 'Did not start']];
@@ -36,7 +37,7 @@ function Row({ c, manages, missed, onDone, onScore }) {
         </div>
       </div>
       <div className="pl-14 text-sm lg:w-56 lg:pl-0">
-        <p className="font-medium text-ink-950">{resultOf(c)}{c.connected && c.seconds !== null ? `, ${talkText(c.seconds)}` : ''}</p>
+        <p className="font-medium text-ink-950">{resultOf(c)}{c.connected && c.seconds !== null ? `, ${talkText(c.seconds)}` : c.about ? `, ${aboutText(c.about)}` : ''}</p>
         {c.outcome && c.outcome.toLowerCase() !== c.status.toLowerCase() && <p className="text-ink-800">{c.outcome}</p>}
         <p className="text-paper-600">{when(c.at)}</p>
         <p className="text-paper-600">{c.by ? c.by.name : c.rang?.length ? `Rang ${c.rang.join(', ')}` : ''}</p>
@@ -107,6 +108,8 @@ export default function CallsPage() {
           <p className="text-sm text-paper-600">{info?.manages ? 'Your team’s calls, recordings and talk time.' : 'Your calls, recordings and talk time.'}</p>
         </div>
       </header>
+
+      <GetCallsApp missing={params.get('app') === 'get'} />
 
       <div role="tablist" aria-label="Calls" className="flex gap-1 overflow-x-auto border-b border-paper-200">
         {TABS.map(([id, label]) => (

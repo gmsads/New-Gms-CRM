@@ -227,6 +227,7 @@ mountModule('/api/telecrm', './domains/telecrm/routes/telecrm.routes');
 
 // ── Enterprise Communication Center Webhooks ──────────────────────────────────
 mountModule('/api/webhooks/leads', './api/routes/leadWebhook.routes');
+mountModule('/api/phone-calls', './api/routes/phoneCall.routes');
 mountModule('/api/webhooks/apps', './api/routes/appWebhook.routes');
 mountModule('/api/webhooks', './api/routes/notificationWebhook.routes');
 mountModule('/api/whatsapp', './api/routes/whatsapp.routes');
