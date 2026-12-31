@@ -136,6 +136,9 @@ public class MainActivity extends Activity {
         Reports.add(this, ref, phone);
         try {
             startActivity(new Intent(how, Uri.parse("tel:+91" + phone)));
+            // Some phones show the call as a small window, and this screen is never left.
+            main.removeCallbacks(look);
+            main.postDelayed(look, 3000);
         } catch (ActivityNotFoundException | SecurityException e) {
             Reports.drop(this, ref);
             calledAt = 0;

@@ -113,8 +113,6 @@ export default function MyReports() {
 
   const hasData = !!data;
 
-  // A call from someone's own phone is not timed. It must not look like a call of 0 seconds.
-  const untimed = !loading && data?.kpis?.callsMade > 0 && !data.kpis.timedCalls;
   const aboutOr = (s) => (s ? aboutText(s).replace(/^a/, 'A') : 'Not measured');
   const formatDuration = (seconds) => {
     if (seconds === null || seconds === undefined) return 'Not measured';
@@ -124,6 +122,11 @@ export default function MyReports() {
     const s = seconds % 60;
     return `${m}m ${s}s`;
   };
+
+  // Exact and approximate time are both shown, never added into one number. A talk nobody timed must not look like 0 seconds.
+  const { timedCalls = 0, connected = 0, totalCallingTime = 0, averageCallDuration = 0, aboutTime = 0, aboutAverage = 0 } = data?.kpis || {};
+  const totalTime = timedCalls ? `${formatDuration(totalCallingTime)}${aboutTime ? ` + ${aboutText(aboutTime)}` : ''}` : connected ? aboutOr(aboutTime) : '0s';
+  const averageTime = timedCalls ? formatDuration(averageCallDuration) : connected ? aboutOr(aboutAverage) : '0s';
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6 pb-24 animate-in fade-in duration-300">
@@ -249,8 +252,8 @@ export default function MyReports() {
             <KpiCard label="Sales" value={data.kpis?.sales || 0} />
             <KpiCard label="Lost" value={data.kpis?.lost || 0} />
             <KpiCard label="Pending" value={data.kpis?.pending || 0} />
-            <KpiCard label="Total Calling Time" value={untimed ? aboutOr(data.kpis.aboutTime) : formatDuration(data.kpis?.totalCallingTime || 0)} />
-            <KpiCard label="Average Call Duration" value={untimed ? aboutOr(data.kpis.aboutAverage) : formatDuration(data.kpis?.averageCallDuration || 0)} />
+            <KpiCard label="Total Calling Time" value={totalTime} />
+            <KpiCard label="Average Call Duration" value={averageTime} />
             <KpiCard label="Productivity %" value={`${data.kpis?.productivity || 0}%`} />
             
             {isMgmt && (
@@ -274,7 +277,7 @@ export default function MyReports() {
               </button>
             </div>
             {data.callActivities?.some((c) => c.duration === null && c.talked) && (
-              <p className="border-b border-border bg-muted/20 px-4 py-3 text-sm text-foreground">"About" is for calls from the person's own phone: the time between opening the phone's call screen and coming back to the CRM. It includes ringing, so it is not exact. "Not measured" means even that is not known. Exact times come from the company number or the GMS Calls app, and only those are added up when there are any.</p>
+              <p className="border-b border-border bg-muted/20 px-4 py-3 text-sm text-foreground">"About" is for calls from the person's own phone: the time between opening the phone's call screen and coming back to the CRM. It includes ringing, so it is not exact. "Not measured" means even that is not known. Exact times come from the company number or the GMS Calls app, and are counted separately.</p>
             )}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">

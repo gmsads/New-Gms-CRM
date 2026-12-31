@@ -467,7 +467,7 @@ class AnalyticsService {
       pending,
       totalCallingTime,
       averageCallDuration,
-      timedCalls: calls.filter(measured).length, // 0: nobody measured any call, so the two times above mean nothing
+      timedCalls: calls.filter((c) => measured(c) && isConnected(c)).length, // 0: nobody measured a talk, so the two times above mean nothing
       ...(() => { const guessed = calls.map(about).filter(Boolean); const sum = guessed.reduce((a, b) => a + b, 0); return { aboutTime: sum, aboutAverage: guessed.length ? Math.round(sum / guessed.length) : 0 }; })(),
       productivity
     };
