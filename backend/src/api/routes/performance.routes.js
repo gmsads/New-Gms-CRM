@@ -11,6 +11,7 @@ const performanceReport = require('../controllers/performanceReport.controller')
 router.get('/report', performanceReport.getReport);
 router.get('/people', performanceReport.getPeople);
 router.get('/team', performanceReport.getTeam);
+router.get('/year', performanceReport.getYear);
 router.get('/desk-time', performanceReport.getDeskTime);
 router.get('/desk-time/team', performanceReport.getDeskTimeTeam);
 

@@ -7,11 +7,16 @@ const { performanceUserIds, canViewPerformance, PERFORMANCE_FULL_ROLES, PERFORMA
 const { deskTimeFor, deskTimeTeam } = require('../../services/deskTime.service');
 const { reportFor, scoreFor } = require('../../services/performanceReport.service');
 
+const { yearFor, salaryPaid } = require('../../services/performanceYear.service');
+
 const HIDDEN_ROLES = ['VENDOR'];
 
 // ?month=YYYY-MM | ?year=YYYY | ?from=YYYY-MM-DD&to=YYYY-MM-DD
 const periodOf = (q) => ({ month: q.month, year: q.year, from: q.from, to: q.to });
-const TEAM_LIMIT = 60;
+const TEAM_LIMIT = 300;
+const AT_ONCE = 6; // people worked out side by side, so a big team loads quickly without flooding the database
+const NOT_RANKED = ['ADMIN', 'MD_CEO', 'CEO', 'IT'];
+const SALARY_ROLES = ['ADMIN', 'MD_CEO', 'CEO', 'HR']; // the same people who see salaries in Payroll
 
 // People the viewer may look at (self first).
 async function visiblePeople(viewer) {
@@ -47,8 +52,13 @@ exports.getTeam = async (req, res, next) => {
     const people = (await visiblePeople(req.user)).filter((p) => !['ADMIN', 'MD_CEO', 'CEO', 'IT'].includes(p.role));
     if (people.length <= 1) return res.json({ success: true, data: [] });
     const rows = [];
-    for (const p of people.slice(0, TEAM_LIMIT)) {
-      const s = await scoreFor(p._id, periodOf(req.query), req.query.tz);
+    const list = people.slice(0, TEAM_LIMIT);
+    const scores = [];
+    for (let i = 0; i < list.length; i += AT_ONCE) {
+      scores.push(...await Promise.all(list.slice(i, i + AT_ONCE).map((p) => scoreFor(p._id, periodOf(req.query), req.query.tz))));
+    }
+    for (const [i, p] of list.entries()) {
+      const s = scores[i];
       const a = s.attendance || {};
       rows.push({
         _id: p._id, name: p.name, role: p.role, department: p.department, profileImage: p.profileImage,
@@ -65,6 +75,28 @@ exports.getTeam = async (req, res, next) => {
     }
     rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.sales - a.sales);
     res.json({ success: true, data: rows, truncated: people.length > TEAM_LIMIT });
+  } catch (err) { next(err); }
+};
+
+/** ?year=YYYY, with &employee= for one person or without it for everyone the viewer can see. */
+exports.getYear = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const { employee, year, tz } = req.query;
+    if (year && !/^20\d{2}$/.test(String(year))) return res.status(400).json({ message: 'Invalid year.' });
+    if (employee) {
+      if (!mongoose.isValidObjectId(employee)) return res.status(400).json({ message: 'Invalid employee.' });
+      if (!(await canViewPerformance(req.user, employee))) return res.status(403).json({ message: 'You can only see your own or your team\'s performance.' });
+      const person = await User.findById(employee).select('name role department profileImage dateOfJoining').lean();
+      if (!person) return res.status(404).json({ message: 'Employee not found.' });
+      const data = await yearFor([person._id], year, tz);
+      const salary = SALARY_ROLES.includes(req.user.role) ? { salary: await salaryPaid(person._id, data.year) } : {};
+      return res.json({ success: true, data: { ...data, person: { dateOfJoining: person.dateOfJoining || null, ...salary }, people: data.people.map((p) => ({ ...person, ...p })) } });
+    }
+    const people = (await visiblePeople(req.user)).filter((p) => !NOT_RANKED.includes(p.role));
+    const data = await yearFor(people.map((p) => p._id), year, tz);
+    const byId = new Map(people.map((p) => [String(p._id), p]));
+    res.json({ success: true, data: { ...data, people: data.people.map((p) => ({ ...byId.get(p.id), ...p })) } });
   } catch (err) { next(err); }
 };
 

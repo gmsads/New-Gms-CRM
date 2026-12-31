@@ -75,7 +75,7 @@ function reasonsFor(rows) {
   return out.sort((a, b) => b.weight - a.weight).slice(0, 5);
 }
 
-export default function TeamOverview({ rows, loading, error, truncated, onPick, unitText }) {
+export default function TeamOverview({ rows, loading, error, truncated, onPick, unitText, renderYear }) {
   const available = useMemo(() => GROUPS.filter((g) => !g.roles || (rows || []).some((r) => g.roles.includes(r.role))), [rows]);
   const [group, setGroup] = useState('');
   const [sort, setSort] = useState('score');
@@ -149,6 +149,8 @@ export default function TeamOverview({ rows, loading, error, truncated, onPick, 
         </div>
         {behind > 0 && <div className="relative mt-5 text-sm text-ink-100">{behind} of {shown.filter((r) => r.target).length} people with a target are behind pace.</div>}
       </section>
+
+      {renderYear?.(g)}
 
       {/* Who needs a word */}
       {attention.length > 0 && (

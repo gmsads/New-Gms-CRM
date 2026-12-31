@@ -84,3 +84,45 @@ export const duration = (secs) => {
 
 // "2026-12-13" -> "Sun, 13 Dec"
 export const dayLabel = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+
+// How far a target was reached. The same six steps as the old performance page, in one place.
+export const BANDS = [
+  { max: 35, label: '0–35%', solid: '#C2544A', tint: '#FBECEA', text: '#8E2F27' },
+  { max: 50, label: '35–50%', solid: '#E08A3C', tint: '#FDF1E4', text: '#85460C' },
+  { max: 75, label: '50–75%', solid: '#E9C46A', tint: '#FCF5E0', text: '#6F4C00' },
+  { max: 100, label: '75–100%', solid: '#23935F', tint: '#E4F4EC', text: '#125C39' },
+  { max: 150, label: '100–150%', solid: '#393185', tint: '#ECEBF8', text: '#2F2A74' },
+  { max: Infinity, label: '150% or more', solid: '#B0407A', tint: '#FAE9F1', text: '#7E2352' },
+];
+export const bandOf = (percent) => BANDS.find((b) => percent < b.max) || BANDS[5];
+
+export const TYPE_GROUPS = [
+  { key: 'newRetail', label: 'New and Retail', counts: true },
+  { key: 'agent', label: 'Agent' },
+  { key: 'corporate', label: 'Corporate' },
+  { key: 'renewal', label: 'Renewal' },
+  { key: 'renewalAgent', label: 'Renewal Agent' },
+  { key: 'other', label: 'Other' },
+];
+
+const SUMMED = ['target', 'achieved', 'value', 'orders', 'received', 'due', 'settled', 'prospects', 'calls', 'messages'];
+/**
+ * Adds up month figures. `toTarget` holds the sales of cells that have a target, so a percentage
+ * never counts sales of people who were not given one.
+ */
+export function addUp(cells) {
+  const out = { types: {}, toTarget: 0 };
+  SUMMED.forEach((k) => { out[k] = 0; });
+  cells.forEach((c) => {
+    SUMMED.forEach((k) => { out[k] += c[k] || 0; });
+    if (c.target) out.toTarget += c.toTarget ?? (c.achieved || 0);
+    Object.entries(c.types || {}).forEach(([k, t]) => {
+      const x = out.types[k] || { count: 0, value: 0 };
+      out.types[k] = { count: x.count + t.count, value: x.value + t.value };
+    });
+  });
+  out.percent = out.target > 0 ? (out.toTarget / out.target) * 100 : null;
+  return out;
+}
+/** 46.65 -> "46.7%", 108.2 -> "108%" */
+export const percentText = (p) => (p == null ? '' : `${p >= 100 || p === 0 ? Math.round(p) : Math.round(p * 10) / 10}%`);

@@ -49,6 +49,11 @@ const NOT_BOOKED = ['Cancelled', 'Canceled', 'Rejected', 'Pending_Approval'];
 const MET_APPT = ['IN_PROGRESS', 'FOLLOWUP_REQUIRED', 'SALE_CONFIRMED', 'LOST'];
 const MISSED_APPT = ['CANCELLED', 'CLIENT_NOT_AVAILABLE'];
 
+// Orders that can count for a person, and the day each one counts on. performanceYear.service uses the same.
+const ORDERS = { ...require('./orderAttention').NOT_HELD, isDeleted: { $ne: true }, orderType: { $ne: 'Historical' } };
+const ORDER_DAY = { $ifNull: ['$createdAt', { $ifNull: ['$date', '$orderDate'] }] };
+const countsToTarget = (type) => RULES.targetOrderTypes.includes(type);
+
 const oid = (v) => new mongoose.Types.ObjectId(String(v));
 const pct = (a, b) => (b > 0 ? Math.min(100, (a / b) * 100) : 0);
 const round = (n, d = 0) => Math.round(n * 10 ** d) / 10 ** d;
@@ -147,8 +152,8 @@ async function collect(userId, win) {
 
   const [orders, payments, prospects, appts, followups, quotes, attendance, targets, leadsAssigned, calls] = await Promise.all([
     Order.aggregate([
-      { $match: { ...require('./orderAttention').NOT_HELD, salesExec: id, orderType: { $ne: 'Historical' } } },
-      { $addFields: { _d: { $ifNull: ['$createdAt', { $ifNull: ['$date', '$orderDate'] }] } } },
+      { $match: { ...ORDERS, salesExec: id } },
+      { $addFields: { _d: ORDER_DAY } },
       { $match: { _d: inMonth } },
       { $group: { _id: { status: '$status', type: { $toLower: { $ifNull: ['$orderType', ''] } } }, count: { $sum: 1 }, value: { $sum: { $ifNull: ['$grandTotal', 0] } } } },
     ]),
@@ -188,6 +193,26 @@ async function collect(userId, win) {
   return { orders, payments, prospects: prospects[0], appts, followups, quotes, attendance, targets, leadsAssigned, calls: calls[0] };
 }
 
+/**
+ * Sales target of a period. Months: quarterly and yearly targets are split evenly. A year is the sum of
+ * its twelve months. Custom dates: each target counts by how much of its own span falls inside them.
+ */
+function targetFor(targets, win, tz) {
+  const revenue = targets.filter((t) => !t.targetType || /revenue|sales/i.test(t.targetType));
+  if (win.kind === 'year') {
+    return Array.from({ length: 12 }, (_, i) => targetFor(revenue, monthWindow(`${win.y}-${String(i + 1).padStart(2, '0')}`, tz), tz)).reduce((a, b) => a + b, 0);
+  }
+  const share = (t) => {
+    const s = new Date(t.startDate).getTime();
+    const e = new Date(t.endDate).getTime();
+    if (win.kind === 'month') return s < win.end.getTime() && e >= win.start.getTime() ? 1 / ({ Quarterly: 3, Yearly: 12 }[t.period] || 1) : 0;
+    const end = Math.max(e, s + 864e5);
+    const overlap = Math.min(end, win.end.getTime()) - Math.max(s, win.start.getTime());
+    return overlap > 0 ? Math.min(1, overlap / (end - s)) : 0;
+  };
+  return round(revenue.reduce((sum, t) => sum + (t.targetValue || 0) * share(t), 0));
+}
+
 // ── Turn raw numbers into factors and a score ─────────────────────────────────────
 function build(raw, win, tz) {
   const count = (rows, keys) => rows.filter((r) => keys.includes(r._id)).reduce((s, r) => s + r.n, 0);
@@ -207,18 +232,7 @@ function build(raw, win, tz) {
     byType: Object.entries(byType).map(([type, v]) => ({ type, ...v, value: round(v.value), countsToTarget: RULES.targetOrderTypes.includes(type === 'new' ? 'new' : type) })).sort((a, b) => b.value - a.value),
   };
 
-  // Target for this month (quarterly/yearly targets are split evenly per month)
-  const revenueTargets = raw.targets.filter((t) => !t.targetType || /revenue|sales/i.test(t.targetType));
-  const monthsIn = (t) => ({ Quarterly: 3, Yearly: 12 }[t.period] || 1);
-  // Months: as before (quarterly/yearly split evenly). Years and custom dates: each target
-  // counts in proportion to how much of its own span falls inside the chosen dates.
-  const share = (t) => {
-    const s = new Date(t.startDate).getTime();
-    const e = Math.max(new Date(t.endDate).getTime(), s + 864e5);
-    const overlap = Math.min(e, win.end.getTime()) - Math.max(s, win.start.getTime());
-    return overlap > 0 ? Math.min(1, overlap / (e - s)) : 0;
-  };
-  const target = round(revenueTargets.reduce((s, t) => s + (t.targetValue || 0) * (win.kind === 'month' ? 1 / monthsIn(t) : share(t)), 0));
+  const target = targetFor(raw.targets, win, tz);
 
   // Collections
   const pay = (status, refund = false) => raw.payments.filter((r) => r._id.status === status && (r._id.type === 'Refund') === refund).reduce((s, r) => s + r.amount, 0);
@@ -422,4 +436,4 @@ async function scoreFor(userId, period, tz) {
   };
 }
 
-module.exports = { reportFor, scoreFor, monthWindow, periodWindow, RULES, LEVELS };
+module.exports = { targetFor, safeTz, ORDERS, ORDER_DAY, NOT_BOOKED, countsToTarget, reportFor, scoreFor, monthWindow, periodWindow, RULES, LEVELS };

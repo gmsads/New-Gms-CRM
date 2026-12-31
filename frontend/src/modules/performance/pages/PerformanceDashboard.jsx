@@ -13,8 +13,11 @@ import {
 import PeriodPicker from './PeriodPicker';
 import { DeskTimeCard, DeskTimeTeam } from './DeskTime';
 import TeamOverview from './TeamOverview';
+import PersonPicker from './PersonPicker';
+import YearBoard from './YearBoard';
 import { talkLine } from '../../calls/callFormat';
 
+const TARGET_SETTERS = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD', 'SALES_MANAGER', 'SR_SALES_MANAGER'];
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const FACTOR_ICON = { sales: IndianRupee, collection: Wallet, attendance: CalendarCheck, calls: Phone, leads: Users, pipeline: TrendingUp };
@@ -494,6 +497,24 @@ export default function PerformanceDashboard() {
   const desk = useRemote(deskLeader && subject ? `/performance/desk-time?${q}&employee=${subject}&tz=${encodeURIComponent(TZ)}` : null, token);
   const deskTeam = useRemote(deskLeader ? `/performance/desk-time/team?${q}&tz=${encodeURIComponent(TZ)}` : null, token);
 
+  // The year section follows the chosen period until its own year arrows are used. In a new year with
+  // nothing in it yet, it opens the last year that has sales.
+  const periodYear = Number(period.year || String(period.month || period.from).slice(0, 4));
+  const [yearPick, setYearPick] = useState(null);
+  const yearPath = (y) => `/performance/year?year=${y}${subject ? `&employee=${subject}` : ''}&tz=${encodeURIComponent(TZ)}`;
+  const asked = useRemote(yearPath(yearPick || periodYear), token);
+  const nothing = !yearPick && asked.data && !asked.loading && asked.data.latestYear && asked.data.people.every((p) => p.months.every((m) => !m.value && !m.target));
+  const older = useRemote(nothing ? yearPath(asked.data.latestYear) : null, token);
+  const yearly = nothing ? older : asked;
+  const changePeriod = (p) => { setPeriod(p); setYearPick(null); };
+  const yearBoard = (roles, who) => {
+    const people = (yearly.data?.people || []).filter((p) => !roles || roles.includes(p.role));
+    return (
+      <YearBoard d={yearly.data} people={people} loading={yearly.loading} error={yearly.error} who={who} year={{ moved: nothing ? periodYear : null }} onYear={setYearPick}
+        onOpenMonth={(month) => { changePeriod({ kind: 'month', month }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onPick={pick} canSetTarget={TARGET_SETTERS.includes(user?.role)} />
+    );
+  };
+
   const r = report.data;
   const isMe = String(subject) === String(user?._id);
   const pick = (id) => { setPerson(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -534,25 +555,15 @@ export default function PerformanceDashboard() {
         )}
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
           {(people.data?.length || 0) > 1 && (
-            <label className="relative min-w-0 sm:flex-none">
-              <span className="sr-only">Show performance for</span>
-              <select
-                value={teamView ? '' : (subject || '')}
-                onChange={(e) => setPerson(e.target.value)}
-                className="h-11 w-full sm:w-auto sm:max-w-[240px] rounded-xl border border-paper-200 bg-white pl-3 pr-8 text-sm font-medium text-ink-950 focus:outline-none focus:ring-2 focus:ring-ink-300"
-              >
-                {deskLeader && <option value="">Whole team</option>}
-                {people.data.map((p) => <option key={p._id} value={p._id}>{String(p._id) === String(user?._id) ? `Me (${p.name})` : p.name}</option>)}
-              </select>
-            </label>
+            <PersonPicker people={people.data} value={teamView ? '' : (subject || '')} me={user?._id} wholeTeam={deskLeader} onChange={(id) => setPerson(id)} />
           )}
-          <PeriodPicker value={period} onChange={setPeriod} />
+          <PeriodPicker value={period} onChange={changePeriod} />
         </div>
       </header>
 
       {teamView && (
         <>
-          <TeamOverview rows={team.data} loading={team.loading} error={team.error} truncated={team.extra?.truncated} onPick={pick} unitText={unitText} />
+          <TeamOverview rows={team.data} loading={team.loading} error={team.error} truncated={team.extra?.truncated} onPick={pick} unitText={unitText} renderYear={(g) => yearBoard(g.roles, g.label)} />
           {deskTeam.data && <DeskTimeTeam d={deskTeam.data} loading={deskTeam.loading} selected={null} onPick={pick} unitText={unitText} />}
         </>
       )}
@@ -572,10 +583,11 @@ export default function PerformanceDashboard() {
         <div className={`space-y-5 sm:space-y-6 transition-opacity ${report.loading ? 'opacity-60' : ''}`}>
           <Hero r={r} isMe={isMe} />
           <Badges badges={r.badges} />
+          {yearBoard(null, isMe ? 'Your months' : r.person.name)}
           <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
             <Factors factors={r.factors} />
             {r.trend.length > 0 ? (
-              <TrendCard trend={r.trend} title={r.period?.kind === 'year' ? `${r.period.label}, month by month` : 'Last six months'} span={r.period?.kind === 'year' ? r.period.label : 'six months'} />
+              <TrendCard trend={r.trend} title={r.period?.kind === 'year' ? `Score in ${r.period.label}` : 'Last six months'} span={r.period?.kind === 'year' ? r.period.label : 'six months'} />
             ) : (
               <PeriodSummary r={r} />
             )}
