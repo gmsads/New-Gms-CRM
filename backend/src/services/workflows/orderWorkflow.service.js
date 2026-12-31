@@ -96,8 +96,8 @@ class OrderWorkflowService {
       if (designChoice) delete sanitizedUpdate.designStatus;
       if (Array.isArray(sanitizedUpdate.lineItems)) {
         if (!sanitizedUpdate.lineItems.length) throw new Error('An order needs at least one product or service.');
-        await checkLowestCost(sanitizedUpdate.lineItems, sanitizedUpdate.orderType || oldOrder.orderType, { oldOrder, quotationId: oldOrder.quotation });
         sanitizedUpdate.lineItems = mergeLineItems(oldOrder.lineItems, sanitizedUpdate.lineItems);
+        await checkLowestCost(sanitizedUpdate.lineItems, sanitizedUpdate.orderType || oldOrder.orderType, { oldOrder, quotationId: oldOrder.quotation });
       }
       // Details the form does not show stay as they were.
       if (sanitizedUpdate.clientSnapshot && typeof sanitizedUpdate.clientSnapshot === 'object') {
