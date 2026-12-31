@@ -13,6 +13,13 @@ export const uploadOptions = (field, removeWhite = Boolean(DOC_IMAGES[field].pap
   maxWidth: DOC_IMAGES[field].save[0], maxHeight: DOC_IMAGES[field].save[1], trim: true, fit: true, removeWhite,
 });
 
+/** A saved quotation's company details without its old copy of the pictures, so it shows the current ones. */
+export const withoutPictures = (snapshot) => {
+  const rest = { ...snapshot };
+  for (const field of [...Object.keys(DOC_IMAGES), 'signatureUrl', 'hiddenImages']) delete rest[field];
+  return rest;
+};
+
 /** The pictures to print. One switched off in settings is left out; without a logo of their own, the built-in one shows. */
 export const docImages = (company = {}) => {
   const off = Array.isArray(company.hiddenImages) ? company.hiddenImages : [];

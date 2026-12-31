@@ -8,7 +8,7 @@ import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import { quotationApi } from '../../services/api';
 import { QuotationDocument, ScaledSheet } from '../quotationDoc/QuotationDocument';
 import { brandFrom, quoteFrom, money } from '../quotationDoc/quoteDocUtils';
-import { docImages } from '../quotationDoc/docImages';
+import { docImages, withoutPictures } from '../quotationDoc/docImages';
 import { StampAndSign, WatermarkImage } from '../quotationDoc/DocStamps';
 import SendDocumentDialog from './SendDocumentDialog';
 
@@ -121,7 +121,8 @@ export const ViewQuotationModal = ({ quotation, onClose, onSendWhatsApp, waterma
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
-  const brand = quotation ? brandFrom(profile, quotation.templateSnapshot || quotation.template || {}) : null;
+  const snapshot = quotation?.templateSnapshot || quotation?.template || {};
+  const brand = quotation ? brandFrom(profile, quotation._id ? withoutPictures(snapshot) : snapshot) : null;
   const quote = quotation ? quoteFrom(quotation, brand) : null;
   const pdfName = quote ? `Quotation ${quote.number}${quote.client.company ? ` - ${quote.client.company}` : ''}` : '';
 

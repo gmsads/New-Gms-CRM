@@ -387,6 +387,7 @@ exports.publicDocument = async (req, res) => {
       if (q.status === 'Sent') await Quotation.updateOne({ _id: q._id }, { $set: { status: 'Viewed' } });
       const pick = ['_id', 'quotationId', 'quotationNumber', 'quotationDate', 'date', 'createdAt', 'validUntil', 'items', 'subtotal', 'discount', 'tax', 'additionalCharges', 'totalAmount', 'terms', 'notes', 'clientSnapshot', 'templateSnapshot', 'prospect'];
       const view = Object.fromEntries(pick.filter((k) => q[k] !== undefined).map((k) => [k, q[k]]));
+      if (view.templateSnapshot) for (const k of Template.PICTURE_FIELDS) delete view.templateSnapshot[k]; // older ones have a copy
       view.status = q.status === 'Sent' ? 'Viewed' : q.status;
       return res.json({ success: true, data: { type: 'quotation', document: view, profile: safeProfile } });
     }

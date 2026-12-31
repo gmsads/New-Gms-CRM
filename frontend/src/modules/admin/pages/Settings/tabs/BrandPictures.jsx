@@ -5,7 +5,7 @@ import { IMAGE_ACCEPT, prepareImage } from '../../brandingImage';
 
 const CARDS = [
   { field: 'logoUrl', name: 'Logo', where: 'Top of quotations and invoices.', tip: 'A PNG without a background looks best.', gone: 'No logo of your own. The built-in GMS logo is used.', always: 'The CRM menu, client ledger and letters always show the logo.' },
-  { field: 'authorizedSignatureUrl', name: 'Signature', where: 'Above "Authorised signatory".', tip: 'Sign on plain white paper with a dark pen and take a clear photo.', gone: 'No signature yet.' },
+  { field: 'authorizedSignatureUrl', name: 'Signature', where: 'Above "Authorised signatory". A little smaller when there is a stamp.', tip: 'Sign on plain white paper with a dark pen and take a clear photo.', gone: 'No signature yet.' },
   { field: 'sealUrl', name: 'Stamp', where: 'Beside the signature.', tip: 'Stamp on plain white paper and take a clear photo from straight above.', gone: 'No stamp yet.' },
   { field: 'watermarkUrl', name: 'Watermark', where: 'Very light, in the middle of the page, behind the text.', tip: 'Your logo works well here.', gone: 'No watermark yet.' },
 ];
@@ -111,9 +111,11 @@ function PictureCard({ card, value, off, changed, onChange, onUse, onUndo }) {
 }
 
 /** Logo, signature, stamp and watermark. `saved` is what the server holds now. */
-export default function BrandPictures({ formData, setFormData, saved = {} }) {
+export default function BrandPictures({ formData, setFormData, saved = {}, onSave, saving }) {
   const isOff = (src, field) => (src.hiddenImages || []).includes(field);
   const setOff = (form, field, off) => [...(form.hiddenImages || []).filter((f) => f !== field), ...(off ? [field] : [])];
+  const isChanged = (field) => (formData[field] || '') !== (saved[field] || '') || isOff(formData, field) !== isOff(saved, field);
+  const waiting = CARDS.filter((c) => isChanged(c.field)).length;
   return (
     <div>
       <h3 className="text-lg font-semibold text-ink-950">Logo, signature, stamp and watermark</h3>
@@ -127,7 +129,7 @@ export default function BrandPictures({ formData, setFormData, saved = {} }) {
               card={card}
               value={formData[field] || ''}
               off={isOff(formData, field)}
-              changed={(formData[field] || '') !== (saved[field] || '') || isOff(formData, field) !== isOff(saved, field)}
+              changed={isChanged(field)}
               onChange={(url) => setFormData((f) => ({ ...f, [field]: url, hiddenImages: setOff(f, field, false) }))}
               onUse={(on) => setFormData((f) => ({ ...f, hiddenImages: setOff(f, field, !on) }))}
               onUndo={() => setFormData((f) => ({ ...f, [field]: saved[field] || '', hiddenImages: setOff(f, field, isOff(saved, field)) }))}
@@ -135,6 +137,12 @@ export default function BrandPictures({ formData, setFormData, saved = {} }) {
           );
         })}
       </div>
+      {waiting > 0 && (
+        <div className="sticky bottom-24 lg:bottom-0 z-10 mt-4 flex items-center justify-between gap-3 rounded-2xl bg-ink-950 pl-4 pr-2 py-2 text-white shadow-lg">
+          <p className="text-sm font-medium">{waiting === 1 ? '1 picture is' : `${waiting} pictures are`} not saved yet</p>
+          <button type="button" onClick={onSave} disabled={saving} className={`${btn} shrink-0 bg-white text-ink-950 hover:bg-ink-50`}>{saving ? 'Saving…' : 'Save settings'}</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import React from 'react';
 import BrandPictures from './BrandPictures';
 
-const CompanyProfileTab = ({ formData, setFormData, saved }) => {
+const CompanyProfileTab = ({ formData, setFormData, saved, onSave, saving }) => {
   const handleChange = (e) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
   };
@@ -87,7 +87,7 @@ const CompanyProfileTab = ({ formData, setFormData, saved }) => {
         </div>
       </div>
 
-      <BrandPictures formData={formData} setFormData={setFormData} saved={saved} />
+      <BrandPictures formData={formData} setFormData={setFormData} saved={saved} onSave={onSave} saving={saving} />
     </div>
   );
 };

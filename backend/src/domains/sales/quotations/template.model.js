@@ -144,3 +144,5 @@ const quotationTemplateSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('QuotationTemplate', quotationTemplateSchema);
+// Quotations do not keep their own copy of these: they always show the company's current pictures.
+module.exports.PICTURE_FIELDS = ['logoUrl', 'authorizedSignatureUrl', 'sealUrl', 'watermarkUrl', 'hiddenImages'];

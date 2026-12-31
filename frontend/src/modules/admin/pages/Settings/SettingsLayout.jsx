@@ -186,7 +186,7 @@ const SettingsLayout = () => {
 
         {/* Tab Content */}
         <div className="flex-1 bg-white rounded-2xl border p-4 sm:p-6 lg:overflow-y-auto min-w-0">
-          {activeTab === 'company' && <CompanyProfileTab formData={formData} setFormData={setFormData} saved={saved} />}
+          {activeTab === 'company' && <CompanyProfileTab formData={formData} setFormData={setFormData} saved={saved} onSave={handleSave} saving={saving} />}
           {activeTab === 'banks' && <BankAccountsTab formData={formData} setFormData={setFormData} />}
           {activeTab === 'documents' && <DocumentSettingsTab formData={formData} setFormData={setFormData} />}
           {activeTab === 'numbering' && <NumberingTab formData={formData} setFormData={setFormData} />}

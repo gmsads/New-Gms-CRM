@@ -68,6 +68,7 @@ class QuotationWorkflowService {
     const template = await Template.findOne({ isDefault: true });
     if (template) {
       quoteData.templateSnapshot = template.toObject();
+      for (const k of Template.PICTURE_FIELDS) delete quoteData.templateSnapshot[k];
     }
     // Bank and QR choices made on this quotation (shown or hidden, UPI ID, QR picture).
     const pay = data.paymentDetails;
