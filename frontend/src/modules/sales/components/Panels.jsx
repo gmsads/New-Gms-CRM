@@ -1056,11 +1056,11 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     customDesc: li.customization || (!li.productId ? li.description || '' : ''),
     qty: li.quantity || 1,
     cost: li.unitPrice || 0,
-    baseCost: li.unitPrice || 0,
+    saved: { productId: String(li.productId?._id || li.productId || ''), cost: Number(li.unitPrice) || 0, qty: li.quantity || 1 },
     deliveryDate: li.deliveryDate ? li.deliveryDate.split('T')[0] : (existingOrder.deliveryDate ? existingOrder.deliveryDate.split('T')[0] : getDefaultDeliveryDate()),
     designFileUrl: li.designFileUrl || null,
     _id: li._id
-  })) : [{ categoryId: '', productId: '', desc: '', isCustom: false, customDesc: '', qty: 1, cost: 0, baseCost: 0, deliveryDate: getDefaultDeliveryDate(), designFileUrl: null }];
+  })) : [{ categoryId: '', productId: '', desc: '', isCustom: false, customDesc: '', qty: 1, cost: 0, deliveryDate: getDefaultDeliveryDate(), designFileUrl: null }];
 
   const [items, setItems] = useState(initialItems);
 
@@ -1082,6 +1082,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
              return {
                ...item,
                productId: match._id,
+               saved: { ...item.saved, productId: match._id },
                isCustom: false,
                desc: match.productName || match.name
              };
@@ -1160,6 +1161,28 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     return basePrice;
   };
 
+  // The lowest cost allowed on a line: the price fixed in the catalogue for its order type and quantity.
+  // A saved order that was already under that price may keep its own. The server checks the same (lowestCost.service).
+  const lowestCost = (item, orderType = formData.orderType) => {
+    if (!item.productId) return 0;
+    const saved = item.saved?.productId === item.productId ? item.saved : null;
+    const product = availableProducts.find(p => p._id === item.productId);
+    if (!product) return saved?.cost || 0;
+    const list = Number(getProductPriceForOrderType(product, orderType, Number(item.qty) || 1)) || 0;
+    const wasUnder = saved && saved.cost < Number(getProductPriceForOrderType(product, existingOrder?.orderType, saved.qty));
+    return wasUnder ? Math.min(list, saved.cost) : list;
+  };
+  const raised = (item, orderType) => {
+    const lowest = lowestCost(item, orderType);
+    return item.productId && !(item.cost !== '' && Number(item.cost) >= lowest) ? { ...item, cost: lowest } : item;
+  };
+  // Leaving the quantity or cost box: too little goes back up to the smallest allowed.
+  const settleItem = (i, box) => setItems(prev => prev.map((item, idx) => {
+    if (idx !== i) return item;
+    const moq = availableProducts.find(p => p._id === item.productId)?.minimumOrderQuantity || 1;
+    return raised(box === 'qty' && Number(item.qty) < moq ? { ...item, qty: moq, ...repriced(item, formData.orderType, moq) } : item);
+  }));
+
   const handleSelectFromCatalogue = (product) => {
     const moq = product.minimumOrderQuantity || 1;
     const targetQty = activeItemIndex !== null ? Math.max(items[activeItemIndex]?.qty || 1, moq) : moq;
@@ -1174,7 +1197,6 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
             productId: product._id,
             desc: desc,
             cost: price,
-            baseCost: price,
             qty: Math.max(item.qty, moq),
             isCustom: false
           };
@@ -1189,7 +1211,6 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
         customDesc: '',
         qty: moq,
         cost: price,
-        baseCost: price,
         deliveryDate: formData.deliveryDate || getDefaultDeliveryDate()
       };
       if (items.length === 1 && !items[0].productId && !items[0].desc && items[0].cost === 0) {
@@ -1209,7 +1230,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
       if (!(item.isCustom ? (item.customDesc || item.desc) : item.desc)?.trim()) newErrors[`item_${idx}`] = 'Choose a product, or tick customization and describe it';
       else if (!(Number(item.qty) > 0)) newErrors[`item_${idx}`] = 'Enter the quantity';
       else if (item.cost === '' || !(Number(item.cost) >= 0)) newErrors[`item_${idx}`] = 'Enter the cost';
-      else if (!item.isCustom && Number(item.cost) < Number(item.baseCost || 0)) newErrors[`item_${idx}`] = `The cost cannot be less than ₹${item.baseCost}`;
+      else if (Number(item.cost) < lowestCost(item)) newErrors[`item_${idx}`] = `The cost cannot be less than ₹${lowestCost(item)}`;
     });
 
     if (isPO) {
@@ -1244,27 +1265,18 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
   const states = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Delhi", "Other"];
 
-  const addItem = () => setItems(prev => [...prev, { categoryId: '', productId: '', desc: '', isCustom: false, customDesc: '', qty: 1, cost: 0, baseCost: 0, deliveryDate: formData.deliveryDate || getDefaultDeliveryDate(), designFileUrl: null }]);
+  const addItem = () => setItems(prev => [...prev, { categoryId: '', productId: '', desc: '', isCustom: false, customDesc: '', qty: 1, cost: 0, deliveryDate: formData.deliveryDate || getDefaultDeliveryDate(), designFileUrl: null }]);
   const removeItem = i => setItems(prev => prev.filter((_, idx) => idx !== i));
   // The list price for a new quantity or order type. A cost typed by hand is kept.
-  const repriced = (item, product, orderType, qty) => {
-    const cost = Number(item.cost) || 0;
+  const repriced = (item, orderType, qty) => {
+    const product = availableProducts.find(p => p._id === item.productId);
+    if (!product) return {};
     const before = Number(getProductPriceForOrderType(product, formData.orderType, Number(item.qty) || 1));
-    const price = getProductPriceForOrderType(product, orderType, Number(qty) || 1);
-    if (cost === before) return { cost: price, baseCost: price };
-    // A saved order may already be under the list price; otherwise the new list price is the lowest allowed.
-    return { baseCost: cost < before ? Math.min(price, cost) : price };
+    return Number(item.cost) === before ? { cost: getProductPriceForOrderType(product, orderType, Number(qty) || 1) } : {};
   };
   const updateItem = (i, k, v) => setItems(prev => prev.map((item, idx) => {
     if (idx !== i) return item;
-    const updated = { ...item, [k]: v };
-    if (k === 'qty' && !item.isCustom && item.productId) {
-      const product = availableProducts.find(p => p._id === item.productId);
-      if (product && product.pricingRules?.quantitySlabs?.length > 0) {
-        Object.assign(updated, repriced(item, product, formData.orderType, v));
-      }
-    }
-    return updated;
+    return { ...item, [k]: v, ...(k === 'qty' && repriced(item, formData.orderType, v)) };
   }));
 
   const handleProductSelect = (i, productId) => {
@@ -1279,7 +1291,6 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
           productId,
           desc: product.productName || product.name,
           cost: newPrice,
-          baseCost: newPrice,
           qty: newQty,
           isCustom: item.isCustom && Boolean(item.customDesc?.trim())
         };
@@ -1316,10 +1327,8 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
 
     if (name === 'orderType') {
       setItems(prevItems => prevItems.map(item => {
-        if (!item.productId || item.isCustom) return item;
-        const product = availableProducts.find(p => p._id === item.productId);
-        if (!product) return item;
-        return { ...item, ...repriced(item, product, finalValue, item.qty) };
+        if (!availableProducts.some(p => p._id === item.productId)) return item;
+        return raised({ ...item, ...repriced(item, finalValue, item.qty) }, finalValue);
       }));
     }
     // Lines still on the old master date move with it; a line given its own date keeps it.
@@ -1687,6 +1696,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
               {items.map((item, i) => {
                 const prod = availableProducts.find(p => p._id === item.productId);
                 const moq = prod ? (prod.minimumOrderQuantity || 1) : 1;
+                const lowest = lowestCost(item);
                 return (
                   <div key={i} className="rounded-xl border border-slate-200 bg-slate-50 p-4 relative">
                     {items.length > 1 && (
@@ -1720,9 +1730,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                           type="number"
                           value={item.qty}
                           onChange={e => updateItem(i, 'qty', e.target.value === '' ? '' : +e.target.value)}
-                          onBlur={() => {
-                            if (Number(item.qty) < moq) updateItem(i, 'qty', moq);
-                          }}
+                          onBlur={() => settleItem(i, 'qty')}
                           className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm outline-none"
                           min={moq}
                         />
@@ -1738,8 +1746,11 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                               updateItem(i, 'cost', e.target.value);
                               if (errors[`item_${i}`]) setErrors(prev => ({ ...prev, [`item_${i}`]: null }));
                             }}
-                            min={!item.isCustom ? (item.baseCost || 0) : 0}
-                            className={`h-9 w-full rounded border px-3 pr-8 text-sm outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${!item.isCustom && item.cost <= (item.baseCost || 0) ? 'bg-slate-50 border-slate-200' : 'bg-white border-slate-300'}`}
+                            onBlur={() => settleItem(i, 'cost')}
+                            aria-describedby={lowest > 0 ? `lowest-${i}` : undefined}
+                            min={lowest}
+                            step="any"
+                            className={`h-9 w-full rounded border px-3 pr-8 text-sm outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${lowest > 0 && Number(item.cost) <= lowest ? 'bg-slate-50 border-slate-200' : 'bg-white border-slate-300'}`}
                             placeholder="Enter cost"
                           />
                           <button
@@ -1754,6 +1765,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
                           </button>
                         </div>
+                        {lowest > 0 && <p id={`lowest-${i}`} className="mt-1 text-xs text-slate-500">Lowest ₹{lowest.toLocaleString('en-IN')}</p>}
                       </div>
 
                       <div>

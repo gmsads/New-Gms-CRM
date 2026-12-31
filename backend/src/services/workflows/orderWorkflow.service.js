@@ -14,6 +14,7 @@ const { isDesignChoice, applyDesignChoice, mergeLineItems } = require('../../dom
 const { finishSnapshot, cleanAddress, hasAddress, addressText, realGst } = require('../../utils/customerDetails');
 
 const clientApproval = require('../clientApproval.service');
+const { checkLowestCost } = require('../lowestCost.service');
 
 class OrderWorkflowService {
   async confirmOrder(orderId, user, reqContext = {}) {
@@ -95,6 +96,7 @@ class OrderWorkflowService {
       if (designChoice) delete sanitizedUpdate.designStatus;
       if (Array.isArray(sanitizedUpdate.lineItems)) {
         if (!sanitizedUpdate.lineItems.length) throw new Error('An order needs at least one product or service.');
+        await checkLowestCost(sanitizedUpdate.lineItems, sanitizedUpdate.orderType || oldOrder.orderType, { oldOrder, quotationId: oldOrder.quotation });
         sanitizedUpdate.lineItems = mergeLineItems(oldOrder.lineItems, sanitizedUpdate.lineItems);
       }
       // Details the form does not show stay as they were.

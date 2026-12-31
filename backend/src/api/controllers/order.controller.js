@@ -12,6 +12,7 @@ const { getAccessibleUserIds, getClientUserIds } = require('../../utils/team.hel
 const { PERMISSIONS } = require('../../guards/role.guard');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 const lineStage = require('../../services/lineStage');
+const { checkLowestCost } = require('../../services/lowestCost.service');
 const safeBody = require('../../utils/safeBody');
 const { orderScope } = require('../../domains/orders/orderOwner');
 const ORDER_SERVER_FIELDS = require('../../domains/orders/orderServerFields');
@@ -472,6 +473,7 @@ exports.create = async (req, res) => {
   try {
     // Server-owned fields (payments, approvals, owner, status...) are never taken from the client.
     const body = safeBody(req.body, { deny: ORDER_SERVER_FIELDS });
+    await checkLowestCost(body.lineItems, body.orderType, { quotationId: body.quotation });
 
     if (body.clientSnapshot) {
       if (typeof body.clientSnapshot.billingAddress === 'string') {
