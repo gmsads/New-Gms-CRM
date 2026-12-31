@@ -1112,7 +1112,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
       >
         <div className="flex items-center justify-center w-full h-16 border-b shrink-0 relative">
           <Link to={getRoleDashboardPath(user?.role)} onClick={() => setOpen(false)} className="flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity">
-            <img src={profile?.logoUrl || '/logo.png'} alt={profile?.companyName || 'CRM Logo'} className="h-18 pt-2.5 w-auto object-contain" />
+            <img src={profile?.logoUrl || '/logo.png'} alt={profile?.companyName || 'CRM Logo'} className="h-12 w-auto max-w-[140px] xl:max-w-[208px] object-contain" />
           </Link>
           <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="xl:hidden absolute right-2 flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-paper-100 hover:text-foreground">
             <X className="h-5 w-5" />

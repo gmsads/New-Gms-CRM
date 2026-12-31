@@ -258,7 +258,7 @@ const InvoiceBrandingChanges = () => {
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Corporate Logo</span>
                 {formData.logoUrl ? (
                   <div className="relative mb-3 group">
-                    <img src={formData.logoUrl} alt="Logo" className="h-16 object-contain border rounded-xl p-2 bg-white" />
+                    <img src={formData.logoUrl} alt="Logo" className="h-16 max-w-full object-contain border rounded-xl p-2 bg-white" />
                     <button 
                       onClick={() => setFormData({...formData, logoUrl: ''})}
                       className="absolute -top-1.5 -right-1.5 h-5 w-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[10px] font-bold"
@@ -281,7 +281,7 @@ const InvoiceBrandingChanges = () => {
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Signatory Signature</span>
                 {formData.authorizedSignatureUrl ? (
                   <div className="relative mb-3 group">
-                    <img src={formData.authorizedSignatureUrl} alt="Signature" className="h-16 object-contain border rounded-xl p-2 bg-white" />
+                    <img src={formData.authorizedSignatureUrl} alt="Signature" className="h-16 max-w-full object-contain border rounded-xl p-2 bg-white" />
                     <button 
                       onClick={() => setFormData({...formData, authorizedSignatureUrl: ''})}
                       className="absolute -top-1.5 -right-1.5 h-5 w-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[10px] font-bold"

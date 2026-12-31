@@ -66,7 +66,7 @@ const Navbar = ({ onMenuClick }) => {
           <Menu className="w-5 h-5" />
         </button>
         <Link to={getRoleDashboardPath(user?.role)} className="xl:hidden flex items-center cursor-pointer ml-1 shrink-0">
-          <img src={profile?.logoUrl || '/logo.png'} alt={profile?.companyName || 'CRM Logo'} className="h-8 sm:h-10 w-auto object-contain" />
+          <img src={profile?.logoUrl || '/logo.png'} alt={profile?.companyName || 'CRM Logo'} className="h-8 sm:h-10 w-auto max-w-[120px] sm:max-w-[180px] object-contain" />
         </Link>
       </div>
 
