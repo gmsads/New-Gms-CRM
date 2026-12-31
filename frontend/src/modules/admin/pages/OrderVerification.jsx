@@ -3,6 +3,7 @@ import { ShieldCheck, CheckCircle2, XCircle, RefreshCw, ShoppingCart, IndianRupe
 import { orderApi } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import OrderTypeCard from '../../sales/components/OrderTypeCard';
+import { isTop } from '../../../utils/settle';
 
 const OrderVerification = () => {
   const { user } = useAuth();
@@ -10,7 +11,7 @@ const OrderVerification = () => {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
 
-  const isManager = ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
+  const isManager = isTop(user) || ['SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user.role);
 
   const fetchData = async () => {
     try {

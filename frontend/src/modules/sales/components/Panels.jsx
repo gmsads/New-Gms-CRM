@@ -160,7 +160,7 @@ export const OrderList = ({
   const [editingOrder, setEditingOrder] = useState(null);
   const [deletingOrder, setDeletingOrder] = useState(null);
   const [verificationTab, setVerificationTab] = useState(searchParams.get('verificationStatus') || 'All');
-  const isVerifier = !hideVerification && ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
+  const isVerifier = !hideVerification && (isTop(user) || ['SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role));
   const isOpsOrAdmin = ['ADMIN', 'OPERATION_MANAGER', 'MD_CEO'].includes(user?.role);
   const pendingVerificationCount = (orders || []).filter(o => o.verificationStatus === 'Pending').length;
 
@@ -1011,7 +1011,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   // Has this client ordered before? Then the order uses renewal prices.
   const [returning, setReturning] = useState({ checked: false, returning: false, count: 0 });
   // The client whose saved details are in the form now: the one picked before it opened, or the one found by the typed number.
-  const [picked] = useState(() => ({ phone: String(client?.phone || '').replace(/\D/g, '').slice(-10), id: client?.prospectId || (client?.stage ? client._id : undefined) }));
+  const [picked] = useState(() => ({ company: String(client?.company || '').trim().toLowerCase(), phone: String(client?.phone || '').replace(/\D/g, '').slice(-10), id: client?.prospectId || (client?.stage ? client._id : undefined) }));
   const [filled, setFilled] = useState(() => ({ values: customerFormValues(client), type: baseTypeOf(client?.clientType), limited: Boolean(client?.limited) }));
   const [typeByHand, setTypeByHand] = useState(false);
 
@@ -1340,16 +1340,20 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   React.useEffect(() => {
     if (existingOrder || !user?.token || phone10.length !== 10) return undefined;
     let live = true;
-    const fill = (data) => {
+    const fill = (found) => {
       const own = phone10 === picked.phone;
+      // Two businesses can share one number. On their own number the client picked before the form opened stays.
+      const isPicked = Boolean(found) && (picked.id ? String(found.prospectId || '') === String(picked.id)
+        : !picked.company || String(found.company || '').trim().toLowerCase() === picked.company);
+      const data = own && !isPicked ? client : found;
       // Nobody has the number: a client picked on purpose may simply have a new one, so their details stay.
       if (!data && !filled.byPhone) return;
       const values = data ? customerFormValues(data) : {};
       setFormData((prev) => refillCustomer(prev, values, filled.values, { sameClient: Boolean(data) && ((own && !filled.byPhone) || filled.byPhone === phone10) }));
       setFilled((was) => ({
-        values, limited: Boolean(data?.limited), found: Boolean(data),
+        values, limited: Boolean(data?.limited), found: Boolean(data) && data === found,
         type: data?.clientType ? baseTypeOf(data.clientType) : own && !was.byPhone ? was.type : 'retail',
-        byPhone: own ? undefined : phone10, id: data?.prospectId,
+        byPhone: own ? undefined : phone10, id: own && picked.id ? picked.id : data?.prospectId,
       }));
     };
     const t = setTimeout(() => {
@@ -2960,7 +2964,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
   if (loading) return <div className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop"><div className="bg-white p-8 rounded-2xl shadow-xl flex flex-col items-center gap-4"><div className="h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" /><p className="text-sm font-bold text-slate-600">Loading...</p></div></div>;
   if (!order) return null;
 
-  const isVerifier = !hideVerification && ['ADMIN', 'MD_CEO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role);
+  const isVerifier = !hideVerification && (isTop(user) || ['SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS'].includes(user?.role));
 
   const hasPendingPayment = (order.paymentRecords || []).some(p => p.status === 'Pending');
   const prog = getOrderProgress(order);
