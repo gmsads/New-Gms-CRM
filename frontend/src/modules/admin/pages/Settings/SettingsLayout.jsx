@@ -23,6 +23,7 @@ const SettingsLayout = () => {
   const [toast, setToast] = useState(null);
   
   const [activeTab, setActiveTab] = useState('company');
+  const [saved, setSaved] = useState({}); // what the server holds, to mark pictures that are not saved yet
 
   // Complete Enterprise Settings State
   const [formData, setFormData] = useState({
@@ -47,6 +48,7 @@ const SettingsLayout = () => {
     sealUrl: '',
     watermarkUrl: '',
     footerLogoUrl: '',
+    hiddenImages: [],
     
     // Legacy Fallbacks
     bankDetails: {},
@@ -85,6 +87,7 @@ const SettingsLayout = () => {
     try {
       const res = await quotationApi.getTemplate(user.token);
       if (res.success && res.data) {
+        setSaved(res.data);
         // Deep merge data to ensure missing objects don't break UI
         setFormData(prev => ({
           ...prev,
@@ -109,15 +112,10 @@ const SettingsLayout = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
-      // 1. Save to DB
-      const res = await quotationApi.updateTemplate(formData, user?.token);
-      // 2. Broadcast updates globally across the CRM UI
-      await updateProfile(formData, user?.token);
-      
-      if (res.success || true) {
-        setToast('Enterprise Organization Settings saved successfully!');
-        setTimeout(() => setToast(null), 3000);
-      }
+      // Saves to the server and updates the logo and details across the CRM.
+      setSaved(await updateProfile(formData, user?.token));
+      setToast('Settings saved');
+      setTimeout(() => setToast(null), 3000);
     } catch (err) {
       console.error(err);
       alert('Failed to save settings: ' + err.message);
@@ -188,7 +186,7 @@ const SettingsLayout = () => {
 
         {/* Tab Content */}
         <div className="flex-1 bg-white rounded-2xl border p-4 sm:p-6 lg:overflow-y-auto min-w-0">
-          {activeTab === 'company' && <CompanyProfileTab formData={formData} setFormData={setFormData} />}
+          {activeTab === 'company' && <CompanyProfileTab formData={formData} setFormData={setFormData} saved={saved} />}
           {activeTab === 'banks' && <BankAccountsTab formData={formData} setFormData={setFormData} />}
           {activeTab === 'documents' && <DocumentSettingsTab formData={formData} setFormData={setFormData} />}
           {activeTab === 'numbering' && <NumberingTab formData={formData} setFormData={setFormData} />}

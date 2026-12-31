@@ -12,6 +12,7 @@ import {
   ACCENTS, DEFAULT_ACCENT, DOC_STYLES, GSTIN_RE, IFSC_RE, PAN_RE, SAMPLE_QUOTATION,
   brandFrom, isHexColor, quoteFrom, stateFromGstin,
 } from '../../../components/quotationDoc/quoteDocUtils';
+import { uploadOptions } from '../../../components/quotationDoc/docImages';
 import { prepareImage } from './brandingImage';
 import { importLetterhead, LETTERHEAD_ACCEPT } from './letterheadImport';
 
@@ -358,10 +359,10 @@ const QuotationBrandingChanges = () => {
     setImgError((e) => ({ ...e, [field]: '' }));
     try {
       const opts = field === 'logoUrl'
-        ? { maxWidth: 900, maxHeight: 360, trim: true }
+        ? uploadOptions(field)
         : field === 'qrImage'
           ? { maxWidth: 600, maxHeight: 600 }
-          : { maxWidth: 700, maxHeight: 260, removeWhite: cleanSignature };
+          : uploadOptions(field, cleanSignature);
       const { url } = await prepareImage(file, opts);
       if (field === 'qrImage') setForm((f) => ({ ...f, qrCode: { ...f.qrCode, imageUrl: url } }));
       else set(field, url);
@@ -405,7 +406,10 @@ const QuotationBrandingChanges = () => {
     }
   };
 
-  const brand = useMemo(() => brandFrom({}, form), [form]);
+  const brand = useMemo(
+    () => brandFrom({ sealUrl: profile?.sealUrl, watermarkUrl: profile?.watermarkUrl, hiddenImages: profile?.hiddenImages }, form),
+    [form, profile?.sealUrl, profile?.watermarkUrl, profile?.hiddenImages],
+  );
   const sampleQuote = useMemo(() => quoteFrom(SAMPLE_QUOTATION, brand), [brand]);
   const gstState = GSTIN_RE.test(form.gstin) ? stateFromGstin(form.gstin) : '';
 
@@ -499,7 +503,7 @@ const QuotationBrandingChanges = () => {
 
           <LetterheadSection value={form.letterhead} accent={form.accentColor} onChange={(v) => set('letterhead', v)} />
 
-          <Section icon={ImageUp} title="Logo and signature" hint="Both appear on every quotation.">
+          <Section icon={ImageUp} title="Logo and signature" hint="Both appear on every quotation. Add the stamp and watermark, or switch any of them off, in Organization settings.">
             <div className={AUTO_GRID}>
               <ImageField
                 label="Company logo"

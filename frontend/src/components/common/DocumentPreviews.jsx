@@ -8,27 +8,9 @@ import { useCompanyProfile } from '../../context/CompanyProfileContext';
 import { quotationApi } from '../../services/api';
 import { QuotationDocument, ScaledSheet } from '../quotationDoc/QuotationDocument';
 import { brandFrom, quoteFrom, money } from '../quotationDoc/quoteDocUtils';
+import { docImages } from '../quotationDoc/docImages';
+import { StampAndSign, WatermarkImage } from '../quotationDoc/DocStamps';
 import SendDocumentDialog from './SendDocumentDialog';
-
-// Default GMS Company Logo SVG component matching the PDF logo
-const DefaultLogo = () => (
-  <div className="flex flex-col items-center shrink-0 w-[80px] select-none">
-    <div className="relative flex items-center justify-center mb-0.5">
-      <svg className="w-10 h-10 text-[#1d4ed8]" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M10 25C10 14 20 6 35 6C45 6 52 11 54 18" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M54 18L46 13M54 18L49 26" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M50 26C50 37 40 45 25 45C15 45 8 40 6 33" stroke="#e11d48" strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M6 33L14 38M6 33L11 25" stroke="#e11d48" strokeWidth="4.5" strokeLinecap="round" />
-        <circle cx="30" cy="25.5" r="8" fill="#1e40af" />
-      </svg>
-    </div>
-    <div className="text-center">
-      <span className="block font-black text-[13px] tracking-tight leading-none text-[#1e40af]">GLOBAL</span>
-      <span className="block font-bold text-[8.5px] text-[#e11d48] tracking-widest leading-tight mt-0.5">MARKETING SOLUTIONS</span>
-      <span className="block font-medium text-[4.8px] text-slate-500 tracking-[0.1em] mt-0.5 uppercase">ADVERTISING | BRANDING | PRINTING | EVENTS</span>
-    </div>
-  </div>
-);
 
 // CSS applied globally when modal is printed to ensure exact A4 sheet print
 const printStyles = `
@@ -280,6 +262,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
 
   const rawCompany = order.companySnapshot || order.companyDetails || {};
   const companySnapshot = { ...profile, ...rawCompany };
+  const images = docImages(companySnapshot);
   
   const activeBank = (companySnapshot.bankAccounts?.find(b => b.active && b.isDefault) || 
                       companySnapshot.bankAccounts?.find(b => b.active) || 
@@ -388,7 +371,8 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
         {/* The sheet is always laid out at A4 width and shrunk to fit narrow screens (like the quotation). */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-8 bg-slate-200/80">
           <ScaledSheet>
-          <div className="printable-document-sheet bg-white mx-auto shadow-xl rounded-sm w-full max-w-[210mm] min-h-[297mm] p-[15mm] flex flex-col justify-between font-sans text-slate-800 border border-slate-300">
+          <div className="printable-document-sheet bg-white mx-auto shadow-xl rounded-sm w-full max-w-[210mm] min-h-[297mm] p-[15mm] flex flex-col justify-between font-sans text-slate-800 border border-slate-300 relative isolate">
+            <WatermarkImage src={images.watermarkImage} />
             
             {/* Top Section */}
             <div>
@@ -404,13 +388,7 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
               <div className="flex items-stretch justify-between gap-6 pb-4">
                 {/* Logo Container: Centered Horizontally & Vertically */}
                 <div className="w-[185px] shrink-0 flex items-center justify-center pr-5">
-                  {companySnapshot.logoUrl ? (
-                    <img src={companySnapshot.logoUrl} alt="Logo" className="max-h-20 w-auto object-contain max-w-full mx-auto my-auto" />
-                  ) : (
-                    <div className="flex items-center justify-center w-full h-full my-auto">
-                      <DefaultLogo />
-                    </div>
-                  )}
+                  {images.logo && <img src={images.logo} alt="Logo" className="max-h-20 w-auto object-contain max-w-full mx-auto my-auto" />}
                 </div>
 
                 {/* Company Details Content */}
@@ -641,10 +619,9 @@ export const ViewInvoiceModal = ({ order, onClose, invoiceId, clientView }) => {
             </div>
 
             {/* Signature Block */}
-            <div className="pt-12 pb-2 text-right pr-2 flex flex-col items-end shrink-0">
-              {companySnapshot.signatureUrl ? (
-                <img src={companySnapshot.signatureUrl} alt="Signature" className="h-12 object-contain mb-1" />
-              ) : (
+            {/* The stamp uses the empty space above, so the page does not grow. */}
+            <div className={`${images.seal ? 'pt-3' : images.signature ? 'pt-9' : 'pt-12'} pb-2 text-right pr-2 flex flex-col items-end shrink-0`}>
+              {images.seal || images.signature ? <StampAndSign images={images} className="mb-1" /> : (
                 <div className="h-12 w-32 border-b border-slate-300 flex items-center justify-end font-serif italic text-slate-400 text-sm">
                 </div>
               )}

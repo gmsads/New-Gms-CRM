@@ -4,6 +4,8 @@ import {
   RefreshCw, Upload, Sparkles, QrCode, Calendar, Info
 } from 'lucide-react';
 import { quotationApi } from '../../../services/api';
+import { uploadOptions } from '../../../components/quotationDoc/docImages';
+import { prepareImage } from './brandingImage';
 import { useAuth } from '../../../context/AuthContext';
 import { useCompanyProfile } from '../../../context/CompanyProfileContext';
 
@@ -73,17 +75,15 @@ const InvoiceBrandingChanges = () => {
   }, [user]);
 
   // -- Upload Simulation helper --
-  const handleFileUpload = (e, field) => {
+  const handleFileUpload = async (e, field) => {
     const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({
-          ...prev,
-          [field]: reader.result // Base64 encoding for logo/signature
-        }));
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { url } = await prepareImage(file, uploadOptions(field));
+      setFormData(prev => ({ ...prev, [field]: url }));
+    } catch (err) {
+      alert(err.message);
     }
   };
 

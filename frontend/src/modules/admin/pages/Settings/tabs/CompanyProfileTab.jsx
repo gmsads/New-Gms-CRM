@@ -1,20 +1,9 @@
 import React from 'react';
-import { Upload, Image as ImageIcon } from 'lucide-react';
+import BrandPictures from './BrandPictures';
 
-const CompanyProfileTab = ({ formData, setFormData }) => {
+const CompanyProfileTab = ({ formData, setFormData, saved }) => {
   const handleChange = (e) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
-  };
-
-  const handleFileUpload = (e, field) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({ ...prev, [field]: reader.result }));
-      };
-      reader.readAsDataURL(file);
-    }
   };
 
   return (
@@ -98,67 +87,7 @@ const CompanyProfileTab = ({ formData, setFormData }) => {
         </div>
       </div>
 
-      {/* Branding Images */}
-      <div>
-        <h3 className="font-bold text-slate-700 mb-4 text-sm uppercase tracking-wider border-b pb-2">Branding Assets</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          
-          {/* Logo */}
-          <div className="border border-slate-200 rounded-xl p-4 flex flex-col items-center justify-center gap-3 bg-slate-50 relative group">
-            {formData.logoUrl ? (
-              <img src={formData.logoUrl} alt="Logo" className="h-20 object-contain" />
-            ) : (
-              <div className="h-20 w-20 rounded-full bg-slate-200 flex items-center justify-center text-slate-400">
-                <ImageIcon className="h-8 w-8" />
-              </div>
-            )}
-            <label className="cursor-pointer text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
-              <Upload className="h-3 w-3" /> UPLOAD LOGO
-              <input type="file" className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'logoUrl')} />
-            </label>
-          </div>
-
-          {/* Signature */}
-          <div className="border border-slate-200 rounded-xl p-4 flex flex-col items-center justify-center gap-3 bg-slate-50 relative group">
-            {formData.authorizedSignatureUrl ? (
-              <img src={formData.authorizedSignatureUrl} alt="Signature" className="h-16 object-contain mix-blend-multiply" />
-            ) : (
-              <div className="h-16 w-32 border-b border-dashed border-slate-400 flex items-end justify-center pb-2 text-slate-400 font-serif italic">Signature</div>
-            )}
-            <label className="cursor-pointer text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
-              <Upload className="h-3 w-3" /> UPLOAD SIGNATURE
-              <input type="file" className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'authorizedSignatureUrl')} />
-            </label>
-          </div>
-
-          {/* Seal */}
-          <div className="border border-slate-200 rounded-xl p-4 flex flex-col items-center justify-center gap-3 bg-slate-50 relative group">
-            {formData.sealUrl ? (
-              <img src={formData.sealUrl} alt="Seal" className="h-20 object-contain mix-blend-multiply" />
-            ) : (
-              <div className="h-20 w-20 border-2 border-dashed border-slate-300 rounded-full flex items-center justify-center text-slate-400 text-xs font-bold text-center">Company Seal</div>
-            )}
-            <label className="cursor-pointer text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
-              <Upload className="h-3 w-3" /> UPLOAD SEAL
-              <input type="file" className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'sealUrl')} />
-            </label>
-          </div>
-
-          {/* Watermark */}
-          <div className="border border-slate-200 rounded-xl p-4 flex flex-col items-center justify-center gap-3 bg-slate-50 relative group">
-            {formData.watermarkUrl ? (
-              <img src={formData.watermarkUrl} alt="Watermark" className="h-20 object-contain opacity-50 mix-blend-multiply" />
-            ) : (
-              <div className="h-20 w-32 border border-dashed border-slate-300 flex items-center justify-center text-slate-300 text-xs font-black uppercase tracking-widest">WATERMARK</div>
-            )}
-            <label className="cursor-pointer text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
-              <Upload className="h-3 w-3" /> UPLOAD WATERMARK
-              <input type="file" className="hidden" accept="image/*" onChange={(e) => handleFileUpload(e, 'watermarkUrl')} />
-            </label>
-          </div>
-          
-        </div>
-      </div>
+      <BrandPictures formData={formData} setFormData={setFormData} saved={saved} />
     </div>
   );
 };

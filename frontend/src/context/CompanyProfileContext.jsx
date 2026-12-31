@@ -26,6 +26,7 @@ const defaultCompanyProfile = {
   msme: '',
   sealUrl: '',
   watermarkUrl: '',
+  hiddenImages: [],
   footerLogoUrl: '',
   bankDetails: {
     accountName: 'GLOBAL MARKETING SOLUTIONS',
@@ -66,6 +67,11 @@ const defaultCompanyProfile = {
   }
 };
 
+// The browser keeps a copy so the logo shows at once. Without room for it, the server's copy is still used.
+const keepCopy = (profile) => {
+  try { localStorage.setItem('gms_company_profile', JSON.stringify(profile)); } catch { localStorage.removeItem('gms_company_profile'); }
+};
+
 export const CompanyProfileProvider = ({ children }) => {
   const { user } = useAuth();
   
@@ -98,7 +104,7 @@ export const CompanyProfileProvider = ({ children }) => {
           qrCode: { ...defaultCompanyProfile.qrCode, ...res.data.qrCode }
         };
         setProfile(merged);
-        localStorage.setItem('gms_company_profile', JSON.stringify(merged));
+        keepCopy(merged);
       }
     } catch (err) {
       console.error('Failed to fetch company profile:', err);
@@ -123,7 +129,7 @@ export const CompanyProfileProvider = ({ children }) => {
     };
     
     setProfile(merged);
-    localStorage.setItem('gms_company_profile', JSON.stringify(merged));
+    keepCopy(merged);
 
     if (token) {
       try {
@@ -131,7 +137,7 @@ export const CompanyProfileProvider = ({ children }) => {
         if (res.success && res.data) {
           const serverMerged = { ...merged, ...res.data };
           setProfile(serverMerged);
-          localStorage.setItem('gms_company_profile', JSON.stringify(serverMerged));
+          keepCopy(serverMerged);
           return serverMerged;
         }
       } catch (err) {

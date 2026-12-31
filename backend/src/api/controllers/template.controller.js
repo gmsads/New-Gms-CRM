@@ -52,6 +52,11 @@ exports.updateTemplate = async (req, res) => {
     // Manual deep merge logic for documentNumbering and taxSettings
     const { _id, __v, createdAt, updatedAt, isDefault, ...body } = req.body || {};
     const updatePayload = { ...body, isDefault: true, updatedBy: req.user._id };
+    // Without a letterhead its file type is empty, which must not stop everything else from saving.
+    if (updatePayload.letterhead && !updatePayload.letterhead.fileType) {
+      const { fileType, ...letterhead } = updatePayload.letterhead;
+      updatePayload.letterhead = letterhead;
+    }
     
     if (existing) {
       if (req.body.documentNumbering) {

@@ -3,6 +3,8 @@ import { hasAddress, withStreet } from '../../utils/customer';
 // quotation document renders. No invented values: if admin hasn't saved a
 // GSTIN or bank account, the document simply leaves that line out.
 
+import { docImages } from './docImages';
+
 export const SHEET_WIDTH = 794; // A4 width at 96 dpi
 
 export const DOC_STYLES = [
@@ -105,7 +107,7 @@ export const brandFrom = (profile = {}, snapshot = {}) => {
   return {
     name: clean(b.companyName) || 'Your company',
     tagline: clean(b.tagline),
-    logo: b.logoUrl || '/logo.png', // company logo in public/ when admin hasn't uploaded one
+    ...docImages(b),
     address: clean(b.address),
     phone: clean(b.contactPhone || b.mobile),
     email: clean(b.contactEmail || b.email),
@@ -117,7 +119,6 @@ export const brandFrom = (profile = {}, snapshot = {}) => {
     bank: bank.number ? bank : null,
     upiId: b.qrCode?.enabled === false ? '' : upiId,
     qrImage: b.qrCode?.enabled === false ? '' : (b.qrCode?.imageUrl || acct?.qrCodeUrl || ''),
-    signature: b.authorizedSignatureUrl || b.signatureUrl || '',
     terms: termsList(b.termsAndConditions),
     footer: clean(b.footerNotes || b.footerText),
     validityDays: Number(b.defaultValidityDays || b.quotationSettings?.validityDays) || 15,

@@ -377,6 +377,7 @@ exports.publicDocument = async (req, res) => {
     const profile = await companyProfile();
     const safeProfile = { ...profile };
     for (const k of ['_id', '__v', 'createdBy', 'updatedBy', 'isDefault', 'name']) delete safeProfile[k];
+    for (const k of profile.hiddenImages || []) safeProfile[k] = ''; // switched off: the client's page does not get it at all
 
     if (ref.type === 'quotation') {
       const q = await Quotation.findById(ref.id).populate('prospect', PROSPECT_FIELDS).lean();

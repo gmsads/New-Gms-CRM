@@ -1,3 +1,4 @@
+import { StampAndSign, WatermarkImage } from './DocStamps';
 import { useEffect, useRef, useState } from 'react';
 import { numberToWords } from '../../utils/numberToWords';
 import { SHEET_WIDTH, money } from './quoteDocUtils';
@@ -281,7 +282,7 @@ function PaymentAndWords({ brand, quote }) {
 
 function TermsAndSign({ brand, quote }) {
   return (
-    <section className="grid gap-8 mt-7 pt-5 avoid-break" style={{ gridTemplateColumns: '1fr 220px', borderTop: `1px solid ${RULE}` }}>
+    <section className="grid gap-8 mt-7 pt-5 avoid-break" style={{ gridTemplateColumns: brand.seal ? '1fr 250px' : '1fr 220px', borderTop: `1px solid ${RULE}` }}>
       <div>
         {quote.terms.length > 0 && (
           <>
@@ -294,10 +295,8 @@ function TermsAndSign({ brand, quote }) {
       </div>
       <div className="text-right flex flex-col items-end">
         <p className="text-[10.5px] font-semibold" style={{ color: INK }}>For {brand.name}</p>
-        <div className="h-[64px] w-full flex items-end justify-end my-1">
-          {brand.signature && (
-            <img src={brand.signature} alt="Authorised signature" className="block object-contain" style={{ maxHeight: 60, maxWidth: 200 }} />
-          )}
+        <div className="min-h-[64px] w-full flex items-end justify-end my-1">
+          <StampAndSign images={brand} />
         </div>
         <div className="w-full pt-1" style={{ borderTop: `1px solid ${INK}` }}>
           <p className="text-[10px]" style={{ color: MUTED }}>Authorised signatory</p>
@@ -327,6 +326,7 @@ export function QuotationDocument({ brand: rawBrand, quote, watermark }) {
       {lh && (
         <img src={lh.image} alt="" aria-hidden="true" className="absolute left-0 top-0 w-full pointer-events-none select-none" style={{ height: 1123, zIndex: -1 }} />
       )}
+      <WatermarkImage src={brand.watermarkImage} />
       {watermark && (
         <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center pointer-events-none select-none print-hidden">
           <span className="text-[110px] font-black tracking-[0.2em] -rotate-[24deg]" style={{ color: 'rgba(17,24,39,0.04)' }}>{watermark}</span>

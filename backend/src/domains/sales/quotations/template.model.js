@@ -29,6 +29,8 @@ const quotationTemplateSchema = new mongoose.Schema({
   sealUrl: { type: String },
   watermarkUrl: { type: String },
   footerLogoUrl: { type: String },
+  // Pictures kept but switched off on quotations and invoices.
+  hiddenImages: [{ type: String, enum: ['logoUrl', 'authorizedSignatureUrl', 'sealUrl', 'watermarkUrl'] }],
   
   bankDetails: {
     accountName: { type: String },
