@@ -108,7 +108,7 @@ const menuConfig = [
       { title: 'Reports',     path: '/hr/reports',     icon: PieChart }
     ]
   },
-  { title: 'Orders',           icon: ShoppingCart,    path: '/orders',    roles: ['ADMIN','MD_CEO','SALES_MANAGER','SR_SALES_MANAGER','ACCOUNTS'] },
+  { title: 'View Orders',           icon: ShoppingCart,    path: '/orders',    roles: ['ADMIN','MD_CEO','BRANCH_HEAD','SALES_MANAGER','SR_SALES_MANAGER','ACCOUNTS'] },
   { title: 'Approvals',        icon: ShieldCheck,     path: '/approvals', roles: ['ADMIN','MD_CEO','SALES_MANAGER','SR_SALES_MANAGER','ACCOUNTS'] },
   { title: 'Appointments',     icon: Calendar,        path: '/appointments', roles: ['ADMIN','MD_CEO','SALES_MANAGER','SR_SALES_MANAGER'] },
   { title: 'Assigned Appointments', icon: Calendar,   path: '/assigned-appointments', roles: ['ADMIN','MD_CEO','SALES_MANAGER','SR_SALES_MANAGER','FIELD_EXEC'] },
@@ -183,7 +183,7 @@ const adminMenuConfig = [
       { title: 'Appointments', path: '/appointments', icon: Calendar },
       { title: 'Assigned Appointments', path: '/assigned-appointments', icon: Calendar },
       { title: 'Quotations', path: '/quotation-management/list', icon: Quote },
-      { title: 'Orders', path: '/orders', icon: ShoppingCart },
+      { title: 'View Orders', path: '/orders', icon: ShoppingCart },
       { title: 'Order Verification', path: '/approvals/order-verification', icon: ShieldCheck },
       { title: 'Product Catalog', path: '/product-management', icon: Package },
       { title: 'Cost Master', path: '/cost-management', icon: IndianRupee },
@@ -635,7 +635,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     },
     ...(user.role !== 'FIELD_EXEC' ? [{ title: 'Appointments',  icon: Calendar,        path: '/appointments',badge: appointmentCount > 0 ? appointmentCount.toString() : null }] : []),
     ...(user.role === 'FIELD_EXEC' ? [{ title: 'Assigned Appointments', icon: Calendar, path: '/assigned-appointments', badge: null }] : []),
-    { title: 'Orders',        icon: ShoppingCart,    path: '/orders',      badge: null },
+    { title: 'View Orders',        icon: ShoppingCart,    path: '/orders',      badge: null },
     { title: 'Approvals',     icon: ShieldCheck,     path: '/approvals',   badge: approvalCount > 0 ? approvalCount.toString() : null },
     { title: 'Client Approvals', icon: ShieldAlert,  path: '/client-approvals', badge: clientApprovalCount > 0 ? String(clientApprovalCount) : null },
     { title: 'Catalog',       icon: FileText,        path: '/brochures',   badge: null },
@@ -649,7 +649,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
 
   const dynamicAccountantMenu = [
     { title: 'Dashboard',     icon: LayoutDashboard, path: '/',           badge: null },
-    { title: 'Orders',        icon: ShoppingCart,    path: '/orders',     badge: null },
+    { title: 'View Orders',        icon: ShoppingCart,    path: '/orders',     badge: null },
     { title: 'Payments',      icon: IndianRupee,     path: '/approvals',  badge: paymentPendingCount > 0 ? paymentPendingCount.toString() : null },
     { title: 'Vendor Payments', icon: Truck,       path: '/vendors/payments', badge: null },
     { title: 'Bank Accounts', icon: Landmark,      path: '/finance/banks', badge: null },
@@ -887,7 +887,7 @@ const Sidebar = ({ isOpen, setOpen }) => {
     { title: 'Appointments',  icon: Calendar,        path: '/appointments',badge: appointmentCount > 0 ? appointmentCount.toString() : null },
     { title: 'Assigned Appointments', icon: Calendar, path: '/assigned-appointments', badge: null },
     { title: 'Field Visits', icon: Truck, path: '/field', badge: null },
-    { title: 'Orders',        icon: ShoppingCart,    path: '/orders',      badge: null },
+    { title: 'View Orders',        icon: ShoppingCart,    path: '/orders',      badge: null },
     { title: 'Approvals',     icon: ShieldCheck,     path: '/manager/my-approvals',   badge: approvalCount > 0 ? approvalCount.toString() : null },
     { title: 'Client Approvals', icon: ShieldAlert,  path: '/client-approvals', badge: clientApprovalCount > 0 ? String(clientApprovalCount) : null },
     { title: 'Catalog',       icon: FileText,        path: '/brochures',   badge: null },

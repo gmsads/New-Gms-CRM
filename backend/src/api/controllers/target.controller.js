@@ -85,6 +85,9 @@ exports.updateTarget = async (req, res) => {
       return res.status(403).json({ success: false, message: 'You can only change targets for people on your team.' });
     }
 
+    if (updateData?.targetValue !== undefined && !(Number(updateData.targetValue) > 0)) {
+      return res.status(400).json({ success: false, message: 'The target must be more than 0.' });
+    }
     const previousValue = target.toObject();
 
     Object.assign(target, pick(updateData, EDITABLE));

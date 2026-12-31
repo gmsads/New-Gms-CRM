@@ -6,7 +6,7 @@ import useApi from '../../hooks/useApi';
 import Badge from '../../components/ui/Badge';
 import EmptyState from '../../components/ui/EmptyState';
 import Modal from '../../components/ui/Modal';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Field } from '../finance/components/money';
 import { inputCls } from '../finance/components/moneyUtils';
@@ -349,6 +349,8 @@ const AddEmployeeForm = ({ onCreated, onCancel, uniqueRoles, uniqueDepts }) => {
   );
 };
 
+const WORK_TYPES = [['FULL_TIME', 'Full time'], ['PART_TIME', 'Part time'], ['CONTRACT', 'Contract'], ['INTERN', 'Intern']];
+
 export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onRole, uniqueDepts = DEPTS }) => {
   const { request } = useApi();
   const [form, setForm] = useState({
@@ -365,8 +367,11 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
     role: emp.role || '',
     department: emp.department || '',
     status: emp.status || 'ACTIVE',
+    employmentType: emp.employmentType || 'FULL_TIME',
+    homeBranch: emp.homeBranch?._id || emp.homeBranch || '',
     reportingManager: emp.reportingManager?._id || emp.reportingManager || ''
   });
+  const [branches, setBranches] = useState(null); // null until the list has arrived
   const [files, setFiles] = useState([]);
   const [profilePic, setProfilePic] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -374,8 +379,11 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
   useEffect(() => {
     let live = true;
     request('GET', `/employees/${emp._id}`).then((r) => { if (live) setSavedIds(r?.savedIds || {}); }).catch(() => {});
+    // Closed branches come too, so a person still in one keeps it until somebody picks another.
+    request('GET', '/branches?all=1').then((r) => { if (live) setBranches(r?.data || []); }).catch(() => {});
     return () => { live = false; };
   }, [emp._id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const branchChoices = (branches || []).filter((b) => b.isActive !== false || b._id === form.homeBranch);
   const idHint = (last4) => (last4 ? `Saved, ends in ${last4}` : 'Not added yet');
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -392,6 +400,8 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
   const removeFile = (idx) => setFiles(prev => prev.filter((_, i) => i !== idx));
 
   const handleSave = async () => {
+    const empty = [['name', 'Name'], ['email', 'Email'], ['phone', 'Phone']].find(([k]) => emp[k] && !String(form[k]).trim());
+    if (empty) { alert(`${empty[1]} cannot be empty.`); return; }
     setLoading(true);
     try {
       const formData = new FormData();
@@ -399,10 +409,11 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
         // An emptied box is sent too, so clearing a detail is saved. The must-have ones are never blanked, and
         // Aadhaar and PAN arrive hidden, so an empty box there means "not changed".
         const needed = ['name', 'email', 'phone', 'role', 'department', 'status'].includes(key);
-        if (key !== 'reportingManager' && key !== 'profileImage' && (val || (emp[key] && !needed))) formData.append(key, val);
+        if (!['reportingManager', 'homeBranch', 'profileImage'].includes(key) && (val || (emp[key] && !needed))) formData.append(key, val);
       });
       // Always send it, so choosing "No one" clears it.
       formData.append('reportingManager', form.reportingManager || 'none');
+      if (branches) formData.append('homeBranch', form.homeBranch || 'none');
       files.forEach(f => formData.append('documents', f));
       if (profilePic) formData.append('profileImage', profilePic);
 
@@ -423,10 +434,10 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
 
   return (
     <Modal open onClose={onClose} title="Employee Profile" size="4xl" className="max-w-6xl">
-      <div className="p-8 max-h-[85vh] overflow-y-auto bg-slate-50/50">
+      <div className="p-4 sm:p-8 max-h-[85vh] overflow-y-auto bg-slate-50/50">
         
         {/* Profile Header */}
-        <div className="flex items-start gap-8 mb-8 pb-8 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-8 mb-8 pb-8 border-b border-slate-200">
           <div className="w-32 h-32 rounded-full shadow-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-4xl font-bold border-4 border-white shrink-0 overflow-hidden relative group">
             {form.profileImage || emp.profileImage ? (
               <img src={form.profileImage || `${BASE_URL}${emp.profileImage}`} alt={emp.name} className="w-full h-full object-cover" onError={(e) => e.target.style.display = 'none'} />
@@ -448,7 +459,7 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
           </div>
           <div className="flex-1">
             <h2 className="text-3xl font-black text-slate-800 tracking-tight">{emp.name}</h2>
-            <div className="flex items-center gap-3 mt-2 mb-4">
+            <div className="flex flex-wrap items-center gap-3 mt-2 mb-4">
               <Badge variant={form.status === 'ACTIVE' ? 'success' : 'secondary'}>{form.status}</Badge>
               <span className="text-sm font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">ID: {emp.username || emp._id.toString().slice(-6)}</span>
               <span className="text-sm font-semibold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">{titleOf(emp)}</span>
@@ -466,7 +477,8 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
             <section>
               <h3 className="text-lg font-black text-slate-800 mb-4 flex items-center gap-2"><div className="w-2 h-6 bg-indigo-500 rounded-full" /> Contact Details</h3>
               <div className="space-y-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2"><label htmlFor="emp-name" className="block text-xs font-bold text-slate-500 mb-1 uppercase">Name</label><input id="emp-name" value={form.name} onChange={e=>set('name',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Email</label><input value={form.email} onChange={e=>set('email',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Primary Phone</label><input value={form.phone} onChange={e=>set('phone',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Alternative Phone</label><input value={form.alternatePhone} onChange={e=>set('alternatePhone',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
@@ -478,7 +490,7 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
             <section>
               <h3 className="text-lg font-black text-slate-800 mb-4 flex items-center gap-2"><div className="w-2 h-6 bg-blue-500 rounded-full" /> Employment Info</h3>
               <div className="space-y-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <span className="block text-xs font-bold text-slate-500 mb-1 uppercase">Role</span>
                     <p className="text-sm font-semibold text-slate-800">{titleOf(emp)}</p>
@@ -486,7 +498,25 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
                   </div>
                   <CustomSelect label="Department" options={uniqueDepts} value={form.department} onChange={v=>set('department',v)} heightClass="h-10" />
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Date of Joining</label><DateInput value={form.dateOfJoining} onChange={e=>set('dateOfJoining',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
-                  <div className="col-span-2">
+                  <div>
+                    <label htmlFor="emp-work-type" className="block text-xs font-bold text-slate-500 mb-1 uppercase">Work type</label>
+                    <select id="emp-work-type" value={form.employmentType} onChange={e=>set('employmentType',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
+                      {WORK_TYPES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="emp-branch" className="block text-xs font-bold text-slate-500 mb-1 uppercase">Branch</label>
+                    <select id="emp-branch" value={form.homeBranch} disabled={!branches} onChange={e=>set('homeBranch',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
+                      <option value="">{branches ? 'No branch' : 'Loading branches'}</option>
+                      {branchChoices.map(b => <option key={b._id} value={b._id}>{b.name}{b.isActive === false ? ' (closed)' : ''}</option>)}
+                    </select>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {branches && !branchChoices.length
+                        ? <>No branches yet. <Link to="/attendance/branches" className="font-semibold text-indigo-600 underline">Add a branch</Link></>
+                        : 'Decides where they check in, their start time and which branch head sees them.'}
+                    </p>
+                  </div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="emp-reports-to" className="block text-xs font-bold text-slate-500 mb-1 uppercase">Reports to</label>
                     <select id="emp-reports-to" value={form.reportingManager} onChange={e=>set('reportingManager',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm bg-white focus:border-indigo-500 outline-none">
                       <option value="">No one</option>
@@ -509,7 +539,7 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
             <section>
               <h3 className="text-lg font-black text-slate-800 mb-4 flex items-center gap-2"><div className="w-2 h-6 bg-amber-500 rounded-full" /> Personal & Compliance</h3>
               <div className="space-y-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Guardian Name</label><input value={form.parentGuardianName} onChange={e=>set('parentGuardianName',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Guardian Phone</label><input value={form.parentGuardianContact} onChange={e=>set('parentGuardianContact',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-indigo-500 outline-none" /></div>
                   <div><label className="block text-xs font-bold text-slate-500 mb-1 uppercase">Aadhar Number</label><input placeholder={idHint(savedIds.aadhaar)} value={form.aadhaarNumber} onChange={e=>set('aadhaarNumber',e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm uppercase focus:border-indigo-500 outline-none" /></div>
@@ -569,7 +599,7 @@ export const EditEmployeeModal = ({ emp, employees = [], onClose, onRefresh, onR
       </div>
 
       {/* Footer */}
-      <div className="p-6 border-t border-slate-200 bg-white flex items-center justify-between rounded-b-2xl">
+      <div className="p-4 sm:p-6 border-t border-slate-200 bg-white flex items-center justify-between gap-3 rounded-b-2xl">
         <button onClick={onClose} className="px-6 py-3 rounded-xl border border-slate-200 text-slate-600 font-bold text-sm hover:bg-slate-50 transition-colors">
           Cancel
         </button>

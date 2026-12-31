@@ -93,6 +93,30 @@ export const customerFormValues = (c) => {
   };
 };
 
+const FILLED = ['company', 'name', 'alternateMobile', 'email', 'gstNumber', 'panNumber', 'birthDate', 'anniversaryDate', 'location'];
+const sameAddress = (a, b) => JSON.stringify(clean(a)) === JSON.stringify(clean(b));
+/**
+ * Put a client's saved details in the order form when their number is typed.
+ * `before` is what was filled earlier. A box still holding that follows the new client, so one client's GST or
+ * address never stays on another's order; what a person typed is kept. `next` null means nobody has this number.
+ */
+export const refillCustomer = (form, next, before = {}, { sameClient = false } = {}) => {
+  const out = { ...form };
+  const v = next || {};
+  for (const k of FILLED) {
+    const untouched = !text(form[k]) || text(form[k]) === text(before[k]);
+    if (untouched && (text(v[k]) || !sameClient)) out[k] = v[k] || '';
+  }
+  const typed = hasAddress(form.billingAddress) && !sameAddress(form.billingAddress, before.billingAddress);
+  const shipTyped = form.shippingSameAsBilling === false && hasAddress(form.shippingAddress) && !sameAddress(form.shippingAddress, before.shippingAddress);
+  if (!typed && !shipTyped && (hasAddress(v.billingAddress) || !sameClient)) {
+    out.billingAddress = v.billingAddress || {};
+    out.shippingAddress = v.shippingAddress || {};
+    out.shippingSameAsBilling = v.shippingSameAsBilling ?? true;
+  }
+  return out;
+};
+
 /** What the form sends back, ready to save. */
 export const customerAddresses = (form) => {
   const billingAddress = { ...clean(form.billingAddress), country: 'India' };

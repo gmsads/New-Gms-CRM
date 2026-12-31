@@ -146,7 +146,7 @@ const OrderCard = ({ order, innerRef, canModify, canEdit, showExec, isVerifier, 
         <button type="button" onClick={() => onView?.(order)} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-ink-700 px-3 text-xs font-semibold text-white shadow-sm hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-1">
           <FileText className="h-4 w-4" /> Details
         </button>
-        {p.due > 0 && (
+        {onUploadPayment && p.due > 0 && (
           <button type="button" onClick={() => onUploadPayment?.(order)} className="flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-ink-200 bg-white px-3 text-xs font-semibold text-ink-700 hover:bg-ink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400">
             <IndianRupee className="h-4 w-4" /> Payment
           </button>

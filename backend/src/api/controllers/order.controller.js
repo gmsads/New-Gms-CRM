@@ -8,7 +8,8 @@ const { createAuditLog } = require('../../guards/audit.helper');
 const orderWorkflow = require('../../services/workflows/orderWorkflow.service');
 const documentNumberingService = require('../../services/documentNumbering.service');
 const customerMatchingService = require('../../services/customerMatching.service');
-const { getAccessibleUserIds } = require('../../utils/team.helper');
+const { getAccessibleUserIds, getClientUserIds } = require('../../utils/team.helper');
+const { PERMISSIONS } = require('../../guards/role.guard');
 const { saveBase64ToFileIfDataUrl } = require('../../utils/fileStorage.helper');
 const lineStage = require('../../services/lineStage');
 const safeBody = require('../../utils/safeBody');
@@ -47,8 +48,8 @@ exports.list = async (req, res) => {
     if (verificationStatus && verificationStatus !== 'All') filter.verificationStatus = verificationStatus;
     if (orderType && orderType !== 'All')            filter.orderType          = { $regex: new RegExp(`^${escapeRegex(orderType)}$`, 'i') };
 
-    // Role-based visibility
-    const accessibleIds = await getAccessibleUserIds(req.user);
+    // Role-based visibility. A branch head sees everyone based at their branch.
+    const accessibleIds = await getClientUserIds(req.user);
 
     if (req.user.role === 'DESIGNER') {
       filter.$or = [
@@ -250,38 +251,52 @@ exports.list = async (req, res) => {
 // ── GET /api/orders/search ────────────────────────────────────────────────────
 exports.searchClient = async (req, res) => {
   try {
-    const { phone, company } = req.query;
+    const phone = String(req.query.phone || '').trim();
+    const company = String(req.query.company || '').trim();
     if (!phone && !company) return res.status(400).json({ success: false, message: 'Phone or Business Name is required' });
+    // Saved numbers can carry +91 or spaces from an import, so the last 10 digits decide.
+    const digits = phone.replace(/\D/g, '').slice(-10);
+    const samePhone = digits.length === 10 ? { $regex: `${[...digits].join('[\\s-]*')}\\s*$` } : phone;
 
     const conditions = [];
-    if (phone) conditions.push({ 'clientSnapshot.phone': phone });
+    if (phone) conditions.push({ 'clientSnapshot.phone': samePhone });
     if (company) conditions.push({ 'clientSnapshot.company': { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
 
     const filter = { $or: conditions };
 
-    const accessibleIds = await getAccessibleUserIds(req.user);
+    const accessibleIds = await getClientUserIds(req.user);
     if (accessibleIds) filter.$and = [orderScope(accessibleIds)];
 
     // The prospect holds the latest details; the newest order fills in anything it lacks.
     const who = [];
-    if (phone) who.push({ phone });
+    if (phone) who.push({ phone: samePhone });
     if (company) who.push({ company: { $regex: new RegExp(`^${escapeRegex(company)}$`, 'i') } });
-    const pFilter = { $and: [{ $or: who }] };
+    const pFilter = { $and: [{ $or: who }, { 'softDelete.isDeleted': { $ne: true } }] };
     if (accessibleIds) pFilter.$and.push({ $or: [{ assignedTo: { $in: accessibleIds } }, { createdBy: { $in: accessibleIds } }] });
 
     // The phone decides; a business name (two clients can share one) is used only when the phone finds nobody.
     const both = (f, p) => Promise.all([Order.findOne(f).sort({ createdAt: -1 }).lean(), Prospect.findOne(p).sort({ updatedAt: -1 }).lean()]);
     let order = null; let prospect = null;
-    if (phone) [order, prospect] = await both({ ...filter, $or: [conditions[0]] }, { $and: [{ phone }, ...pFilter.$and.slice(1)] });
+    if (phone) [order, prospect] = await both({ ...filter, $or: [conditions[0]] }, { $and: [{ phone: samePhone }, ...pFilter.$and.slice(1)] });
+    // Somebody else's client: the person entering an order gets the name, company and type, like the
+    // prospect search shows them. Address, GST and other contacts stay with the client's own team.
+    if (!order && !prospect && phone && accessibleIds && PERMISSIONS['orders:create'].includes(req.user.role)) {
+      const [o, p] = await both({ 'clientSnapshot.phone': samePhone }, { phone: samePhone, 'softDelete.isDeleted': { $ne: true } });
+      if (o || p) {
+        const c = o?.clientSnapshot || {};
+        return res.json({ success: true, found: true, limited: true, data: { limited: true, phone: digits || phone, name: p?.name || c.name || '', company: p?.company || c.company || '', clientType: p?.clientType || o?.orderType || '' } });
+      }
+    }
     if (!order && !prospect && company) [order, prospect] = await both(filter, pFilter);
     if (!order && !prospect) return res.json({ success: true, found: false });
+    const tail = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 
     const snap = order?.clientSnapshot || {};
-    if (!prospect) return res.json({ success: true, found: true, data: { ...snap, clientType: order.orderType } });
-    const samePerson = snap.phone === prospect.phone;
+    if (!prospect) return res.json({ success: true, found: true, data: { ...snap, phone: tail(snap.phone) || snap.phone, clientType: order.orderType } });
+    const samePerson = tail(snap.phone) === tail(prospect.phone);
     const data = {
       prospectId: prospect._id,
-      name: prospect.name, phone: prospect.phone, clientType: prospect.clientType,
+      name: prospect.name, phone: tail(prospect.phone) || prospect.phone, clientType: prospect.clientType,
       requirement: { location: prospect.requirement?.location },
       address: prospect.address,
       ...missingOnProspect({}, prospect),
@@ -770,6 +785,16 @@ exports.updateClientDetails = async (req, res) => {
   }
 };
 
+// ── PATCH /api/orders/:id/order-type ──────────────────────────────────────────
+exports.changeOrderType = async (req, res) => {
+  try {
+    const order = await orderWorkflow.changeOrderType(req.params.id, req.body?.orderType, req.user, getReqContext(req));
+    res.json({ success: true, data: { orderType: order.orderType } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
 exports.deleteOrder = async (req, res) => {
   try {
     const existing = await Order.findById(req.params.id);
@@ -978,7 +1003,7 @@ exports.approveAdvance = async (req, res) => {
 exports.stats = async (req, res) => {
   try {
     const filter = {};
-    const accessibleIds = await getAccessibleUserIds(req.user);
+    const accessibleIds = await getClientUserIds(req.user);
     if (accessibleIds) {
       filter.salesExec = { $in: accessibleIds.map(id => new mongoose.Types.ObjectId(id)) };
     }

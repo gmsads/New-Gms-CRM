@@ -1,6 +1,7 @@
 import DateInput from '../../../components/ui/DateInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
+import EditTarget from '../components/EditTarget';
 import { targetApi, employeeApi } from '../../../services/api';
 import { Target, Search, Plus, TrendingUp, BarChart2, ShieldAlert, CheckCircle, Clock, XCircle, LayoutDashboard, List, Activity, RefreshCw } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend } from 'recharts';
@@ -25,6 +26,7 @@ const TargetAssignment = () => {
   const [existingForEmp, setExistingForEmp] = useState([]);
   const [clash, setClash] = useState(null);
   const [formError, setFormError] = useState('');
+  const [editing, setEditing] = useState(null); // the target being raised or lowered
   
   // Filters
   const [filters, setFilters] = useState({
@@ -104,6 +106,10 @@ const TargetAssignment = () => {
       endDate: f.endDate || ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
     }));
     setExistingForEmp([]);
+    loadExisting(id);
+  };
+
+  const loadExisting = (id) => {
     if (id) targetApi.list({ employee: id, limit: 20 }, user.token)
       .then(res => setExistingForEmp((res.data || []).filter(t => !['Expired', 'Missed'].includes(t.status))))
       .catch(() => setExistingForEmp([]));
@@ -177,7 +183,7 @@ const TargetAssignment = () => {
     return <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider ${colors[status] || 'bg-slate-100'}`}>{status}</span>;
   };
 
-  const isManagerOrAdmin = ['ADMIN', 'MD_CEO', 'COO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'BRANCH_HEAD'].includes(user?.role);
+  const isManagerOrAdmin = ['ADMIN', 'MD_CEO', 'CEO', 'MD', 'COO', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'BRANCH_HEAD'].includes(user?.role);
 
   const getPremiumProgressStyle = (pct) => {
     if (pct >= 100) return "bg-gradient-to-r from-emerald-400 to-green-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]";
@@ -322,9 +328,11 @@ const TargetAssignment = () => {
                 ) : (
                   <ul className="mt-2 space-y-1.5">
                     {existingForEmp.map(t => (
-                      <li key={t._id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                      <li key={t._id} className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
                         <span className="text-paper-800"><b>{t.targetType.replace(' Target', '')}</b>: {t.achievedValue || 0} of {t.targetValue}, {new Date(t.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} to {new Date(t.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
-                        <span className="text-xs text-paper-500">Set by {t.assignedBy?.name || 'unknown'}</span>
+                        <span className="flex items-center gap-3 text-xs text-paper-500">Set by {t.assignedBy?.name || 'unknown'}
+                          <button type="button" onClick={() => setEditing(t)} className="min-h-11 px-2 text-sm font-semibold text-ink-700 underline">Edit</button>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -452,6 +460,8 @@ const TargetAssignment = () => {
                         <p className="font-bold text-slate-900">{target.title}</p>
                         <p className="text-[11px] text-slate-500 font-medium">{target.targetType} • {target.difficultyLevel}</p>
                         <div className="mt-1">{getStatusBadge(target.status)}</div>
+                        {/* On a phone the last column is off the screen, so Edit is here too. */}
+                        {isManagerOrAdmin && <button type="button" onClick={() => setEditing(target)} className="mt-2 min-h-11 px-4 bg-white border border-slate-200 text-indigo-600 font-bold text-xs rounded-lg md:hidden">Edit target</button>}
                       </td>
                       <td className="px-6 py-4">
                         <p className="font-bold text-slate-800">{target.employee?.name || 'Unknown'}</p>
@@ -472,12 +482,13 @@ const TargetAssignment = () => {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-right">
+                        {isManagerOrAdmin && <button type="button" onClick={() => setEditing(target)} className="hidden md:inline-block mr-2 mb-1 px-3 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 font-bold text-xs rounded-lg whitespace-nowrap transition-colors">Edit target</button>}
                         {(isManagerOrAdmin || target.employee?._id === user?._id) && (
                           <button onClick={() => {
                             const val = prompt(`Update achieved value for ${target.title} (Current: ${target.achievedValue})`, target.achievedValue);
                             if (val !== null && !isNaN(val)) handleUpdateProgress(target._id, val, 'Manual update');
-                          }} className="px-3 py-1.5 bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 font-bold text-xs rounded-lg transition-colors">
-                            Update
+                          }} className="px-3 py-1.5 bg-white border border-slate-200 text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 font-bold text-xs rounded-lg whitespace-nowrap transition-colors">
+                            Update progress
                           </button>
                         )}
                       </td>
@@ -489,6 +500,7 @@ const TargetAssignment = () => {
           </div>
         </div>
       )}
+      {editing && <EditTarget target={editing} token={user.token} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); fetchData(); if (activeTab === 'ASSIGN') loadExisting(formData.employee); }} />}
     </div>
   );
 };

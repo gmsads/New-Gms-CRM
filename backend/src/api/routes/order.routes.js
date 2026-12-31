@@ -87,6 +87,8 @@ router.patch('/:id', can('orders:update'), loadAndVerifyOrderAccess, ctrl.update
 router.patch('/:id/client-details',
   authorize('SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'ADMIN'),
   ownSalesOrder, ctrl.updateClientDetails);
+// Retail, corporate or agent: management corrects it at any stage. CEO and MD count as ADMIN after protect.
+router.patch('/:id/order-type', authorize('ADMIN', 'BRANCH_HEAD'), ownSalesOrder, ctrl.changeOrderType);
 router.delete('/:id', can('orders:delete'), loadAndVerifyOrderAccess, ctrl.deleteOrder);
 router.post('/:id/payments', can('orders:update'), ownSalesOrder, ctrl.addPayment);
 

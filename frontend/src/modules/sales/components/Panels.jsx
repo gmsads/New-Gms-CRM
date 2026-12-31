@@ -2,7 +2,7 @@ import DateInput from '../../../components/ui/DateInput';
 import { dial } from '../../../modules/calls/openCall';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { addressText, customerAddress, customerAddresses, customerErrors, customerFormValues, dayValue, isOtherState, orderDay, realGst, servicesOf } from '../../../utils/customer';
+import { addressText, customerAddress, customerAddresses, customerErrors, customerFormValues, dayValue, refillCustomer, isOtherState, orderDay, realGst, servicesOf } from '../../../utils/customer';
 import {
   Calendar, CheckCircle, Clock, MapPin, ShieldCheck,
   Plus, X, Upload, Printer, IndianRupee, AlertCircle, FileText, MessageCircle, Image, Link, Edit, Trash2, XCircle, AlertTriangle, Quote, User, Phone, Eye, ShoppingBag, RefreshCw, Filter, Search
@@ -20,6 +20,8 @@ import Pager from '../../../components/ui/Pager';
 import { orderDelivery } from '../../../utils/deliveryUtils';
 import { getOrderProgress } from './orderProgress';
 import SettlementCard from './SettlementCard';
+import OrderTypeCard from './OrderTypeCard';
+import { BASE_ORDER_TYPES, RENEWAL_ORDER_TYPES, RENEWAL_OF, baseTypeOf, orderTypeName } from '../../../utils/orderTypes';
 import ClientRiskNote from './ClientRiskNote';
 import { isTop } from '../../../utils/settle';
 import { ViewQuotationModal, ViewInvoiceModal } from '../../../components/common/DocumentPreviews';
@@ -98,8 +100,8 @@ export const AppointmentHub = ({ appointments = [], onSchedule }) => (
 // ─── Order List ───────────────────────────────────────────────────────────────
 
 export const canModifyOrder = (order, user) => {
-  if (!user || !order) return false;
-  const isPrivileged = ['ADMIN', 'MD_CEO', 'CEO', 'COO', 'BRANCH_HEAD'].includes(user.role);
+  if (!user || !order || user.role === 'BRANCH_HEAD') return false; // the server lets a branch head look, not edit or delete
+  const isPrivileged = ['ADMIN', 'MD_CEO', 'CEO', 'COO'].includes(user.role);
   if (isPrivileged) return true;
   const ageInMs = new Date() - new Date(order.createdAt || order.date);
   return ageInMs <= 24 * 60 * 60 * 1000;
@@ -538,7 +540,7 @@ export const OrderList = ({
                 showExec={!['SALES_EXEC', 'SR_SALES_EXEC', 'FIELD_EXEC'].includes(user?.role)}
                 isVerifier={isVerifier}
                 onView={onViewDetails}
-                onUploadPayment={onUploadPayment}
+                onUploadPayment={user?.role === 'BRANCH_HEAD' ? null : onUploadPayment}
                 onEdit={setEditingOrder}
                 onDelete={setDeletingOrder}
                 onVerify={handleVerifyOrder}
@@ -891,11 +893,6 @@ export const OrderSearchModal = ({ onClose, onSearch }) => {
       setError('Mobile Number must be exactly 10 digits');
       return;
     }
-    if (!company.trim()) {
-      setError('Business Name is required');
-      return;
-    }
-
     onSearch({ phone, company: (company || '').trim() }); // kept as typed: it becomes the business name on the form
   };
 
@@ -925,14 +922,14 @@ export const OrderSearchModal = ({ onClose, onSearch }) => {
             />
           </div>
           <div>
-            <label className="text-sm font-bold text-slate-800 mb-2 block">Business Name:</label>
+            <label className="text-sm font-bold text-slate-800 mb-2 block">Business Name (optional):</label>
             <input
               value={company}
               onChange={e => {
                 setError('');
                 setCompany(e.target.value);
               }}
-              placeholder="Enter business name"
+              placeholder="Only needed for a new client"
               className="h-10 w-full rounded border border-slate-300 bg-background px-3 text-sm outline-none focus:border-[#003366]"
             />
           </div>
@@ -949,6 +946,8 @@ export const OrderSearchModal = ({ onClose, onSearch }) => {
   );
 };
 
+const OTHERS_CLIENT = 'This client is looked after by someone outside your team, so only the name, business and type are filled. Type the address, GST and other details.';
+
 // ─── Order Client Details Modal ───────────────────────────────────────────────
 export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose }) => {
   return (
@@ -959,6 +958,7 @@ export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose
         </button>
         <h2 className="text-2xl font-bold text-center mb-6 text-slate-900">Client Details</h2>
         <div className="overflow-y-auto flex-1 space-y-4 pr-2">
+          {client.limited && <p className="rounded-lg bg-gold-50 px-3 py-2 text-sm text-gold-900">{OTHERS_CLIENT}</p>}
           {/* Read only fields with light grey background */}
           {[
             { label: 'Business Name', value: client.company || client.businessName || 'N/A' },
@@ -989,19 +989,6 @@ export const OrderClientDetailsModal = ({ client, onBack, onCreateOrder, onClose
   );
 };
 
-// Order types (price lists). A client who has ordered before gets the matching renewal type.
-const BASE_ORDER_TYPES = [
-  { key: 'retail', name: 'Retail' },
-  { key: 'agent', name: 'Agent / Channel partner' },
-  { key: 'corporate', name: 'Corporate' },
-];
-const RENEWAL_ORDER_TYPES = [
-  { key: 'renewal', name: 'Retail renewal' },
-  { key: 'agentRenewal', name: 'Agent renewal' },
-  { key: 'corporateRenewal', name: 'Corporate renewal' },
-];
-const RENEWAL_OF = { retail: 'renewal', agent: 'agentRenewal', corporate: 'corporateRenewal' };
-
 // ─── Create Order Modal ───────────────────────────────────────────────────────
 export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, existingOrder }) => {
   const formRef = useRef(null);
@@ -1011,18 +998,10 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
     return dayValue(d);
   };
 
-  const getInitialOrderType = (ct) => {
-    if (!ct) return 'retail';
-    const lower = ct.toLowerCase();
-    if (lower.includes('corporate')) return 'corporate';
-    if (lower.includes('agent')) return 'agent';
-    return 'retail';
-  };
-
   const [formData, setFormData] = useState({
     executiveName: existingOrder?.salesExec?.name || executiveName || '',
     orderDate: dayValue(existingOrder ? orderDay(existingOrder) : new Date()),
-    orderType: existingOrder?.orderType || getInitialOrderType(client?.clientType),
+    orderType: existingOrder?.orderType || baseTypeOf(client?.clientType),
     ...customerFormValues(existingOrder?.clientSnapshot || client),
     designStatus: existingOrder?.lineItems?.length && !existingOrder.lineItems.some(li => li.designerWorkflow?.workflowType === 'CLIENT_UPLOADED') ? 'Need Design' : 'Design Provided',
     deliveryDate: existingOrder?.deliveryDate ? existingOrder.deliveryDate.split('T')[0] : getDefaultDeliveryDate(),
@@ -1031,13 +1010,10 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   const [lockedOrderType, setLockedOrderType] = useState(null); // eslint-disable-line no-unused-vars
   // Has this client ordered before? Then the order uses renewal prices.
   const [returning, setReturning] = useState({ checked: false, returning: false, count: 0 });
-
-  React.useEffect(() => {
-    if (!existingOrder && client && (client.createdAt || client.registrationDate || client.clientType)) {
-      const initType = getInitialOrderType(client.clientType);
-      setFormData(prev => ({ ...prev, orderType: initType }));
-    }
-  }, [client, existingOrder]);
+  // The client whose saved details are in the form now: the one picked before it opened, or the one found by the typed number.
+  const [picked] = useState(() => ({ phone: String(client?.phone || '').replace(/\D/g, '').slice(-10), id: client?.prospectId || (client?.stage ? client._id : undefined) }));
+  const [filled, setFilled] = useState(() => ({ values: customerFormValues(client), type: baseTypeOf(client?.clientType), limited: Boolean(client?.limited) }));
+  const [typeByHand, setTypeByHand] = useState(false);
 
   const { user } = useAuth();
   const [availableProducts, setAvailableProducts] = useState([]);
@@ -1354,8 +1330,33 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   };
 
   // Look up whether this client has ordered before (by prospect or phone number).
-  const clientId = existingOrder ? (existingOrder.prospect?._id || existingOrder.prospect) : (client?.prospectId || (client?.stage ? client._id : undefined));
   const phone10 = String(formData.phone || '').replace(/\D/g, '');
+  // Another client's number was typed: the order belongs to that client, not to the one picked first.
+  const clientId = existingOrder ? (existingOrder.prospect?._id || existingOrder.prospect)
+    : !filled.byPhone ? (filled.id || picked.id)
+      : filled.byPhone === phone10 ? filled.id : undefined;
+
+  // A number we already know fills the form with that client's earlier details.
+  React.useEffect(() => {
+    if (existingOrder || !user?.token || phone10.length !== 10) return undefined;
+    let live = true;
+    const fill = (data) => {
+      const own = phone10 === picked.phone;
+      // Nobody has the number: a client picked on purpose may simply have a new one, so their details stay.
+      if (!data && !filled.byPhone) return;
+      const values = data ? customerFormValues(data) : {};
+      setFormData((prev) => refillCustomer(prev, values, filled.values, { sameClient: Boolean(data) && ((own && !filled.byPhone) || filled.byPhone === phone10) }));
+      setFilled((was) => ({
+        values, limited: Boolean(data?.limited), found: Boolean(data),
+        type: data?.clientType ? baseTypeOf(data.clientType) : own && !was.byPhone ? was.type : 'retail',
+        byPhone: own ? undefined : phone10, id: data?.prospectId,
+      }));
+    };
+    const t = setTimeout(() => {
+      orderApi.searchClient({ phone: phone10 }, user.token).then((r) => { if (live) fill(r?.found ? r.data : null); }).catch(() => { if (live) fill(null); });
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [phone10, existingOrder, user?.token]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     if (!user?.token || (!clientId && phone10.length !== 10)) return undefined;
     let live = true;
@@ -1365,7 +1366,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
       if (phone10.length === 10) params.phone = phone10;
       if (existingOrder?._id) params.exclude = existingOrder._id;
       orderApi.returning(params, user.token)
-        .then((r) => { if (live && r.success) setReturning({ checked: true, ...r.data }); })
+        .then((r) => { if (live && r.success) setReturning({ checked: true, ...r.data, phone: phone10 }); })
         .catch(() => {});
     }, 400);
     return () => { live = false; clearTimeout(t); };
@@ -1391,15 +1392,18 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
   const risk = canCheck ? found : null;
   const needsClientYes = risk?.level === 'stop' && !existingOrder && !isTop(user);
 
-  // A returning client on a new order: switch to the renewal price list once.
-  const switchedToRenewal = React.useRef(false);
+  // The type follows the client: their own price list, and its renewal prices when they ordered before.
+  // Once somebody picks a type by hand it stays, except for one switch to renewal prices per client.
+  const back = Boolean(returning.returning && returning.phone === phone10);
+  const switchedFor = React.useRef(''); // the number that switch was made for
   React.useEffect(() => {
-    if (existingOrder || !returning.returning || switchedToRenewal.current) return;
-    const next = RENEWAL_OF[formData.orderType];
-    if (!next) return;
-    switchedToRenewal.current = true;
-    handleChange({ target: { name: 'orderType', value: next } });
-  }, [returning.returning, formData.orderType, existingOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (existingOrder) return;
+    let next;
+    if (!typeByHand) next = back ? RENEWAL_OF[filled.type] : filled.type;
+    else if (back && switchedFor.current !== phone10) next = RENEWAL_OF[formData.orderType];
+    if (back) switchedFor.current = phone10;
+    if (next && next !== formData.orderType) handleChange({ target: { name: 'orderType', value: next } });
+  }, [back, filled.type, typeByHand, formData.orderType, existingOrder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -1554,7 +1558,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
         <div className="flex items-center justify-between p-5 border-b shrink-0" style={{ background: 'linear-gradient(135deg, #393185, #2A2470)' }}>
           <div>
             <h2 className="text-white font-bold text-lg">{existingOrder ? '🧾 Edit Order Form' : '🧾 Create New Order'}</h2>
-            {client && <p className="text-emerald-200 text-xs mt-0.5">{existingOrder ? `Editing order for ${client.company || client.name}` : `Creating for ${client.company || client.name}`}</p>}
+            {client && <p className="text-emerald-200 text-xs mt-0.5">{existingOrder ? `Editing order for ${client.company || client.name}` : (client.company || client.name) ? `Creating for ${client.company || client.name}` : ''}</p>}
           </div>
           <button onClick={onClose} className="text-emerald-200 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
@@ -1583,11 +1587,11 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                 <select
                   name="orderType"
                   value={formData.orderType}
-                  onChange={handleChange}
+                  onChange={(e) => { setTypeByHand(true); handleChange(e); }}
                   className={`h-9 w-full rounded border ${errors.orderType ? 'border-red-500 bg-red-50' : 'border-slate-300'} px-3 text-sm outline-none focus:border-green-500`}
                 >
                   <option value="">Select Type...</option>
-                  {returning.returning ? (
+                  {back || (existingOrder && returning.returning) ? (
                     <>
                       <optgroup label="Returning client (renewal prices)">
                         {RENEWAL_ORDER_TYPES.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
@@ -1601,7 +1605,7 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
                     <option value={formData.orderType}>{clientTypes.find(c => c.key === formData.orderType)?.name || formData.orderType}</option>
                   )}
                 </select>
-                {returning.returning && (
+                {(back || (existingOrder && returning.returning)) && (
                   <p className="text-[10px] text-emerald-700 mt-0.5 font-bold">
                     Returning client ({returning.count} earlier order{returning.count === 1 ? '' : 's'}): renewal prices apply.
                   </p>
@@ -1614,6 +1618,11 @@ export const CreateOrderModal = ({ client, executiveName, onClose, onSubmit, exi
           <div className="bg-white p-5 rounded-xl border shadow-sm">
             <h3 className="font-bold text-slate-800 mb-4 border-b pb-2">2. Client Details</h3>
             <ClientRiskNote risk={risk} needsYes={needsClientYes} />
+            {filled.found && (filled.byPhone || picked.phone) === phone10 && (
+              <p role="status" className={`mb-4 rounded-lg px-3 py-2 text-sm ${filled.limited ? 'bg-gold-50 text-gold-900' : 'bg-go-50 text-go-800'}`}>
+                {filled.limited ? OTHERS_CLIENT : 'We already have this number, so the client’s earlier details are filled in. Check them and correct anything that changed.'}
+              </p>
+            )}
             <CustomerInformationForm
               data={formData}
               errors={errors}
@@ -3025,7 +3034,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-200">
             <span className="font-mono font-semibold text-white/90 break-all">{order.orderNumber}</span>
             {createdRaw && <span>Order date {new Date(createdRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>}
-            {order.orderType && <span className="capitalize">{order.orderType}</span>}
+            {order.orderType && <span>{orderTypeName(order.orderType)}</span>}
           </div>
           <OrderPeople order={order} onAssigned={() => { fetchOrder(); onAssigned?.(); }} />
           {(contact || phone) && (
@@ -3202,6 +3211,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
             )}
           </section>
 
+          <OrderTypeCard order={order} user={user} onChanged={() => { fetchOrder(); onAssigned?.(); }} />
           <SettlementCard order={order} user={user} due={prog.due} onChanged={() => { fetchOrder(); onAssigned?.(); }} />
         </div>
 
@@ -3213,7 +3223,7 @@ export const OrderDetailsModal = ({ orderId, onClose, onPaymentUpload, onVerific
             </button>
           )}
           <div className="flex items-center gap-2">
-            {onPaymentUpload && prog.due > 0 && (
+            {onPaymentUpload && user?.role !== 'BRANCH_HEAD' && prog.due > 0 && (
               <button type="button" onClick={() => onPaymentUpload(order)} className="flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-ink-700 px-4 text-sm font-semibold text-white hover:bg-ink-800">
                 <IndianRupee className="h-4 w-4" /> Add payment
               </button>

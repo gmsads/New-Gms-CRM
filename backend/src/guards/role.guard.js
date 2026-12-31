@@ -19,7 +19,7 @@ const PERMISSIONS = {
 
   // ── Orders ──────────────────────────────────────────────────────────────────
   'orders:create':    ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'FIELD_EXEC', 'ADMIN', 'MD_CEO'],
-  'orders:read':      ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'HR', 'FIELD_EXEC', 'OPERATION_EXEC', 'OPERATION_MANAGER', 'DESIGNER', 'ADMIN', 'MD_CEO'],
+  'orders:read':      ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'HR', 'FIELD_EXEC', 'OPERATION_EXEC', 'OPERATION_MANAGER', 'DESIGNER', 'BRANCH_HEAD', 'ADMIN', 'MD_CEO'], // a branch head: own branch only
   'orders:update':    ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'ACCOUNTS', 'HR', 'DESIGNER', 'OPERATION_EXEC', 'OPERATION_MANAGER', 'ADMIN', 'MD_CEO'],
   'orders:delete':    ['SALES_EXEC', 'SR_SALES_EXEC', 'SALES_MANAGER', 'SR_SALES_MANAGER', 'FIELD_EXEC', 'ADMIN', 'MD_CEO'],
   'orders:cancel':    ['SALES_MANAGER', 'SR_SALES_MANAGER', 'ADMIN', 'MD_CEO'],

@@ -203,6 +203,23 @@ class OrderWorkflowService {
     return order;
   }
 
+  /** Only the type changes. Prices, GST and payments stay as the order was made. */
+  async changeOrderType(orderId, orderType, user, reqContext = {}) {
+    const NAMES = { retail: 'Retail', agent: 'Agent', corporate: 'Corporate', renewal: 'Retail renewal', agentRenewal: 'Agent renewal', corporateRenewal: 'Corporate renewal' };
+    if (typeof orderType !== 'string' || !Object.hasOwn(NAMES, orderType)) throw new Error('Pick the order type from the list.');
+    const old = await Order.findById(orderId).lean();
+    if (!old || old.isDeleted) throw new Error('Order not found.');
+    if (old.orderType === 'Historical') throw new Error('Imported old orders cannot be changed.');
+    if (['Cancelled', 'Canceled'].includes(old.status)) throw new Error('This order is cancelled, so its type cannot be changed.');
+    if (old.orderType === orderType) return old;
+    const order = await Order.findByIdAndUpdate(orderId, {
+      $set: { orderType },
+      $push: { timeline: { event: 'Order type changed', detail: `${NAMES[old.orderType] || old.orderType || 'Not set'} to ${NAMES[orderType]}, by ${user.name}`, by: user._id, byRole: user.role, at: new Date() } },
+    }, { returnDocument: 'after' }).lean();
+    await auditWorkflow.trackUpdate('Order', orderId, user._id, old, order, reqContext);
+    return order;
+  }
+
   async deleteOrder(orderId, user, reqContext = {}) {
     const session = await mongoose.startSession();
     session.startTransaction();

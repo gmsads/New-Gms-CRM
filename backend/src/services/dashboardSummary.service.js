@@ -64,7 +64,8 @@ async function getScopes(user, scope = null) {
   return {
     // Designers only see orders assigned for design and never financials; production and
     // service roles have no orders:read at all. Neither sees order totals here.
-    canOrders: PERMISSIONS['orders:read'].includes(user.role) && user.role !== 'DESIGNER',
+    // A branch head opens the branch's orders on the orders page; this summary counts teams, so it stays without them.
+    canOrders: PERMISSIONS['orders:read'].includes(user.role) && !['DESIGNER', 'BRANCH_HEAD'].includes(user.role),
     order,
     orderWork,
     prospect: oids ? { assignedTo: { $in: oids } } : {},

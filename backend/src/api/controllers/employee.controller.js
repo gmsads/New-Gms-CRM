@@ -3,6 +3,7 @@ const { istKey } = require('../../services/payrollCalc');
 const escapeRegex = require('../../utils/escapeRegex');
 const mongoose = require('mongoose');
 const User = require('../../domains/users/user.model');
+const Branch = require('../../domains/hr/branch.model');
 const { POSITIONS, usesPosition, titleOf } = require('../../domains/hr/positions');
 const Notification = require('../../domains/hr/notification.model');
 const { createAuditLog } = require('../../guards/audit.helper');
@@ -219,6 +220,9 @@ exports.updateEmployee = async (req, res) => {
       'name', 'email', 'phone', 'department', 'experience', 'dateOfJoining', 'employmentType', 'profileImage',
       'alternatePhone', 'parentGuardianName', 'parentGuardianContact', 'panNumber', 'aadhaarNumber'
     ];
+    const NAMES = { name: 'Name', email: 'Email', phone: 'Phone' };
+    const blank = Object.keys(NAMES).find((f) => req.body[f] !== undefined && !String(req.body[f]).trim() && employee[f]);
+    if (blank) return res.status(400).json({ message: `${NAMES[blank]} cannot be empty.` });
     const previousValue = {};
     const changedFields = [];
     allowedUpdates.forEach(field => {
@@ -250,6 +254,18 @@ exports.updateEmployee = async (req, res) => {
         previousValue.reportingManager = employee.reportingManager || null;
         employee.reportingManager = next;
         changedFields.push('reportingManager');
+      }
+    }
+    // Branch: decides their attendance place, start time and which branch head sees them. 'none' clears it.
+    if (req.body.homeBranch !== undefined) {
+      const raw = String(req.body.homeBranch || '').trim();
+      const next = raw && raw !== 'none' ? raw : null;
+      if (String(next) !== String(employee.homeBranch || null)) {
+        if (next && (!mongoose.isValidObjectId(next) || !await Branch.exists({ _id: next, isActive: true }))) return res.status(400).json({ message: 'Pick a branch from the list.' });
+        if (!next && employee.role === 'BRANCH_HEAD') return res.status(400).json({ message: 'A branch head must have a branch.' });
+        previousValue.homeBranch = employee.homeBranch || null;
+        employee.homeBranch = next;
+        changedFields.push('homeBranch');
       }
     }
     if (req.files) {

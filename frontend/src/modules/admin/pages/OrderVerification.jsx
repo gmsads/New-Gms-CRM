@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, CheckCircle2, XCircle, RefreshCw, ShoppingCart, IndianRupee } from 'lucide-react';
 import { orderApi } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
+import OrderTypeCard from '../../sales/components/OrderTypeCard';
 
 const OrderVerification = () => {
   const { user } = useAuth();
@@ -152,6 +153,8 @@ const OrderVerification = () => {
                   </div>
                 </div>
               </div>
+
+              <OrderTypeCard order={selected} user={user} onChanged={(orderType) => { setSelected((o) => ({ ...o, orderType })); setOrders((list) => list.map((o) => (o._id === selected._id ? { ...o, orderType } : o))); }} />
 
               <div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Line Items</p>
